@@ -227,10 +227,26 @@ export async function insertScrapedFootballer(wikiUrl: string): Promise<number |
     })
     .returning()
 
-  const seniors = scraped.stints.filter((s) => s.stint_type === 'senior')
-  if (seniors.length > 0) {
+  // Senior spells AND international caps, in the order the infobox printed
+  // them, which is the shape applyScrapeResult writes for every player added
+  // from the admin. This kept seniors only, so a player the game learned
+  // mid-round got a card with no International career section at all — André
+  // Onana, 53 caps for Cameroon, showed four club rows and nothing else —
+  // while a player added by hand showed his.
+  //
+  // Youth is still dropped, deliberately. A youth stint is the ONLY thing
+  // PLAYER_CLUB's youth-only exclusion reads, so storing one would quietly
+  // take a player off a club board they are currently on. That is a change to
+  // the game, not to the card.
+  //
+  // Caps cannot reach a board either way: a stint's club has to be in
+  // ALLOWED_CLUBS to count, and no country is.
+  const kept = scraped.stints.filter(
+    (s) => s.stint_type === 'senior' || s.stint_type === 'international',
+  )
+  if (kept.length > 0) {
     await db.insert(career_stints).values(
-      seniors.map((s, i) => ({
+      kept.map((s, i) => ({
         footballer_id: created.id,
         sort_order: i,
         years: s.years,
@@ -238,7 +254,7 @@ export async function insertScrapedFootballer(wikiUrl: string): Promise<number |
         club_wikipedia_url: s.club_wikipedia_url ?? null,
         apps: s.apps ?? null,
         goals: s.goals ?? null,
-        stint_type: 'senior' as const,
+        stint_type: s.stint_type,
       })),
     )
   }
