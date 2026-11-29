@@ -1,0 +1,18 @@
+-- The date a player died, when the article records one.
+--
+-- The age clue was computed from `born` and today, and nothing on file said
+-- otherwise, so a player who has died read as the age they would have been.
+-- Eddy Brown, Coventry's fourth-highest scorer, centre forward from 1948 to
+-- 1964, came up on a clue card as "Age 100". He died in 2012, aged 86.
+--
+-- Holds either a full ISO date, "2012-07-12", or a bare year, "1998", because
+-- some infoboxes give only the year. Those two are not the same clue and are
+-- not treated as one: an age is printed only from a full date, and a player
+-- known to have died in an unknown month gets no age at all rather than one
+-- that might be a year out. A clue that is a year wrong is worse than no
+-- clue, because it is believed.
+--
+-- Nullable, and null means "no death recorded on the page", which for almost
+-- everybody means alive. It cannot mean more than that: an article that has
+-- not been updated looks exactly like a man still with us.
+ALTER TABLE footballers ADD COLUMN died TEXT;

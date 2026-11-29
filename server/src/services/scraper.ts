@@ -237,6 +237,7 @@ export interface ScrapeResult {
   prose_position: string | null;
   style_of_play: string | null;
   born: string | null;
+  died: string | null;
   height_cm: number | null;
   photo_url: string | null;
   honors_champions_league: number;
@@ -685,6 +686,7 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
   let nationality: string | null = null;
   let position: string | null = null;
   let born: string | null = null;
+  let died: string | null = null;
   let height_cm: number | null = null;
   let birthplaceRaw: string | null = null;
   let fullName: string | null = null;
@@ -741,6 +743,8 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
           }
         }
       }
+    } else if (label === "died" || label.includes("date of death")) {
+      died = deathDateIn(value);
     } else if (label === "place of birth" || label.includes("place of birth")) {
       // Pattern 2b: separate "Place of birth" row (e.g. Paolo Poggi, Diego Klimowicz)
       const raw = stripCitations(value.text().trim().replace(/\s+/g, " "));
@@ -992,6 +996,7 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
     prose_position,
     style_of_play: styleText ? stripCitations(styleText) : null,
     born,
+    died,
     height_cm,
     photo_url,
     ...honours,
@@ -2616,6 +2621,66 @@ function extractPositionsFromText(text: string): string[] {
     if (pattern.test(text) && !found.includes(name)) found.push(name);
   }
   return found;
+}
+
+const MONTHS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+
+/**
+ * The date in an infobox's death row, as precisely as the row gives it.
+ *
+ * Three spellings, because two different infobox templates reach this code
+ * and one of them has two forms:
+ *
+ *   {{Infobox person}}   Died   <span class="dday deathdate">2012-07-12</span>
+ *   {{Infobox football}}  Date of death   12 July 2012(2012-07-12) (aged 86)
+ *   neither              Died   1998
+ *
+ * Returns "YYYY-MM-DD" when the row names a day and "YYYY" when it names
+ * only a year. The caller must keep those apart: a year is enough to know a
+ * man has died and not enough to say how old he was.
+ *
+ * `(aged 86)` is deliberately not read. It is the age on the day Wikipedia's
+ * template rendered, computed from the same two dates we already have, and
+ * trusting it would be trusting arithmetic we did not do over data we did.
+ */
+export function deathDateIn(value: cheerio.Cheerio<AnyNode>): string | null {
+  // The microformat, where there is one: a machine-readable date put there
+  // for exactly this purpose.
+  const dday = value.find(".dday").text().trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dday)) return dday;
+
+  const text = stripCitations(value.text().replace(/\s+/g, " "));
+
+  // The hidden ISO copy the football infobox emits beside the printed date.
+  const iso = text.match(/\((\d{4}-\d{2}-\d{2})\)/);
+  if (iso) return iso[1];
+
+  // Printed only: "12 July 2012" or "July 12, 2012".
+  const dmy = text.match(/\b(\d{1,2}) ([A-Za-z]+) (\d{4})\b/);
+  const mdy = text.match(/\b([A-Za-z]+) (\d{1,2}),? (\d{4})\b/);
+  const parts = dmy
+    ? { d: dmy[1], month: dmy[2], y: dmy[3] }
+    : mdy
+      ? { d: mdy[2], month: mdy[1], y: mdy[3] }
+      : null;
+  if (parts) {
+    const mi = MONTHS.indexOf(parts.month.toLowerCase());
+    if (mi >= 0) {
+      return `${parts.y}-${String(mi + 1).padStart(2, "0")}-${parts.d.padStart(2, "0")}`;
+    }
+  }
+
+  // A bare year, which several older players' pages give and nothing else.
+  // Matched last so it cannot steal the year out of a full date. Bounded
+  // because "(aged 86)" and a shirt number are also digits, and 1850 is
+  // before the game had a Football League to play in.
+  const year = text.match(/\b(1[89]\d{2}|20\d{2})\b/);
+  if (year && Number(year[1]) >= 1850) return year[1];
+
+  return null;
 }
 
 function stripCitations(text: string): string {

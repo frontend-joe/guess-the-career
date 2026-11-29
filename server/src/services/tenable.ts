@@ -2009,11 +2009,25 @@ export interface TenableClue {
    * frozen today still says 36 when the recording is watched in five years.
    * Everything else in a clue is a snapshot; this is too.
    *
-   * It is an age for somebody still alive. Nothing on file records a death,
-   * so a player who has died reads as the age they would have been — the
-   * birth date had the same gap, one subtraction further away.
+   * Null for a player the database knows has died — their age goes in
+   * `ageAtDeath` instead, and the two are never both set. Sending them under
+   * different names rather than relabelling one is what lets an app that
+   * predates this show nothing at all for a dead player, which is right:
+   * the old apps printed the age he WOULD have been, and Eddy Brown, who
+   * died in 2012, came up on a clue card as "Age 100".
    */
   age: number | null;
+  /**
+   * How old they were when they died.
+   *
+   * Only ever set from a full death date. Several articles give the year and
+   * nothing more, and a year is enough to know a man has died but not enough
+   * to say how old he was — so those players get no age on the card rather
+   * than one that might be twelve months out. Same rule as `age` above: a
+   * clue that is wrong is worse than a clue that is missing, because the
+   * room believes it and argues from it.
+   */
+  ageAtDeath: number | null;
   // Transfer rounds only. The career fields above describe the player; these
   // describe the MOVE, which is what the question is actually about.
   fromClub?: string | null;
@@ -2074,6 +2088,7 @@ export function transferCluesForWindow(windowId: number): Map<string, TenableClu
       clubWikiUrl: null,
       squadNumber: null,
       age: null,
+      ageAtDeath: null,
       fromClub: r.from_club,
       toClub: r.to_club,
       // The written fee where there is one ("£25m"), since it is the number
@@ -2118,6 +2133,7 @@ export function recordTransferClues(
       clubWikiUrl: null,
       squadNumber: null,
       age: null,
+      ageAtDeath: null,
       // Only the FAR end of the move is a clue. The near end is the club in
       // the question: naming Arsenal on "Arsenal's record signings" tells
       // nobody anything, and both tables keep the far end in from_club.
@@ -2195,15 +2211,37 @@ function ageOn(born: string | null, today = new Date()): number | null {
   return age >= 0 && age < 130 ? age : null;
 }
 
+/**
+ * Whole years between two dates, by the same rule: the birthday has to have
+ * been and gone. Null unless BOTH are full dates — a death recorded as a
+ * bare year cannot answer this question, and must not be made to.
+ */
+function ageAtDeathOf(born: string | null, died: string | null): number | null {
+  const d = died?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!d) return null;
+  const [y, mo, day] = d.slice(1).map(Number);
+  // Built in local time, not UTC, because ageOn reads it back with
+  // getFullYear/getMonth/getDate — which are local. A UTC date west of
+  // Greenwich reads back as the day before, and a death date one day early
+  // is an age one year wrong for anyone who died on their birthday.
+  return ageOn(born, new Date(y, mo - 1, day));
+}
+
 export function cluesForFootballers(ids: number[]): Map<number, TenableClue> {
   const clues = new Map<number, TenableClue>();
   if (!ids.length) return clues;
 
   const ph = ids.map(() => "?").join(", ");
   const meta = sqlite.prepare(
-    `SELECT id, nationality, COALESCE(custom_position, position) AS position, born
+    `SELECT id, nationality, COALESCE(custom_position, position) AS position, born, died
      FROM footballers WHERE id IN (${ph})`,
-  ).all(...ids) as { id: number; nationality: string | null; position: string | null; born: string | null }[];
+  ).all(...ids) as {
+    id: number;
+    nationality: string | null;
+    position: string | null;
+    born: string | null;
+    died: string | null;
+  }[];
 
   // Career span and main club from the scraped infobox career.
   const stints = sqlite.prepare(
@@ -2251,7 +2289,10 @@ export function cluesForFootballers(ids: number[]): Map<number, TenableClue> {
       club,
       clubWikiUrl: crest?.wikipedia_url ?? null,
       squadNumber: num?.n ?? null,
-      age: ageOn(m.born),
+      // Dead or alive, never both, and nothing when the death date is too
+      // vague to subtract from.
+      age: m.died ? null : ageOn(m.born),
+      ageAtDeath: m.died ? ageAtDeathOf(m.born, m.died) : null,
     });
   }
   return clues;

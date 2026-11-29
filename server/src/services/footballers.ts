@@ -143,6 +143,7 @@ export async function applyScrapeResult(
       prose_position: result.prose_position ?? null,
       style_of_play: result.style_of_play ?? null,
       born: result.born,
+      died: result.died ?? null,
       height_cm: result.height_cm,
       photo_url: photoUrl,
       honors_champions_league: result.honors_champions_league,

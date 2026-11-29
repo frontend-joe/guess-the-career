@@ -14,6 +14,9 @@ export const footballers = sqliteTable('footballers', {
   custom_position: text('custom_position'),
   style_of_play: text('style_of_play'),
   born: text('born'),
+  // A full ISO date or a bare year; null means the article records no
+  // death. See migration 0124 — a year-only death prints no age.
+  died: text('died'),
   birthplace: text('birthplace'),
   full_name: text('full_name'),
   first_name: text('first_name'),

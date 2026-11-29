@@ -322,6 +322,9 @@ private struct ClueSheet: View {
         ("fee", "Fee"), ("fromClub", "From"), ("toClub", "To"),
         ("nationality", "Nationality"), ("position", "Position"), ("years", "Years"),
         ("club", "Club"), ("squadNumber", "Shirt"), ("age", "Age"),
+        // Never both: the server sends one or the other, so a player who has
+        // died gets a row that says so instead of an age he never reached.
+        ("ageAtDeath", "Age at death"),
     ]
 
     private var rows: [(String, String)] {

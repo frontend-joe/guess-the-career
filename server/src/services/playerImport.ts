@@ -223,6 +223,7 @@ export async function insertScrapedFootballer(wikiUrl: string): Promise<number |
       all_positions: scraped.all_positions ?? null,
       prose_position: scraped.prose_position ?? null,
       born: scraped.born,
+      died: scraped.died ?? null,
       photo_url: scraped.photo_url ?? null,
     })
     .returning()

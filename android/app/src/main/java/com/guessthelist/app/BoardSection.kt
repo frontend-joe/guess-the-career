@@ -235,6 +235,9 @@ private fun ClueDialog(
         "fee" to "Fee", "fromClub" to "From", "toClub" to "To",
         "nationality" to "Nationality", "position" to "Position", "years" to "Years",
         "club" to "Club", "squadNumber" to "Shirt", "age" to "Age",
+        // Never both: the server sends one or the other, so a player who has
+        // died gets a row that says so instead of an age he never reached.
+        "ageAtDeath" to "Age at death",
     )
     // A clue that restates the question is not a clue: if the round is
     // "Italian forwards", nationality and position are already known.
