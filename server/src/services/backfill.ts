@@ -4,6 +4,8 @@ import { footballers, career_statistics } from "../db/schema.ts";
 import { scrapeWikipedia } from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
+import { rebuildClubs } from "./clubs.ts";
+import { setAppMeta } from "./appMeta.ts";
 
 // Server-side background backfill jobs.
 //
@@ -115,11 +117,20 @@ async function selectTargets(
   }
 
   if (type === "repair") {
-    // Full rescrape of players whose fields were mangled by the nested-infobox bug.
+    // A full rescrape, of one player or of all of them. `onlyMissing` is the
+    // narrow run it was written for: players whose fields were mangled by the
+    // nested-infobox bug. `all=true` is every player with an article, which
+    // is what GET /rescrape-all does — except that one does it inside the
+    // request, so it dies with the connection, and a job of several thousand
+    // articles is exactly the kind that outlives one.
     return db
       .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
       .from(footballers)
-      .where(and(isNotNull(footballers.wikipedia_url), BROKEN_POSITION_SQL))
+      .where(
+        onlyMissing
+          ? and(isNotNull(footballers.wikipedia_url), BROKEN_POSITION_SQL)
+          : isNotNull(footballers.wikipedia_url),
+      )
       .orderBy(footballers.id) as Promise<{ id: number; name: string; url: string }[]>;
   }
 
@@ -267,6 +278,15 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
         }
         job.done += 1;
         await new Promise<void>((r) => setTimeout(r, 600));
+      }
+      // What a completed full rescrape owes the rest of the database, and
+      // the same two things GET /rescrape-all does on its way out. Only on a
+      // full one, and only when it was not stopped: the clubs table is built
+      // from the canonicalised stints, so rebuilding it halfway through would
+      // rebuild it from half a rescrape.
+      if (type === "repair" && !onlyMissing && !cancelRequested) {
+        rebuildClubs();
+        setAppMeta("last_rescrape", new Date().toISOString().slice(0, 10));
       }
     } catch (e) {
       job.error = e instanceof Error ? e.message : "Backfill failed";
