@@ -909,6 +909,10 @@ private fun GuessFeed(model: RoomViewModel) {
     // something else now.
     LaunchedEffect(model.round?.instanceId) { tipFor = null }
 
+    // Whose career is open, opened from a chip that scored. The footballer id
+    // may be null — see the tap below — so the name travels with it.
+    var showingPlayer by remember { mutableStateOf<Pair<Int?, String>?>(null) }
+
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().height(50.dp).background(Color(0xFF0A0A0C)),
@@ -943,12 +947,37 @@ private fun GuessFeed(model: RoomViewModel) {
                     model = model,
                     guess = guess,
                     tipShown = tipFor == feed[i].index,
+                    // A near miss shows its placing: that is the one verdict
+                    // the board gives no feedback at all for. A hit opens the
+                    // career of the player it put on the board — the same
+                    // card the row itself opens, reached from the other end.
+                    // The chip is where you are already looking when the name
+                    // lands, and it outlives the row scrolling away. Anything
+                    // else names nobody the board knows, so it does nothing.
+                    tappable = guess.verdict == "near" || guess.verdict == "hit",
                     onTap = {
-                        tipFor = if (tipFor == feed[i].index) null else feed[i].index
+                        if (guess.verdict == "hit") {
+                            // Opened even when the board cannot say who was
+                            // found — an older log with no rank on it, a row
+                            // with no footballer behind it. The card says it
+                            // knows nothing, which is worse than the career
+                            // and far better than a tap that does nothing.
+                            // BoardSection takes the same line for the row.
+                            val found = guess.matchedRank?.let { rank ->
+                                model.round?.board?.revealed?.firstOrNull { it.rank == rank }
+                            }
+                            showingPlayer = found?.footballerId to (found?.name ?: guess.raw)
+                        } else {
+                            tipFor = if (tipFor == feed[i].index) null else feed[i].index
+                        }
                     },
                 )
             }
         }
+    }
+
+    showingPlayer?.let { (id, name) ->
+        PlayerCardDialog(footballerId = id, name = name, onDismiss = { showingPlayer = null })
     }
 }
 
@@ -988,6 +1017,9 @@ private fun GuessPill(
     model: RoomViewModel,
     guess: ReplayGuess,
     tipShown: Boolean,
+    /** Whether this verdict has anywhere to go. Decided by the caller, which
+     *  is also the thing that knows what the tap should do. */
+    tappable: Boolean,
     onTap: () -> Unit,
 ) {
     val colour = verdictColour(guess.verdict)
@@ -1009,10 +1041,10 @@ private fun GuessPill(
             .background(colour.copy(alpha = 0.16f))
             .border(1.dp, colour.copy(alpha = 0.35f), CircleShape)
             .then(
-                // No ripple and no indication: the tooltip appearing IS the
+                // No ripple and no indication: what the tap opens IS the
                 // feedback, and a ripple inside a 32dp pill reads as the chip
                 // itself being a button to somewhere.
-                if (near) Modifier.clickable(
+                if (tappable) Modifier.clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onTap,

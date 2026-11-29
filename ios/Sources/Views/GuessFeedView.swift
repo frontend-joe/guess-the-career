@@ -38,6 +38,8 @@ struct GuessFeedView: View {
     /// Which chip is showing its placing. The log index, so it stays with the
     /// guess it was opened on as later ones arrive and push the row along.
     @State private var tipFor: Int?
+    /// Whose career is open, opened from a chip that scored.
+    @State private var showingPlayer: PlayerSheet?
     /// The tooltip's own width, measured so it can be kept on screen. Zero
     /// until the first layout, which clamps to nothing — right, since a
     /// tooltip of no width cannot overhang an edge.
@@ -49,6 +51,15 @@ struct GuessFeedView: View {
     private struct Item: Identifiable {
         let id: Int
         let guess: ReplayGuess
+    }
+
+    /// A career to open, identified by the guess that opened it rather than by
+    /// the player: the log index is unique and always there, and the
+    /// footballer id is neither.
+    private struct PlayerSheet: Identifiable {
+        let id: Int
+        let footballerId: Int?
+        let name: String
     }
 
     private var items: [Item] {
@@ -90,10 +101,7 @@ struct GuessFeedView: View {
                             .anchorPreference(key: ChipAnchors.self, value: .bounds) {
                                 item.guess.verdict == "near" ? [item.id: $0] : [:]
                             }
-                            .onTapGesture {
-                                guard item.guess.verdict == "near" else { return }
-                                tipFor = tipFor == item.id ? nil : item.id
-                            }
+                            .onTapGesture { tap(item) }
                             .transition(
                                 reduceMotion
                                     ? .opacity
@@ -170,6 +178,52 @@ struct GuessFeedView: View {
         // A new round is a new log, so the index it was anchored to means
         // something else now.
         .onChange(of: store.round?.instanceId) { tipFor = nil }
+        .sheet(item: $showingPlayer) { player in
+            PlayerCardSheet(footballerId: player.footballerId, name: player.name)
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    /// What a chip does when it is tapped, which depends on what it was.
+    ///
+    /// A near miss shows its placing: that is the one verdict the board gives
+    /// no feedback at all for, and "how close was that?" is the question the
+    /// room asks out loud.
+    ///
+    /// A hit opens the career of the player it put on the board — the same
+    /// card the row itself opens, reached from the other end. The chip is
+    /// where you are already looking when the name lands, and it survives the
+    /// row scrolling away under a long round.
+    ///
+    /// Everything else does nothing, because there is nothing to say: a wrong
+    /// answer names nobody the board knows.
+    private func tap(_ item: Item) {
+        switch item.guess.verdict {
+        case "near":
+            tipFor = tipFor == item.id ? nil : item.id
+        case "hit":
+            // Opened even when the board cannot say who was found — an older
+            // log with no rank on it, a row with no footballer behind it. The
+            // card says it knows nothing, which is worse than the career and
+            // far better than a tap that does nothing at all. See
+            // BoardView.tap(slot:), which takes the same line for the row.
+            let found = answer(for: item.guess)
+            showingPlayer = PlayerSheet(
+                id: item.id,
+                footballerId: found?.footballerId,
+                name: found?.name ?? item.guess.raw
+            )
+        default:
+            break
+        }
+    }
+
+    /// The board row a scoring guess filled. Matched on rank rather than on
+    /// the text, because the text is what somebody typed — "Peschisolido" —
+    /// and the rank is what the server wrote on both sides of the log.
+    private func answer(for guess: ReplayGuess) -> RevealedAnswer? {
+        guard let rank = guess.matchedRank else { return nil }
+        return store.round?.board.revealed.first { $0.rank == rank }
     }
 
     private func guess(at id: Int) -> ReplayGuess? {
@@ -285,6 +339,7 @@ struct GuessFeedView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: ", ")
         )
+        .accessibilityHint(guess.verdict == "hit" ? "Opens their career" : "")
     }
 }
 
