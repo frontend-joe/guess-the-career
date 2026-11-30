@@ -105,6 +105,12 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
         // its own name that is everything the join needed.
         LaunchedEffect(invite.value) {
             val invited = invite.value ?: return@LaunchedEffect
+            // Before anything is read or cleared: this is where a notification
+            // tap at launch overtook the sign-in refresh and the seat restore,
+            // and joined as a stranger. If the restore lands us in a room, this
+            // whole screen leaves composition and the effect is cancelled with
+            // the invite still set, for Root to deal with.
+            model.awaitLaunch()
             code = invited
             invite.value = null
             // Whatever went wrong with the last room is not news about this
@@ -183,7 +189,11 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
             Button(
                 onClick = {
                     run {
-                        model.accessToken = Api.signIn(email.trim(), password).accessToken
+                        // Both halves, through the model: the refresh token
+                        // is what makes this sign-in survive the app being
+                        // killed, and a host whose sign-in does not survive
+                        // comes back to their own room as a guest.
+                        model.signedIn(Api.signIn(email.trim(), password))
                         password = ""
                     }
                 },

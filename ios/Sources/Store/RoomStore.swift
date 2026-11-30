@@ -93,7 +93,14 @@ final class RoomStore {
     /// whatever name happened to be in the field.
     var pendingJoinCode: String?
 
-    var accessToken: String?
+    /// The one-time launch restore, held so the two callers that need it to
+    /// have happened can await the same work instead of racing it.
+    private var launchTask: Task<Void, Never>?
+
+    /// The host's bearer token for this hour. Set by signing in, and by the
+    /// refresh at launch that makes a sign-in outlive the process. See
+    /// SessionStore.
+    private(set) var accessToken: String?
     var error: String?
     var videoNote: String?
     var lastGuess: GuessResult?
@@ -230,15 +237,74 @@ final class RoomStore {
         //
         // A link to the room you are already in stays a no-op, because that is
         // what tapping your own invite should do.
-        guard phase == .inRoom else {
-            pendingJoinCode = cleaned
-            return
-        }
-        guard cleaned != state?.code else { return }
+        //
+        // All of it behind `launch()`, which is the fix for the host who taps
+        // a notification and arrives as a stranger. A tap that LAUNCHES the
+        // app delivers the invite within a frame or two, while the sign-in
+        // refresh and the seat restore are still round-tripping — so the
+        // lobby auto-joined with no bearer token and no idea a seat was on its
+        // way back. Both answers arrive first now, whatever order the two
+        // SwiftUI callbacks fire in.
         Task {
+            await launch()
+            guard phase == .inRoom else {
+                pendingJoinCode = cleaned
+                return
+            }
+            guard cleaned != state?.code else { return }
             await exit()
             pendingJoinCode = cleaned
         }
+    }
+
+    // MARK: - Launch
+
+    /// Everything that has to be true before the app can act on an invite:
+    /// who this person is, and whether they are already in a game.
+    ///
+    /// Idempotent and awaitable by anyone, because the two callers race. The
+    /// app's `.task` starts it; `handleInvite` waits on the same work rather
+    /// than starting a second copy of it.
+    func launch() async {
+        if launchTask == nil {
+            launchTask = Task { [weak self] in
+                // Sign-in first. The seat restore does not need it, but the
+                // join that may follow does, and ordering them is free.
+                await self?.restoreSession()
+                await self?.restoreSeat()
+            }
+        }
+        await launchTask?.value
+    }
+
+    /// Turn a stored refresh token back into a signed-in host.
+    ///
+    /// Failure is silent on purpose. A host who is not signed in is the lobby
+    /// as it has always been — an email and a password — and a red line across
+    /// it at launch would be the app reporting a password nobody has typed.
+    private func restoreSession() async {
+        guard let stored = SessionStore.load() else { return }
+        do {
+            let pair = try await API.refreshSession(refreshToken: stored)
+            signedIn(pair)
+        } catch let failure as API.Failure where failure.fromServer && failure.status == 401 {
+            // Our own server, not the edge in front of it, saying this token
+            // is spent or expired. Keeping it would present it again next
+            // launch, and a second presentation of a spent token is what the
+            // server reads as a leak.
+            SessionStore.clear()
+        } catch {
+            // Probably the network. Keep the token and try again next launch,
+            // rather than signing the host out because a train went into a
+            // tunnel.
+        }
+    }
+
+    /// One place where a token pair becomes a session, so the refresh half is
+    /// never the thing somebody forgets to store.
+    func signedIn(_ pair: TokenPair) {
+        accessToken = pair.accessToken
+        SessionStore.save(pair.refreshToken)
     }
 
     // MARK: - Entering and leaving

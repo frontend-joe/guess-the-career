@@ -97,6 +97,20 @@ object Api {
         },
     )
 
+    /**
+     * Spend a stored refresh token for a new pair.
+     *
+     * The pair that comes back REPLACES the one that went in: the server
+     * revokes the presented token as it answers, and reads a second
+     * presentation of a spent one as evidence it leaked, tearing down every
+     * session the account has. So the caller stores the new refresh token,
+     * and does not retry this call with the old one.
+     */
+    suspend fun refreshSession(refreshToken: String): TokenPair = post(
+        "api/auth/token/refresh",
+        buildJsonObject { put("refreshToken", refreshToken) },
+    )
+
     /** The signed-in host's own account — where the name on their tile comes
      *  from. One field of the user row, and nullable: a new account's display
      *  name is whatever its email started with, which is a thing to offer for

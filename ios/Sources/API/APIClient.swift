@@ -95,6 +95,17 @@ enum API {
         ])
     }
 
+    /// Spend a stored refresh token for a new pair.
+    ///
+    /// The pair that comes back REPLACES the one that went in: the server
+    /// revokes the presented token as it answers, and reads a second
+    /// presentation of a spent one as evidence it leaked, tearing down every
+    /// session the account has. So the caller must store the new refresh
+    /// token, and must not retry this call with the old one.
+    static func refreshSession(refreshToken: String) async throws -> TokenPair {
+        try await post("api/auth/token/refresh", body: ["refreshToken": refreshToken])
+    }
+
     /// The signed-in host's own account, which is where the name on their
     /// video tile comes from.
     ///

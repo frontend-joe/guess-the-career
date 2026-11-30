@@ -138,7 +138,10 @@ struct LobbyView: View {
 
     private func signIn() async throws {
         let pair = try await API.signIn(email: email.trimmed, password: password)
-        store.accessToken = pair.accessToken
+        // Both halves, through the store: the refresh token is what makes
+        // this sign-in survive the app being killed, and a host whose sign-in
+        // does not survive comes back to their own room as a guest.
+        store.signedIn(pair)
         password = ""
         await loadHostName()
     }

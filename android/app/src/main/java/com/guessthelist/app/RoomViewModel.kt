@@ -56,7 +56,10 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     var inRoom by mutableStateOf(false); private set
     var tiles by mutableStateOf<List<Tile>>(emptyList()); private set
 
-    var accessToken by mutableStateOf<String?>(null)
+    /** The host's bearer token for this hour. Set by signing in, and by the
+     *  refresh at launch that makes a sign-in outlive the process. See
+     *  [restoreSession]. */
+    var accessToken by mutableStateOf<String?>(null); private set
     var error by mutableStateOf<String?>(null)
     var videoNote by mutableStateOf<String?>(null)
     var lastGuess by mutableStateOf<GuessResult?>(null)
@@ -105,7 +108,59 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         return state?.participants?.firstOrNull { it.id == id }?.displayName?.takeIf { it.isNotEmpty() }
     }
 
-    init { restoreSeat() }
+    /** The one-time launch restore, held so the invite handler can wait on
+     *  the same work instead of racing it. */
+    private val launchRestore: Job = viewModelScope.launch {
+        // Sign-in first. The seat restore does not need it, but the join that
+        // may follow does, and ordering them is free.
+        restoreSession()
+        restoreSeat()
+    }
+
+    /**
+     * Wait for who-this-is and are-they-already-in-a-game to be settled.
+     *
+     * The fix for the host who taps a notification and arrives as a stranger.
+     * A tap that LAUNCHES the app delivers the invite within a frame or two,
+     * while the sign-in refresh and the seat restore are still round-tripping
+     * — so the lobby auto-joined with no bearer token, and the server, which
+     * looks a signed-in person up by user_id and a guest up by device, matched
+     * neither. The host took a second seat in their own room, as a player.
+     */
+    suspend fun awaitLaunch() = launchRestore.join()
+
+    /**
+     * Turn a stored refresh token back into a signed-in host.
+     *
+     * Failure is silent on purpose. A host who is not signed in is the lobby
+     * as it has always been — an email and a password — and a red line across
+     * it at launch would be the app reporting a password nobody has typed.
+     */
+    private suspend fun restoreSession() {
+        val stored = prefs.getString(AUTH_KEY, null) ?: return
+        try {
+            signedIn(Api.refreshSession(stored))
+        } catch (failure: Api.Failure) {
+            // Our own server, not the edge in front of it, saying the token is
+            // spent or expired. Keeping it would present it again next launch,
+            // and a second presentation of a spent token is what the server
+            // reads as a leak.
+            if (failure.fromServer && failure.status == 401) {
+                prefs.edit().remove(AUTH_KEY).apply()
+            }
+        } catch (_: Exception) {
+            // Probably the network. Keep the token and try again next launch,
+            // rather than signing the host out because a train went into a
+            // tunnel.
+        }
+    }
+
+    /** One place where a token pair becomes a session, so the refresh half is
+     *  never the thing somebody forgets to store. */
+    fun signedIn(pair: TokenPair) {
+        accessToken = pair.accessToken
+        prefs.edit().putString(AUTH_KEY, pair.refreshToken).apply()
+    }
 
     // MARK: Entering and leaving
 
@@ -910,6 +965,13 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     // quietly stops matching.
     companion object {
         const val SEAT_KEY = "seat"
+
+        /** The host's refresh token. Thirty days, and the reason a sign-in
+         *  outlives the process — see [restoreSession]. In the app's own
+         *  SharedPreferences, beside the device secret, which is private
+         *  storage and the same place the rest of this phone's identity
+         *  already lives. */
+        const val AUTH_KEY = "auth.refresh"
         const val STATE_TOPIC = "gtl-state"
         const val TYPING_TOPIC = "gtl-typing"
 

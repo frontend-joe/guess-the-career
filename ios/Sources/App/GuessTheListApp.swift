@@ -13,7 +13,9 @@ struct GuessTheListApp: App {
             RootView()
                 .environment(store)
                 .preferredColorScheme(.dark)
-                .task { await store.restoreSeat() }
+                // Sign-in and seat together, and awaitable: an invite tapped at
+                // launch waits on this rather than joining in front of it.
+                .task { await store.launch() }
                 .onOpenURL { store.handleInvite($0) }
                 // A tapped notification and a tapped link are the same thing
                 // and go the same way in. `initial: true` is what catches the
