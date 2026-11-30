@@ -211,11 +211,19 @@ private struct HistoryRoundView: View {
                     .layoutPriority(1)
                 if let who = answer.foundBy {
                     badge(who, tint: BoardStyle.green.top)
+                } else if let who = answer.nearedBy {
+                    // In the near-miss colour, not the found one. The room
+                    // watched this guess come up orange when it was made;
+                    // the review it reads afterwards should agree with what
+                    // it saw, and green here would be telling somebody they
+                    // got a name that scored them nothing.
+                    badge(who, tint: verdictColour("near"))
                 } else if answer.onBoard {
                     badge("Missed", tint: .secondary)
                 }
-                // And no badge at all on a tail row. "Missed" would be an
-                // accusation about a name the board never had a slot for.
+                // And still no badge on a tail row nobody said. "Missed"
+                // would be an accusation about a name the board never had a
+                // slot for.
             }
             Spacer(minLength: 8)
             // Just the number out here now. It is one column of digits down

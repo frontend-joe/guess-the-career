@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.sp
 private val DIM = Color(0xFF8A8A93)
 private val FAINT = Color(0xFF5C5C66)
 private val FOUND = Color(0xFF4ADE80)
+// The same amber verdictColour() gives a near miss in the live feed, so the
+// review agrees with what the room watched happen.
+private val NEAR = Color(0xFFFBBF24)
 
 @Composable
 fun HistoryDialog(model: RoomViewModel, onDismiss: () -> Unit) {
@@ -248,18 +251,33 @@ private fun AnswerList(round: HistoryRound, onOpen: (HistoryAnswer) -> Unit) {
                         textAlign = TextAlign.End,
                         modifier = Modifier.width(22.dp),
                     )
-                    Text(
-                        answer.name,
-                        fontSize = 14.sp,
-                        color = DIM,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    )
+                    // The name, and against it whoever said it — beside it
+                    // rather than across the row, the same pairing the board
+                    // rows above use.
+                    Row(
+                        Modifier.weight(1f).padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            answer.name,
+                            fontSize = 14.sp,
+                            color = DIM,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        // In the near-miss amber rather than the found
+                        // green, because the room watched this guess come up
+                        // amber when it was made.
+                        //
+                        // Still nothing beside a name nobody said: "Missed"
+                        // would be an accusation about a name the board
+                        // never had a slot for.
+                        answer.nearedBy?.let { WhoBadge(it, NEAR) }
+                    }
                     // On a near miss the number is the whole reason the row
                     // is listed: 46 appearances against the 47 that made the
                     // board is the argument the room is having.
-                    //
-                    // And no badge beside the name. "Missed" would be an
-                    // accusation about a name the board never had a slot for.
                     badgeText(answer.value, answer.unit, answer.display)?.let {
                         Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = FAINT)
                     }

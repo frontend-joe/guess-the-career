@@ -428,6 +428,11 @@ data class HistoryAnswer(
      *  scored is not a name anybody missed. */
     val onBoard: Boolean = true,
     val foundBy: String? = null,
+    /** Who said it and got a near miss for it. Only ever set on a tail row.
+     *  Separate from [foundBy] because the two are opposite results, and the
+     *  row draws them in the two colours the room already saw live: green for
+     *  the hit, amber for the near miss. */
+    val nearedBy: String? = null,
 ) {
     val found: Boolean get() = foundBy != null
 

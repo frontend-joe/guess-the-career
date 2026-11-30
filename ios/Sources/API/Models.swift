@@ -481,6 +481,13 @@ struct HistoryAnswer: Decodable, Identifiable {
     /// a name nobody could have scored is not a name anybody missed.
     let onBoard: Bool
     let foundBy: String?
+    /// Who said it and got a near miss for it. Only ever set on a tail row.
+    ///
+    /// Separate from `foundBy` because the two are opposite results, and the
+    /// row draws them in the two colours the room already saw live: green
+    /// for the hit, orange for the near miss. One field in one colour would
+    /// tell somebody they got a name that scored them nothing.
+    let nearedBy: String?
 
     var id: Int { rank }
     var found: Bool { foundBy != nil }

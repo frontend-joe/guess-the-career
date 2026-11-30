@@ -2751,6 +2751,16 @@ export interface HistoryAnswer {
   /// Who said it, by the name they were playing under. Null means nobody did
   /// — either it was never found, or it came up when the host gave in.
   foundBy: string | null
+  /// Who said it and got a near miss for it. Only ever set on a tail row,
+  /// because `near` is the verdict for naming somebody frozen below the
+  /// board, and those ranks are the only ones a near guess can match.
+  ///
+  /// Kept apart from `foundBy` rather than folded into it, because the two
+  /// are opposite results: one scored and one did not, and the review draws
+  /// them in the two colours the room already saw live — green for the hit,
+  /// orange for the near miss. Saying "Ibrahim Ba" in green beside a name
+  /// that scored nothing would be telling him he got it.
+  nearedBy: string | null
 }
 
 export interface HistoryRound {
@@ -2814,6 +2824,25 @@ export function roomHistory(roomId: number): HistoryRound[] {
     // answer can never be cut off by the cap. On an unordered round the first
     // half of that is every row and the second adds nothing, which is exactly
     // the behaviour this query had before the tail was let in.
+    // Who said each of the names below the board. The answer rows know
+    // nothing about this: a near miss leaves `found_at_ms` alone, as it must
+    // — that column is what makes a second shout a duplicate and what the
+    // score counts — so the credit has to come from the guesses themselves.
+    //
+    // Earliest wins, the same rule the board uses for a hit. Two people can
+    // shout the same wrong name and the first one said it.
+    const nears = new Map<number, number>()
+    for (const g of sqlite
+      .prepare(
+        `SELECT matched_rank AS rank, participant_id
+           FROM game_guesses
+          WHERE instance_id = ? AND verdict = 'near' AND matched_rank IS NOT NULL
+          ORDER BY t_ms, id`,
+      )
+      .all(inst.id) as { rank: number; participant_id: number | null }[]) {
+      if (g.participant_id != null && !nears.has(g.rank)) nears.set(g.rank, g.participant_id)
+    }
+
     const rows = sqlite
       .prepare(
         `SELECT rank, on_board, name, value, unit, display, nationality, photo_url, footballer_id,
@@ -2871,6 +2900,12 @@ export function roomHistory(roomId: number): HistoryRound[] {
           foundBy: r.found_by_participant_id == null
             ? null
             : names.get(r.found_by_participant_id) ?? null,
+          // Guarded on the tail rather than trusted to be there already. A
+          // near miss that was later vindicated onto the board has its guess
+          // rewritten to 'hit', so it cannot reach this map — but a board row
+          // wearing an orange "near miss" chip would be the one mistake this
+          // field could make, and one && is cheaper than finding out.
+          nearedBy: r.on_board === 1 ? null : names.get(nears.get(r.rank) ?? -1) ?? null,
         })),
     }
   })

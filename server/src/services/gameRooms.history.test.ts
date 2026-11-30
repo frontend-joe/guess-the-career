@@ -166,9 +166,57 @@ test('a ranked round shows the fifty, and says which ten were the board', () => 
   // turn 7 of 10 into 7 of 50.
   assert.equal(round.found, 7)
   assert.equal(round.target, 10)
-  // And nothing in the tail is credited to anybody.
+  // And nothing in the tail is credited as FOUND to anybody — nobody can
+  // score a name the board never had a slot for. Saying one is a near miss,
+  // which is a different field and a different colour; see below.
   assert.equal(round.answers.filter((a) => !a.onBoard && a.foundBy != null).length, 0)
+  // Nobody guessed in this round at all, so nothing is credited either way.
+  assert.equal(round.answers.filter((a) => a.nearedBy != null).length, 0)
   // "N more would also have counted" is about an unordered pool. None of
   // these would have counted, so the footer stays silent.
   assert.equal(round.more, 0)
+})
+
+test('a near miss says who said it, without saying they got it', () => {
+  // The review listed the names below the board with nothing beside them, so
+  // the one thing the room wanted to know afterwards — who was it that said
+  // Les Ferdinand — was the one thing it did not say.
+  const r = room('history-6@example.com')
+  const alan = rooms.joinRoom(r.code, 'Alan', { platform: 'ios' }).participant
+  const bo = rooms.joinRoom(r.code, 'Bo', { platform: 'android' }).participant
+  const id = instance(r.id, 1, {
+    status: 'complete', started: true, answers: 10, found: 7, by: alan.id, tail: 6,
+  })
+
+  const guess = sqlite.prepare(
+    `INSERT INTO game_guesses (instance_id, participant_id, client_guess_id, raw, raw_norm, verdict, matched_rank, t_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+  guess.run(id, bo.id, 'g1', 'Player 11', 'player 11', 'near', 11, 500)
+  // Two people shouting the same wrong name. The first one said it, which is
+  // the rule the board already uses for a hit.
+  guess.run(id, alan.id, 'g2', 'Player 12', 'player 12', 'near', 12, 600)
+  guess.run(id, bo.id, 'g3', 'Player 12', 'player 12', 'near', 12, 700)
+  // A miss matches nothing, so it credits nobody with anything.
+  guess.run(id, alan.id, 'g4', 'Nobody At All', 'nobody at all', 'miss', null, 800)
+
+  const [round] = rooms.roomHistory(r.id)
+  const at = (rank: number) => round.answers.find((a) => a.rank === rank)
+
+  assert.equal(at(11)?.nearedBy, 'Bo')
+  assert.equal(at(12)?.nearedBy, 'Alan')
+  // Said by nobody, so still bare — which is the point of the row having had
+  // no badge in the first place.
+  assert.equal(at(13)?.nearedBy, null)
+
+  // And it is NOT a score. The near miss took nothing off the board, added
+  // nothing to the count, and left the answer row untouched.
+  assert.equal(at(11)?.foundBy, null)
+  assert.equal(at(11)?.onBoard, false)
+  assert.equal(round.found, 7)
+
+  // The board rows stay clean: a found answer wears its green name and no
+  // orange one, whatever anybody shouted.
+  assert.equal(round.answers.filter((a) => a.onBoard && a.nearedBy != null).length, 0)
+  assert.equal(at(1)?.foundBy, 'Alan')
 })
