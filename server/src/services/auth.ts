@@ -4,7 +4,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import { sign, verify } from 'hono/jwt'
 import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '../db/client.ts'
-import { users, auth_refresh_tokens } from '../db/schema.ts'
+import { users, auth_refresh_tokens, user_identities } from '../db/schema.ts'
 
 const COOKIE_NAME = 'gtl_session'
 const THIRTY_DAYS = 60 * 60 * 24 * 30
@@ -192,6 +192,125 @@ export async function rotateRefreshToken(presented: string): Promise<TokenPair |
     .where(eq(auth_refresh_tokens.id, row.id))
 
   return issueTokenPair(user, { deviceLabel: row.device_label, platform: row.platform })
+}
+
+// ── Identities from Google and Apple ────────────────────────────────────────
+
+/**
+ * Turn a verified provider identity into a user, creating one if this is the
+ * first time we have seen them.
+ *
+ * Three cases, in this order, and the order is the security:
+ *
+ *   1. We have seen this exact (provider, subject) before. That is the only
+ *      lookup that needs no judgement at all — the subject is the provider's
+ *      promise, and it is stable.
+ *
+ *   2. We have not, but the provider VERIFIED an email that an existing
+ *      account already uses. The same person, arriving a new way: link the
+ *      identity to the account they already have rather than splitting them
+ *      in two. Someone who signed up with a password and later taps Sign in
+ *      with Google keeps their games, their name and their admin flag.
+ *
+ *   3. Neither. A new person, and a new user row.
+ *
+ * Case 2 is where the whole thing could go wrong, and the guard is
+ * `emailVerified`. An unverified email is a claim by whoever is holding the
+ * phone, not a fact: a provider that lets you put any address on an account
+ * without proving it would otherwise be a way to walk into somebody else's.
+ * So an unverified address creates a NEW user even when it collides, and the
+ * collision surfaces as two accounts rather than one stolen one.
+ *
+ * Apple's private relay lands in case 2 and is fine there: the relay address
+ * is stable, unique to this person for this app, and verified by Apple.
+ */
+export async function linkOrCreateUser(identity: {
+  provider: string
+  subject: string
+  email: string | null
+  emailVerified: boolean
+}): Promise<{ id: number; email: string; is_admin: boolean; display_name: string | null }> {
+  const [linked] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      is_admin: users.is_admin,
+      display_name: users.display_name,
+    })
+    .from(users)
+    .innerJoin(user_identities, eq(user_identities.user_id, users.id))
+    .where(and(eq(user_identities.provider, identity.provider), eq(user_identities.subject, identity.subject)))
+    .limit(1)
+  if (linked) return linked
+
+  if (identity.email && identity.emailVerified) {
+    const [existing] = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        is_admin: users.is_admin,
+        display_name: users.display_name,
+      })
+      .from(users)
+      .where(eq(users.email, identity.email))
+      .limit(1)
+    if (existing) {
+      await db.insert(user_identities).values({
+        user_id: existing.id,
+        provider: identity.provider,
+        subject: identity.subject,
+        email: identity.email,
+      })
+      return existing
+    }
+  }
+
+  // What goes in users.email, which is NOT NULL UNIQUE — and which is the key
+  // the linking rule above searches. Only a VERIFIED address is written there.
+  //
+  // Two reasons, and the second one is a hole a test found rather than a
+  // tidiness argument. The first: Apple is allowed to send no email at all, a
+  // person who declined the scope.
+  //
+  // The second: an unverified address that COLLIDES with an existing account
+  // cannot be stored. Writing it fails the UNIQUE outright — but had the
+  // column been merely non-unique, it would have been worse than an error. The
+  // unverified claimant would be sitting in users.email under the victim's
+  // address, and the victim's own next sign-in, properly verified, would match
+  // that row and hand them the attacker's account. The guard above is only
+  // half the rule; refusing to WRITE an address we have not verified is the
+  // other half.
+  //
+  // So anything unverified gets a placeholder on a domain we own, which cannot
+  // collide with a real address or with another provider's subject. The
+  // address the provider actually said is still recorded on the identity row,
+  // where it is support information and never a lookup key.
+  const trusted = identity.email && identity.emailVerified ? identity.email : null
+  const email = trusted ?? `${identity.provider}-${identity.subject}@users.guessthelist.xyz`
+  const [created] = await db
+    .insert(users)
+    .values({
+      email,
+      // No password. The column has been nullable since migration 0048 for
+      // exactly this: an account that has never had one and does not need one.
+      password_hash: null,
+      is_admin: false,
+      display_name: email.split('@')[0].slice(0, 30),
+    })
+    .returning({
+      id: users.id,
+      email: users.email,
+      is_admin: users.is_admin,
+      display_name: users.display_name,
+    })
+
+  await db.insert(user_identities).values({
+    user_id: created.id,
+    provider: identity.provider,
+    subject: identity.subject,
+    email: identity.email,
+  })
+  return created
 }
 
 // ── Room-scoped tokens for guests ───────────────────────────────────────────

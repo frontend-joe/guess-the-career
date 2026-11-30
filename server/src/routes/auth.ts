@@ -13,7 +13,9 @@ import {
   issueTokenPair,
   rotateRefreshToken,
   revokeRefreshToken,
+  linkOrCreateUser,
 } from '../services/auth.ts'
+import { verifyIdToken, OAuthError } from '../services/oauth.ts'
 
 export const authRouter = new Hono()
 
@@ -139,6 +141,67 @@ authRouter.post(
     const tokens = await rotateRefreshToken(c.req.valid('json').refreshToken)
     if (!tokens) return c.json({ error: 'Invalid or expired refresh token.' }, 401)
     return c.json(tokens)
+  },
+)
+
+// POST /api/auth/oauth — sign in with Google or Apple and get the same pair.
+//
+// Deliberately the same answer as POST /token: an access token and a refresh
+// token, identical in shape and handled by identical client code. OAuth
+// replaces only the FIRST step of signing in — proving who you are — and
+// everything after it, the hour-long access token and the rotating refresh
+// token, is the session layer that already exists. A provider-specific session
+// would be a second implementation of the thing hardest to get right.
+//
+// The client sends the ID token it got from the provider and nothing else that
+// is believed. No email, no subject, no name: see services/oauth.ts.
+authRouter.post(
+  '/oauth',
+  zValidator(
+    'json',
+    z.object({
+      provider: z.enum(['google', 'apple']),
+      idToken: z.string().min(1),
+      // Echoed back by the provider inside the signed token, so a token lifted
+      // from one sign-in cannot be replayed at another. Optional because not
+      // every native flow carries one.
+      nonce: z.string().min(1).max(200).optional(),
+      // Apple sends the person's name ONCE, on the very first authorization,
+      // outside the token — so the client is the only thing that ever sees it
+      // and this is the only chance to record it. Used only to fill a display
+      // name that is otherwise a mangled email, never to decide who anybody is.
+      displayName: z.string().trim().min(1).max(30).optional(),
+    }).merge(deviceSchema),
+  ),
+  async (c) => {
+    const { provider, idToken, nonce, displayName, deviceLabel, platform } = c.req.valid('json')
+    try {
+      const identity = await verifyIdToken(provider, idToken, { expectedNonce: nonce ?? null })
+      const user = await linkOrCreateUser(identity)
+
+      // Only to fill a blank, and only from the first sign-in that carries
+      // one. Overwriting a name somebody chose with the one on their Apple
+      // account would rename them in the middle of a game.
+      if (displayName && !user.display_name) {
+        await db.update(users).set({ display_name: displayName }).where(eq(users.id, user.id))
+        user.display_name = displayName
+      }
+
+      const tokens = await issueTokenPair(user, { deviceLabel, platform })
+      return c.json({
+        ...tokens,
+        user: {
+          id: user.id,
+          email: user.email,
+          is_admin: user.is_admin,
+          display_name: user.display_name,
+        },
+      })
+    } catch (err) {
+      if (err instanceof OAuthError) return c.json({ error: err.message }, err.status as 401 | 503)
+      console.error('oauth: sign-in failed', err)
+      return c.json({ error: 'Could not complete that sign-in.' }, 500)
+    }
   },
 )
 

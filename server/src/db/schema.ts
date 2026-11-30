@@ -178,11 +178,27 @@ export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   email: text('email').notNull().unique(),
   password_hash: text('password_hash'),
+  // Dead since migration 0125: superseded by user_identities, which holds a
+  // row per provider instead of a column. Not read, not written; it survives
+  // only because dropping an indexed column means rebuilding the table every
+  // foreign key in this schema points at.
   google_id: text('google_id').unique(),
   is_admin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
   settings: text('settings').notNull().default('{}'),
   display_name: text('display_name'),
   avatar_url: text('avatar_url'),
+  created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
+})
+
+// One row per way a person can prove they are themselves: a Google account, an
+// Apple account, a password. One user may hold several. `subject` is the
+// provider's own stable id, never the email — see migration 0125.
+export const user_identities = sqliteTable('user_identities', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  user_id: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  provider: text('provider').notNull(),
+  subject: text('subject').notNull(),
+  email: text('email'),
   created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
 })
 
