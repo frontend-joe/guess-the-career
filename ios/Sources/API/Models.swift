@@ -458,6 +458,20 @@ struct FootballerCard: Codable, Equatable {
     }
 }
 
+// MARK: - Player lookup
+
+/// One hit from the in-room player search. A name and just enough beside it
+/// to tell two men with the same one apart.
+struct PlayerLookupResult: Decodable, Identifiable {
+    let id: Int
+    let name: String
+    let nationality: String?
+    let position: String?
+    let photoUrl: String?
+    let club: String?
+    let years: String?
+}
+
 // MARK: - History
 
 /// One answer as it stood when the round ended.

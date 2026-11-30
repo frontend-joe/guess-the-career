@@ -291,6 +291,13 @@ enum API {
         try await get("api/footballers/\(id)/card")
     }
 
+    /// Search the players the game knows, by name. Called on a press, never
+    /// on a keystroke — see PlayerLookupSheet.
+    static func lookupPlayers(query: String) async throws -> [PlayerLookupResult] {
+        let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        return try await get("api/footballers/lookup?q=\(q)")
+    }
+
     struct FrozenRound: Decodable {
         let instanceId: Int
         let title: String

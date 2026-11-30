@@ -15,6 +15,9 @@ struct RoomActionsMenu: View {
     /// presented by a view that is closing never finishes presenting — see
     /// ActivitySheet.
     let onShare: () -> Void
+    /// Same reason as onShare: the sheet has to be opened by the room, after
+    /// this popover has finished closing.
+    let onLookUp: () -> Void
     let onDismiss: () -> Void
 
     private static let inset: CGFloat = 16
@@ -24,6 +27,11 @@ struct RoomActionsMenu: View {
             if store.isHost, store.round?.isLive == true {
                 row("flag.fill", "Give up", action: onGiveUp)
             }
+
+            // Everybody, host or not, live round or not. Checking a name
+            // before you say it is the whole point, and the person who most
+            // needs to is the one who is not sure enough to shout.
+            row("magnifyingglass", "Look up player", action: onLookUp)
 
             if store.isHost, store.inviteLink != nil {
                 row("square.and.arrow.up", "Share invite", action: onShare)

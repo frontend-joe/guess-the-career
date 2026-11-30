@@ -339,6 +339,13 @@ object Api {
      */
     suspend fun footballerCard(id: Int): FootballerCard = get("api/footballers/$id/card")
 
+    /**
+     * Search the players the game knows, by name. Called on a press, never on
+     * a keystroke — see PlayerLookupSheet for why there is no autocomplete.
+     */
+    suspend fun lookupPlayers(query: String): List<PlayerLookupResult> =
+        get("api/footballers/lookup?q=" + java.net.URLEncoder.encode(query, "UTF-8"))
+
     fun parseBroadcast(text: String): StateBroadcast? =
         runCatching { json.decodeFromString<StateBroadcast>(text) }.getOrNull()
 }

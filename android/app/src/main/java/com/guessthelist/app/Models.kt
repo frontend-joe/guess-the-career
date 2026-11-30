@@ -403,6 +403,23 @@ data class PushRegistration(
 @Serializable
 data class MuteResult(val muted: Boolean = false)
 
+// ── Player lookup ───────────────────────────────────────────────────────────
+
+/**
+ * One hit from the in-room player search. A name and just enough beside it to
+ * tell two men with the same one apart.
+ */
+@Serializable
+data class PlayerLookupResult(
+    val id: Int = 0,
+    val name: String = "",
+    val nationality: String? = null,
+    val position: String? = null,
+    val photoUrl: String? = null,
+    val club: String? = null,
+    val years: String? = null,
+)
+
 // ── History ─────────────────────────────────────────────────────────────────
 
 /**

@@ -15,6 +15,8 @@ struct RoomView: View {
     /// Share was tapped in the actions menu; the sheet goes up once that menu
     /// is out of the way.
     @State private var shareWanted = false
+    @State private var lookupWanted = false
+    @State private var lookingUp = false
     @State private var sharing: ShareRequest?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -447,6 +449,7 @@ struct RoomView: View {
                     RoomActionsMenu(
                         onGiveUp: { confirmingGiveUp = true },
                         onShare: { shareWanted = true },
+                        onLookUp: { lookupWanted = true },
                         onDismiss: { showingActions = false }
                     )
                     .presentationCompactAdaptation(.popover)
@@ -455,12 +458,23 @@ struct RoomView: View {
                 // presentation at a time is the whole point — two at once is
                 // what left the ellipsis button dead.
                 .onChange(of: showingActions) { _, open in
-                    guard !open, shareWanted else { return }
-                    shareWanted = false
-                    if let link = store.inviteLink { sharing = ShareRequest(url: link) }
+                    guard !open else { return }
+                    if shareWanted {
+                        shareWanted = false
+                        if let link = store.inviteLink { sharing = ShareRequest(url: link) }
+                    }
+                    // Same one-presentation-at-a-time rule as the share
+                    // sheet: opened on the popover's close, not on the tap.
+                    if lookupWanted {
+                        lookupWanted = false
+                        lookingUp = true
+                    }
                 }
                 .sheet(item: $sharing) { request in
                     ActivitySheet(items: [request.url])
+                }
+                .sheet(isPresented: $lookingUp) {
+                    PlayerLookupSheet()
                 }
             }
         }

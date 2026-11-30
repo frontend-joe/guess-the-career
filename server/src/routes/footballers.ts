@@ -10,7 +10,7 @@ import { reserveRe } from '../services/football.ts'
 import { clubWikiUrl, rebuildClubs } from "../services/clubs.ts";
 import { applyScrapeResult, replaceCareerStatistics, applyNameSplit } from "../services/footballers.ts";
 import { startBackfill, stopBackfill, getBackfillStatus } from "../services/backfill.ts";
-import { ALLOWED_LEAGUES, CLUB_SEASON_LEAGUE } from "../services/tenable.ts";
+import { ALLOWED_LEAGUES, CLUB_SEASON_LEAGUE, cluesForFootballers } from "../services/tenable.ts";
 import { splitName } from "../services/nameSplit.ts";
 import { setAppMeta } from "../services/appMeta.ts";
 
@@ -108,6 +108,94 @@ const stintSchema = z.object({
   apps: z.number().int().nullable(),
   goals: z.number().int().nullable(),
   stint_type: z.enum(['senior', 'international']).default('senior'),
+})
+
+// GET /api/footballers/lookup?q=
+//
+// Look a player up from inside a game. Someone has half a name in their head
+// and wants to check it before they say it out loud — "was Ameobi at Bolton
+// or wasn't he" — which until now meant leaving the room for a browser.
+//
+// Deliberately NOT the admin list route with a narrower select. That one
+// returns whole rows, style_of_play paragraphs and all, which is a few
+// hundred kilobytes over a phone connection for a question answered by a
+// name and a club. This returns the one line a chooser needs.
+//
+// Deliberately not an autocomplete either. A lookup per keystroke is a
+// request per keystroke from every phone in the room, against a LIKE over
+// three and a half thousand rows, on a server already carrying the video —
+// to save a tap. You type a word and you press search.
+footballersRouter.get('/lookup', async (c) => {
+  const q = (c.req.query('q') ?? '').trim()
+  // Two characters, because one is four hundred names and nobody is looking
+  // anybody up with it.
+  if (q.length < 2) return c.json([])
+
+  const normalized = normalizeName(q)
+  const rows = sqlite
+    .prepare(
+      `SELECT id, name, nationality, COALESCE(custom_position, position) AS position, photo_url
+         FROM footballers
+        WHERE normalize(name) LIKE ?
+        -- Best match first, and "best" is not "starts with the letters you
+        -- typed". Search "ba" and a prefix rule opens with Bastian
+        -- Schweinsteiger, because his name begins with those two letters,
+        -- while Ibrahim Ba — whose whole surname is the word — is somewhere
+        -- below him. A room looking a footballer up is nearly always typing
+        -- a surname, so that is what ranks:
+        --
+        --   0  the whole name, typed out          "Ibrahim Ba"
+        --   1  the surname, exactly               "ba"      -> Ibrahim Ba
+        --   2  the start of any word in the name  "ba"      -> Bastian
+        --   3  anywhere at all                    "ameo"    -> Sammy Ameobi
+        --
+        -- Tier 1 asks two questions and takes either. The surname column is
+        -- the split the importer made and it is the better answer, but it is
+        -- null on rows nobody has split yet — so the last word of the name
+        -- stands in,
+        -- which is the same thing for every player whose name has two.
+        --
+        -- Alphabetical within each tier, so two searches of the same word
+        -- come back in the same order.
+        ORDER BY
+          CASE
+            WHEN normalize(name) = ? THEN 0
+            WHEN normalize(COALESCE(surname, '')) = ? OR normalize(name) LIKE ? THEN 1
+            WHEN (' ' || normalize(name)) LIKE ? THEN 2
+            ELSE 3
+          END,
+          name
+        LIMIT 25`,
+    )
+    .all(
+      `%${normalized}%`,
+      normalized,
+      normalized,
+      `% ${normalized}`,
+      `% ${normalized}%`,
+    ) as {
+      id: number
+      name: string
+      nationality: string | null
+      position: string | null
+      photo_url: string | null
+    }[]
+
+  // The club and the career span, from the same code the clue card uses.
+  // Two players share a name far more often than they share a name and a
+  // club, and "Newcastle United, 1998–2006" is what tells them apart.
+  const clues = cluesForFootballers(rows.map((r) => r.id))
+  return c.json(
+    rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      nationality: r.nationality,
+      position: r.position,
+      photoUrl: r.photo_url,
+      club: clues.get(r.id)?.club ?? null,
+      years: clues.get(r.id)?.years ?? null,
+    })),
+  )
 })
 
 // GET /api/footballers

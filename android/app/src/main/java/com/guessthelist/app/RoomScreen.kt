@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
@@ -152,6 +153,7 @@ fun RoomScreen(model: RoomViewModel) {
     var confirmingGiveUp by remember { mutableStateOf(false) }
     var showingActions by remember { mutableStateOf(false) }
     var showingHistory by remember { mutableStateOf(false) }
+    var lookingUp by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -540,6 +542,13 @@ fun RoomScreen(model: RoomViewModel) {
                             confirmingGiveUp = true; showingActions = false
                         }
                     }
+                    // Everybody, host or not, live round or not. Checking
+                    // a name before you say it is the whole point, and the
+                    // person who most needs to is the one who is not sure
+                    // enough to shout.
+                    ActionRow(Icons.Filled.Search, "Look up player") {
+                        lookingUp = true; showingActions = false
+                    }
                     if (model.isHost) {
                         ActionRow(Icons.Filled.Share, "Share invite") {
                             shareInvite(context, model.state?.code); showingActions = false
@@ -570,6 +579,10 @@ fun RoomScreen(model: RoomViewModel) {
 
     if (showingHistory) {
         HistoryDialog(model = model, onDismiss = { showingHistory = false })
+    }
+
+    if (lookingUp) {
+        PlayerLookupSheet(onDismiss = { lookingUp = false })
     }
 }
 
