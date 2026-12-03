@@ -11,25 +11,35 @@ import SwiftUI
 // somewhere new each time.
 //
 // So: the title centred and inline, this button at the trailing edge, on every
-// sheet in the app. The shape is the navigation bar's, because every sheet now
-// has a real one — including the two that for a while tried to draw the bar's
-// appearance by hand. That did not work. iOS 26 renders a toolbar button as a
-// symbol on circular glass with its own tint and its own weight, and an
-// HStack's best imitation of it came out blue where the real one is white,
-// with a flatter, heavier disc behind it. Standing a copy next to the original
-// makes the gap obvious in a way that having only the copy never would.
+// sheet in the app.
 struct SheetCloseButton: View {
     let action: () -> Void
 
+    @ViewBuilder
     var body: some View {
-        // Deliberately the bare symbol: inside a `ToolbarItem` the system
-        // supplies the glass, the tint and the hit area. The point is to let
-        // the platform draw its own control rather than imitate one badly
-        // beside it.
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.system(size: 13, weight: .bold))
+        if #available(iOS 26, *) {
+            // The system's own close button, label and all.
+            //
+            // This started as a hand-rolled `Image(systemName: "xmark")` at a
+            // size and weight I picked, which is the part that was wrong: the
+            // symbol came out small against the glass and took the accent
+            // tint, so it read as a blue link rather than a piece of window
+            // furniture. The close ROLE is Apple's answer to that question —
+            // it draws the glyph at the metrics and in the colour the
+            // platform uses everywhere else, and it keeps doing so when those
+            // change under us. Nothing to pick, nothing to keep in step.
+            Button(role: .close, action: action)
+        } else {
+            // No role before 26, so the long-standing stand-in: the filled
+            // circle variant, which carries its own disc and its own grey
+            // rather than asking a bare glyph to hold the corner on its own.
+            Button(action: action) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 22))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityLabel("Close")
         }
-        .accessibilityLabel("Close")
     }
 }
