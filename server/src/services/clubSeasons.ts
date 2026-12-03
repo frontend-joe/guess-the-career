@@ -1,5 +1,5 @@
 import { sqlite } from "../db/client.ts";
-import { scrapeClubSeasons } from "./scraper.ts";
+import { scrapeClubSeasons, type ClubCountry } from "./scraper.ts";
 
 // Divisions named only in England. A club that ever appears under one of these
 // is English, which is the only thing we need the country for: "Premier League"
@@ -28,6 +28,50 @@ export function isEnglishClub(club: string): boolean {
   return row !== undefined;
 }
 
+// The same trick for Germany, whose seasons pages abbreviate the division to
+// "BL" or to a bare tier number — unreadable without knowing the country.
+//
+// Austria also calls its top flight the Bundesliga, so "Bundesliga" alone does
+// not prove a club is German. It is still in this list, and deliberately: the
+// only thing the German flag unlocks is the ABBREVIATIONS, and Austrian pages
+// spell their competition out, where it is matched by the shared canon exactly
+// as it is today. An Austrian club reaching this list therefore changes
+// nothing about how its seasons are read. The narrower names are what carry
+// the weight; "Bundesliga" is here so that a German club whose players'
+// tables never happen to mention the lower divisions is still recognised.
+const GERMAN_DIVISIONS = [
+  "Bundesliga",
+  "2. Bundesliga",
+  "3. Liga",
+  "Regionalliga",
+  "Oberliga",
+];
+
+export function isGermanClub(club: string): boolean {
+  const row = sqlite
+    .prepare(
+      `SELECT 1 FROM career_statistics
+       WHERE REPLACE(club, ' (loan)', '') = ?
+         AND COALESCE(league, division) IN (${GERMAN_DIVISIONS.map(() => "?").join(", ")})
+       LIMIT 1`,
+    )
+    .get(club, ...GERMAN_DIVISIONS);
+  return row !== undefined;
+}
+
+/**
+ * Where a club plays, as far as the division names in our own data can say.
+ *
+ * England wins a tie because its abbreviations are the ones with a genuine
+ * collision behind them; a club that somehow answers to both is far likelier
+ * to be an English club with a German loanee's row attached than the reverse.
+ */
+export function clubCountry(club: string): ClubCountry {
+  if (isEnglishClub(club)) return "england";
+  if (isGermanClub(club)) return "germany";
+  return null;
+}
+
 /**
  * Scrape one club's season-by-season division history and replace what we hold
  * for it. Returns the number of seasons stored — 0 means the club has no
@@ -52,7 +96,7 @@ export async function refreshClubSeasons(
 ): Promise<number> {
   let rows;
   try {
-    rows = await scrapeClubSeasons(wikiUrl, isEnglishClub(club));
+    rows = await scrapeClubSeasons(wikiUrl, clubCountry(club));
   } catch (e) {
     // Record the failure and rethrow: the caller counts it, and storing the
     // error (rather than a zero count) keeps the club eligible for a retry.

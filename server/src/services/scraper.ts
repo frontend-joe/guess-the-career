@@ -3833,6 +3833,46 @@ const SEASON_DIVISION_CANON: { re: RegExp; name: string; englishOnly?: boolean }
   { re: /^ligue\s*1$/i, name: 'Ligue 1' },
 ]
 
+/**
+ * Which country's abbreviations a seasons page may be read with.
+ *
+ * Only the countries whose pages abbreviate need naming. Continental pages
+ * that write the competition out in full ("Serie A", "La Liga") are
+ * unambiguous and need no vouching at all.
+ */
+export type ClubCountry = 'england' | 'germany' | null
+
+// German seasons pages abbreviate at least as hard as English ones, and
+// NOTHING here matched them. Schalke's page says "BL", Hamburg's says "BL" and
+// "2.BL", Frankfurt's says "1. BL", and Augsburg's column is a bare tier
+// number. All of it was stored verbatim, and a club_seasons row holding "BL"
+// is worse than no row at all: CLUB_SEASON_LEAGUE suppresses its
+// career-statistics branch for any club-season that already has a non-null
+// league, so the wrong name actively switched off the path that would have
+// got it right from another player's table.
+//
+// What it cost: Niels Oude Kamphuis has no career statistics of his own — his
+// article has no such table, only an infobox — so his 134 Schalke appearances
+// depended entirely on resolving "BL", and he was missing from Dutch
+// Bundesliga rounds despite 146 appearances in the competition.
+//
+// Every entry is year-gated, because a tier is not a competition. German
+// football's top flight was the Oberliga before 1963, the second tier was the
+// Regionalliga before 1974, and the third was a patchwork until the 3. Liga
+// was founded in 2008. A bare "1" on a page covering the 1950s means Oberliga,
+// and mapping it to Bundesliga would invent appearances in a competition that
+// did not exist.
+const GERMAN_DIVISION_CANON: { re: RegExp; name: string; from: number }[] = [
+  // "BL", "1.BL", "1. BL" — and the bare tier number, which is what a column
+  // headed "Tier" holds.
+  { re: /^(1\s*\.?\s*)?BL$/i, name: 'Bundesliga', from: 1963 },
+  { re: /^1$/, name: 'Bundesliga', from: 1963 },
+  { re: /^2\s*\.?\s*BL$/i, name: '2. Bundesliga', from: 1974 },
+  { re: /^2$/, name: '2. Bundesliga', from: 1974 },
+  { re: /^3\s*\.?\s*(BL|Liga)$/i, name: '3. Liga', from: 2008 },
+  { re: /^3$/, name: '3. Liga', from: 2008 },
+]
+
 // Seasons tables decorate the division cell with promotion/relegation arrows
 // and a bracketed tier ("Div 1 (1)", "Champ ↑"). Strip the decoration so the
 // competition name is all that's left; tableToGrid has already removed the
@@ -3859,13 +3899,28 @@ export function cleanDivisionCell(raw: string): string {
  * cell's own text otherwise — never null, so a caller testing whether a spell
  * stayed in one league can still see the seasons that fell outside them.
  *
- * `isEnglish` vouches for the club's country, which is needed only to tell
- * England's competitions from the ones elsewhere that share their names.
+ * `country` vouches for where the club plays, which is needed for the pages
+ * that abbreviate: England's, to tell its competitions from the ones elsewhere
+ * that share their names, and Germany's, to read "BL" and a bare tier number
+ * as the competitions they stand for.
  *
  * Its own function so the rules can be tested without a scrape; the loop that
  * calls it has an HTML table in front of it and cannot be.
  */
-export function seasonLeague(divisionRaw: string, year: number, isEnglish: boolean): string {
+export function seasonLeague(divisionRaw: string, year: number, country: ClubCountry): string {
+  const isEnglish = country === 'england'
+
+  // German pages abbreviate too, and a tier number only names a competition
+  // once that competition exists — hence the year on every entry. Checked
+  // before the shared canon because nothing in that list can match these
+  // strings anyway, and after it the raw text would already have won.
+  if (country === 'germany') {
+    const german = GERMAN_DIVISION_CANON.find(
+      (c) => c.re.test(divisionRaw) && year >= c.from,
+    )
+    if (german) return german.name
+  }
+
   // English pages abbreviate, and "Div 1" means two different competitions:
   // the top flight until 1991-92, then the second tier (today's Championship)
   // once the Premier League broke away. Resolve it the same way migration
@@ -3908,12 +3963,13 @@ export function seasonLeague(divisionRaw: string, year: number, isEnglish: boole
  * otherwise — never null, so a caller testing whether a spell stayed in one
  * league can still see the seasons that fell outside those five.
  *
- * `isEnglish` vouches for the club's country, which is needed only to tell the
- * English Premier League from the Scottish one.
+ * `country` vouches for where the club plays, which is what lets an
+ * abbreviated division cell be read: the English Premier League from the
+ * Scottish one, and Germany's "BL" and bare tier numbers at all.
  */
 export async function scrapeClubSeasons(
   wikiUrl: string,
-  isEnglish: boolean,
+  country: ClubCountry,
 ): Promise<ClubSeasonRow[]> {
   const title = wikiUrl.split('/wiki/')[1]
   if (!title) throw new Error(`Invalid Wikipedia URL: ${wikiUrl}`)
@@ -3961,7 +4017,7 @@ export async function scrapeClubSeasons(
         season,
         season_year: year,
         division_raw,
-        league: seasonLeague(division_raw, year, isEnglish),
+        league: seasonLeague(division_raw, year, country),
       })
     }
     // Some pages carry a second, smaller table (top scorers, honours); keep the
