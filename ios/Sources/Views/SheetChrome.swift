@@ -15,31 +15,25 @@ import SwiftUI
 struct SheetCloseButton: View {
     let action: () -> Void
 
-    @ViewBuilder
     var body: some View {
-        if #available(iOS 26, *) {
-            // The system's own close button, label and all.
-            //
-            // This started as a hand-rolled `Image(systemName: "xmark")` at a
-            // size and weight I picked, which is the part that was wrong: the
-            // symbol came out small against the glass and took the accent
-            // tint, so it read as a blue link rather than a piece of window
-            // furniture. The close ROLE is Apple's answer to that question —
-            // it draws the glyph at the metrics and in the colour the
-            // platform uses everywhere else, and it keeps doing so when those
-            // change under us. Nothing to pick, nothing to keep in step.
-            Button(role: .close, action: action)
-        } else {
-            // No role before 26, so the long-standing stand-in: the filled
-            // circle variant, which carries its own disc and its own grey
-            // rather than asking a bare glyph to hold the corner on its own.
-            Button(action: action) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 22))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityLabel("Close")
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .semibold))
+                // White, said out loud.
+                //
+                // A toolbar button with no opinion about its colour takes the
+                // accent, and the accent here is blue — so the X read as a
+                // link rather than as window furniture. `Button(role: .close)`
+                // was the other attempt at this and went further the same way:
+                // the role is drawn PROMINENT, a filled blue disc with a white
+                // mark, which is a button asking to be pressed rather than a
+                // way out of a sheet that is already open.
+                //
+                // The glass disc under it is the system's, from the toolbar.
+                // Only what sits on top of it is ours.
+                .foregroundStyle(.white)
         }
+        .tint(.white)
+        .accessibilityLabel("Close")
     }
 }
