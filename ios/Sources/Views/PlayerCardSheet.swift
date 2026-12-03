@@ -65,25 +65,12 @@ struct PlayerCardSheet: View {
 
     // MARK: - Pieces
 
-    /// The name and a way out, as plain views. Deliberately not a navigation
-    /// bar: there is nothing to navigate, and the bar was the thing moving.
+    /// The name and a way out. Deliberately not a navigation bar: there is
+    /// nothing to navigate, and the bar was the thing moving. `SheetHeader`
+    /// is the bar's appearance without the bar, so this card and the clue
+    /// sheet are shut by the same button in the same corner.
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(card?.name ?? name)
-                .font(.display(19))
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-            Spacer(minLength: 12)
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityLabel("Close")
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 18)
-        .padding(.bottom, 12)
+        SheetHeader(title: card?.name ?? name) { dismiss() }
     }
 
     private func message(_ text: String) -> some View {

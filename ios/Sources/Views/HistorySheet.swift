@@ -60,8 +60,8 @@ struct HistorySheet: View {
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    SheetCloseButton { dismiss() }
                 }
             }
             .task { await load() }

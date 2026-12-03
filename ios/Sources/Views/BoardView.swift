@@ -391,12 +391,9 @@ private struct ClueSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     // An X, not "Done": there is nothing to be done here.
                     // The sheet shows a clue and the only thing you can do
-                    // with it is close it, which is what an X means.
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .bold))
-                    }
-                    .accessibilityLabel("Close")
+                    // with it is close it, which is what an X means. Every
+                    // other sheet in the app now closes the same way.
+                    SheetCloseButton { dismiss() }
                 }
             }
         }

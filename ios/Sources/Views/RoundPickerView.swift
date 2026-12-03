@@ -88,8 +88,11 @@ struct RoundPickerView: View {
             .navigationTitle("Choose a round")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                // Trailing, like every other sheet. Picking a round is not
+                // a form you abandon, it is a list you back out of, and the
+                // X is where the thumb has already learned to look.
+                ToolbarItem(placement: .confirmationAction) {
+                    SheetCloseButton { dismiss() }
                 }
             }
             .task {

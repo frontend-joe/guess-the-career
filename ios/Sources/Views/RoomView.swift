@@ -151,8 +151,15 @@ struct RoomView: View {
             default: break
             }
         }
-        .sheet(isPresented: $showingRoundPicker) { RoundPickerView() }
-        .sheet(isPresented: $showingHistory) { HistorySheet() }
+        // The grab handle on every sheet, for the same reason the X is on
+        // every sheet: these two were the only ones you could not see were
+        // draggable until you tried.
+        .sheet(isPresented: $showingRoundPicker) {
+            RoundPickerView().presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingHistory) {
+            HistorySheet().presentationDragIndicator(.visible)
+        }
         // Giving up cannot be undone and ends the round for everybody, which
         // is the one case that earns a confirmation. Choosing a round does
         // not, which is why they are not the same button by accident.

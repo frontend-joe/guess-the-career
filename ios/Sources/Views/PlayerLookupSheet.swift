@@ -48,22 +48,7 @@ struct PlayerLookupSheet: View {
     // MARK: - Pieces
 
     private var header: some View {
-        HStack {
-            Text("Look up a player")
-                .font(.display(17))
-            Spacer()
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 30)
-                    .background(Color.primary.opacity(0.08), in: Circle())
-            }
-            .accessibilityLabel("Close")
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        SheetHeader(title: "Look up a player") { dismiss() }
     }
 
     private var field: some View {
