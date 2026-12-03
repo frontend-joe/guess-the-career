@@ -231,6 +231,48 @@ test('an exact name is still told it is already up there', () => {
   assert.equal(rooms.submitGuess(inst.id, host, 'g2', 'Pedro').verdict, 'duplicate')
 })
 
+// ── The same surname, twice ─────────────────────────────────────────────────
+//
+// Reported from a real game: a QPR board where Damiano shouted "Remy", put
+// Loïc Rémy up, and the next person to shout "Remy" was told in red that
+// they were wrong. Surnames are how the game is actually played, and the
+// duplicate verdict was reachable almost only by people typing the whole
+// name — `exact` compares against the full name_norm, and "remy" is not
+// "loic remy".
+
+test('a surname already up there is a duplicate, not a miss', () => {
+  const { host, inst } = sharedRound()
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Torres').verdict, 'hit')
+
+  const again = rooms.submitGuess(inst.id, host, 'g2', 'Torres')
+  assert.equal(again.verdict, 'duplicate')
+  assert.equal(again.rank, 5)
+})
+
+test('an accent is no more of an obstacle the second time than the first', () => {
+  // The reported case exactly: the board spells him Rémy and nobody types
+  // the accent. Normalisation handles it on the way up, and has to go on
+  // handling it once he is there.
+  // High enough to be ON the board: a player below the cut is a near miss
+  // the second time as well as the first, which is a different rule.
+  clubPlayer('Loïc Rémy', 490)
+  const { host, inst } = sharedRound()
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Remy').verdict, 'hit')
+  assert.equal(rooms.submitGuess(inst.id, host, 'g2', 'Remy').verdict, 'duplicate')
+})
+
+test('a near miss still outranks a duplicate when both fit', () => {
+  // Order matters: the keeper is 15th and UNFOUND, so "Doni" after Cristiano
+  // is taken must still report the near miss rather than the player it can
+  // now also call a duplicate. Being told "15th, 149 apps" is worth more
+  // than being told something you already knew.
+  const { host, inst } = liveRound()
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Cristiano Doni').verdict, 'hit')
+  const again = rooms.submitGuess(inst.id, host, 'g2', 'Doni')
+  assert.equal(again.verdict, 'near')
+  assert.equal(again.rank, 15)
+})
+
 test('a typo is still forgiven while the slot is open', () => {
   const { host, inst } = sharedRound()
   sqlite

@@ -751,7 +751,29 @@ function pickAnswer(raw: string, answers: AnswerRow[], category: string): Answer
   // A near miss is unaffected. Rank 23 is not found either, so it still
   // answers, and that is where the fuzzy latitude earns its keep.
   const unclaimed = fuzzy.filter((a) => a.found_at_ms == null)
-  return unclaimed.length ? prefer(unclaimed) : null
+  if (unclaimed.length) return prefer(unclaimed)
+
+  // Nothing open, and nothing typed in full. One case left, and it is the
+  // common one: a SURNAME, spelled right, for somebody the room already has.
+  //
+  // Everything above this line can only answer "you already had that" to a
+  // guess that was the player's whole name — `exact` compares against
+  // name_norm, and "remy" is not "loic remy". So Loïc Rémy goes up on
+  // Damiano's "Remy", and the next person to shout "Remy" is told in red
+  // that they are wrong. Surnames are how the game is actually played; the
+  // duplicate verdict was reachable almost exclusively by people typing more
+  // than they needed to.
+  //
+  // The typo allowance stays off, which is the whole of the care needed
+  // here. That is the distinction the rule above was reaching for and could
+  // only express as "not found": forgiving a misspelling exists to get a
+  // name ONTO the board, and must never be stretched into a claim that the
+  // man you named is already on it. "Pedri" reaches Pedro by one edit and
+  // nothing else, so it still misses, still gets queued, and is still learnt
+  // — while "Remy", which is exactly this player's surname and a
+  // misspelling of nobody, is finally allowed to say so.
+  const claimed = fuzzy.filter((a) => matchesName(raw, a.name, a.surname_norm, false))
+  return claimed.length ? prefer(claimed) : null
 }
 
 // Every open slot the guess names, not just the first of them.
