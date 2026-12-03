@@ -25,8 +25,7 @@ struct PlayerCardSheet: View {
     @State private var failed = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
                     if let card {
@@ -49,12 +48,26 @@ struct PlayerCardSheet: View {
                     }
                 }
             }
+            // The player's name, in the bar, exactly as the clue sheet puts
+            // its own title there.
+            //
+            // This card used to draw its header by hand, because an EARLIER
+            // version of it carried a bar with the default title display mode
+            // and that bar re-laid itself out as the sheet settled — the
+            // jiggle on open. Inline is what the clue sheet uses and what
+            // does not move. A hand-drawn imitation of the bar was the other
+            // way out and it was not close enough: the X took the accent
+            // tint, and the disc behind it sat heavier than the system's.
+            .navigationTitle(card?.name ?? name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    SheetCloseButton { dismiss() }
+                }
+            }
         }
         // Half height, not full. The card is a dozen rows of career; opening
-        // it at full height left most of the sheet empty, and the navigation
-        // bar it used to carry spent the presentation settling — which is what
-        // the jiggle on open was. A plain header does not animate, and a player
-        // with a long career can still be dragged up.
+        // it at full height left most of the sheet empty.
         .presentationDetents([.medium, .large])
         .task {
             guard let footballerId else { return }
@@ -64,14 +77,6 @@ struct PlayerCardSheet: View {
     }
 
     // MARK: - Pieces
-
-    /// The name and a way out. Deliberately not a navigation bar: there is
-    /// nothing to navigate, and the bar was the thing moving. `SheetHeader`
-    /// is the bar's appearance without the bar, so this card and the clue
-    /// sheet are shut by the same button in the same corner.
-    private var header: some View {
-        SheetHeader(title: card?.name ?? name) { dismiss() }
-    }
 
     private func message(_ text: String) -> some View {
         Text(text)

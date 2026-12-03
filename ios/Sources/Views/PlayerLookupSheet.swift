@@ -27,11 +27,19 @@ struct PlayerLookupSheet: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            field
-            Divider()
-            body(for: results)
+        NavigationStack {
+            VStack(spacing: 0) {
+                field
+                Divider()
+                body(for: results)
+            }
+            .navigationTitle("Look up a player")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    SheetCloseButton { dismiss() }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -46,10 +54,6 @@ struct PlayerLookupSheet: View {
     }
 
     // MARK: - Pieces
-
-    private var header: some View {
-        SheetHeader(title: "Look up a player") { dismiss() }
-    }
 
     private var field: some View {
         HStack(spacing: 10) {
