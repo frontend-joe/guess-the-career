@@ -2,6 +2,68 @@ import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 import type { AnyNode } from "domhandler";
 
+/**
+ * The article a link points at, as an absolute en.wikipedia.org URL.
+ *
+ * Every caller used to test `href.startsWith("/wiki/")` inline, which was the
+ * shape the old PHP parser emitted and is no longer the only one. Wikipedia
+ * now serves Parsoid HTML on plenty of articles, and Parsoid writes the href
+ * out in full — `https://en.wikipedia.org/wiki/FC_Twente`, with a
+ * `rel="mw:WikiLink"` beside it — or relative to the page as `./FC_Twente`.
+ * Neither begins with `/wiki/`, so every one of those tests quietly answered
+ * "not an article" and threw the link away.
+ *
+ * What that cost is a chain rather than a missing field: career_stints
+ * stopped recording club_wikipedia_url, so rebuildClubs — which reads the
+ * link straight out of those stints — left clubs.wikipedia_url null for all
+ * but 17 of 3,575 clubs, so selectClubSeasonTargets (which requires one) had
+ * almost nothing to offer, so club_seasons was never filled for most of the
+ * game's clubs. The league fallback that depends on club_seasons then has
+ * nothing to resolve a spell against. Bayer Leverkusen, 1. FC Köln, Wolfsburg,
+ * Hertha and Hoffenheim all sat at zero seasons because of a string prefix.
+ *
+ * Returns null for anything that is not an article: an external link, an
+ * anchor, a red link with an action query, or a namespaced page.
+ */
+export function wikiArticleUrl(href: string | null | undefined): string | null {
+  if (!href) return null;
+
+  let title: string | null = null;
+  if (href.startsWith("/wiki/")) title = href.slice("/wiki/".length);
+  else if (href.startsWith("./")) title = href.slice("./".length);
+  else {
+    // Absolute, in any of the spellings Parsoid and the odd hand-written link
+    // use. Only en.wikipedia.org — a link to another project is a different
+    // article about a different thing as far as everything downstream knows.
+    const m = /^(?:https?:)?\/\/en\.wikipedia\.org\/wiki\/(.+)$/.exec(href);
+    if (m) title = m[1];
+  }
+  if (!title) return null;
+
+  // A red link carries its target in a query string and the path is
+  // index.php; a fragment is a jump within the page, not a different article.
+  if (title.startsWith("#") || title.includes("?")) return null;
+  const clean = title.split("#")[0];
+  if (!clean) return null;
+
+  return `https://en.wikipedia.org/wiki/${clean}`;
+}
+
+/**
+ * Whether a link points at an ordinary article, as opposed to a File:,
+ * Category: or Help: page.
+ *
+ * Kept apart from wikiArticleUrl because the colon test cannot be applied to
+ * the href any more: an absolute URL has one in "https:" before the title is
+ * even reached, so the old inline `!href.includes(":")` would now reject
+ * every link it was meant to accept.
+ */
+export function isWikiArticleHref(href: string | null | undefined): boolean {
+  const url = wikiArticleUrl(href);
+  if (!url) return false;
+  return !url.slice("https://en.wikipedia.org/wiki/".length).includes(":");
+}
+
 export const CLUB_ALIASES: Record<string, string> = {
   // West Bromwich Albion
   "West Brom": "West Bromwich Albion",
@@ -875,10 +937,7 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
     if (!club || club.toLowerCase() === "team") return;
 
     const clubHref = clubEl.find("a").first().attr("href");
-    const clubWikiUrl =
-      clubHref && clubHref.startsWith("/wiki/")
-        ? `https://en.wikipedia.org${clubHref}`
-        : null;
+    const clubWikiUrl = wikiArticleUrl(clubHref);
 
     const years = normalizeYears(stripCitations(yearsText));
     const apps = parseNumber(appsEl.text().trim());
@@ -1566,10 +1625,7 @@ function parseLineupTable($: CheerioAPI, table: AnyNode): ScrapedXiPlayer[] {
       if (!name) return;
 
       const href = nameLink.attr("href");
-      const wikipediaUrl =
-        href && href.startsWith("/wiki/")
-          ? `https://en.wikipedia.org${href}`
-          : null;
+      const wikipediaUrl = wikiArticleUrl(href);
 
       players.push({ name, position, squadNumber, wikipediaUrl });
     });
@@ -1812,11 +1868,7 @@ export async function scrapeCompetitionPage(
       .find("a")
       .filter((_i, a) => {
         const href = $(a).attr("href") ?? "";
-        return (
-          href.startsWith("/wiki/") &&
-          !href.includes(":") &&
-          $(a).text().trim().length > 0
-        );
+        return isWikiArticleHref(href) && $(a).text().trim().length > 0;
       })
       .first();
   }
@@ -1843,9 +1895,7 @@ export async function scrapeCompetitionPage(
         if (!link.length) continue;
         const winnerName = stripCitations(link.text().trim());
         const href = link.attr("href") ?? "";
-        const winnerUrl = href.startsWith("/wiki/")
-          ? `https://en.wikipedia.org${href}`
-          : "";
+        const winnerUrl = wikiArticleUrl(href) ?? "";
         if (!winnerName || !winnerUrl) continue;
         if (
           award.includes("player of the season") ||
@@ -1977,9 +2027,7 @@ export async function scrapeCompetitionPage(
       const playerName = stripCitations(link.text().trim());
       if (!playerName || playerName.toLowerCase() === "player") continue;
       const href = link.attr("href") ?? "";
-      const wikiUrl = href.startsWith("/wiki/")
-        ? `https://en.wikipedia.org${href}`
-        : "";
+      const wikiUrl = wikiArticleUrl(href) ?? "";
 
       let rank = rankCounter;
       const rankCell = rankIdx >= 0 ? cells[rankIdx] : null;
@@ -2054,11 +2102,7 @@ export async function scrapeCompetitionPage(
             .find("a")
             .filter((_k, a) => {
               const href = $(a).attr("href") ?? "";
-              return (
-                href.startsWith("/wiki/") &&
-                !href.includes(":") &&
-                $(a).text().trim().length > 0
-              );
+              return isWikiArticleHref(href) && $(a).text().trim().length > 0;
             })
             .first();
           if (!link.length) return;
@@ -2113,9 +2157,7 @@ export async function scrapeCompetitionPage(
       const playerName = stripCitations(link.text().trim());
       if (!playerName || playerName.toLowerCase() === "player") return;
       const href = link.attr("href") ?? "";
-      const wikiUrl = href.startsWith("/wiki/")
-        ? `https://en.wikipedia.org${href}`
-        : "";
+      const wikiUrl = wikiArticleUrl(href) ?? "";
       const forClub = normalizeClubAlias(
         stripCitations($(cells[fIdx]).text().trim()),
       );
@@ -2160,9 +2202,7 @@ export async function scrapeCompetitionPage(
       const playerName = stripCitations(link.text().trim());
       if (!playerName || playerName.toLowerCase() === "player") continue;
       const href = link.attr("href") ?? "";
-      const wikiUrl = href.startsWith("/wiki/")
-        ? `https://en.wikipedia.org${href}`
-        : "";
+      const wikiUrl = wikiArticleUrl(href) ?? "";
 
       let rank = rankCounter;
       const rankCell = rankIdx >= 0 ? cells[rankIdx] : null;
@@ -2281,9 +2321,7 @@ export async function scrapeCompetitionPage(
               const playerName = stripCitations(link.text().trim());
               if (!playerName) continue;
               const href = link.attr("href") ?? "";
-              const wikiUrl = href.startsWith("/wiki/")
-                ? `https://en.wikipedia.org${href}`
-                : null;
+              const wikiUrl = wikiArticleUrl(href);
               pfaTeamOfYear.push({
                 name: fullNameFromUrl(wikiUrl, playerName),
                 wikipediaUrl: wikiUrl,
@@ -2304,9 +2342,7 @@ export async function scrapeCompetitionPage(
           const playerName = stripCitations(link.text().trim());
           if (!playerName) continue;
           const href = link.attr("href") ?? "";
-          const wikiUrl = href.startsWith("/wiki/")
-            ? `https://en.wikipedia.org${href}`
-            : null;
+          const wikiUrl = wikiArticleUrl(href);
           pfaTeamOfYear.push({
             name: fullNameFromUrl(wikiUrl, playerName),
             wikipediaUrl: wikiUrl,
@@ -2877,9 +2913,7 @@ export function parseCareerStatistics($: CheerioAPI): LeagueStatRow[] {
       );
       const club = isLoan ? `${baseClub} (loan)` : baseClub;
       const href = row[clubIdx]?.href ?? null;
-      const clubWikiUrl = href && href.startsWith("/wiki/")
-        ? `https://en.wikipedia.org${href}`
-        : null;
+      const clubWikiUrl = wikiArticleUrl(href);
       const division = divCol >= 0 ? ((row[divCol]?.text ?? "").trim() || null) : null;
 
       rows.push({
@@ -2934,7 +2968,7 @@ function parseClubAggregateStats($: CheerioAPI): LeagueStatRow[] {
       rows.push({
         sort_order: sortOrder++,
         club: isLoan ? `${base} (loan)` : base,
-        club_wikipedia_url: href?.startsWith("/wiki/") ? `https://en.wikipedia.org${href}` : null,
+        club_wikipedia_url: wikiArticleUrl(href),
         // No season or division in this shape — be honest about that rather
         // than inventing one.
         season: "",
