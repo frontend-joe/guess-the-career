@@ -5,18 +5,38 @@ import type { ScrapeResult, LeagueStatRow } from "./scraper.ts";
 import { splitName } from "./nameSplit.ts";
 
 // Recompute first_name/surname for one player from their display name.
-// Never touches a split an admin has confirmed.
+//
+// A split an admin has confirmed is a decision, and a scrape does not get to
+// overrule it. With one exception, which is the whole of the rule below: a
+// confirmed split holding NO SURNAME is not a decision about anybody.
+//
+// Raúl sat like that. Confirmed, first_name null, surname null, 550 La Liga
+// appearances — and invisible to every surname round in the game, because
+// SURNAME_INITIAL reads UPPER(SUBSTR(normalize(f.surname), 1, 1)) and that is
+// NULL, which equals no letter. "La Liga players, surnames starting R" was
+// missing the man who should have been first on it, and his own board could
+// not see him. Guessing him came back red.
+//
+// The confirmed flag then made it permanent: a full rescrape returned here,
+// saw `confirmed`, and left the empty split exactly as it found it. Nothing
+// in the system could have repaired him, and nothing would have reported him
+// either, because an empty surname is not an error anywhere — it is simply a
+// player who never matches a letter.
+//
+// So blankness is not something to preserve. Everything else a confirmation
+// says is still honoured: splitName is only consulted where there is nothing
+// to honour.
 export async function applyNameSplit(
   id: number,
   name: string,
   nationality: string | null,
 ): Promise<void> {
   const [row] = await db
-    .select({ confirmed: footballers.name_confirmed })
+    .select({ confirmed: footballers.name_confirmed, surname: footballers.surname })
     .from(footballers)
     .where(eq(footballers.id, id))
     .limit(1);
-  if (row?.confirmed) return;
+  if (row?.confirmed && (row.surname ?? "").trim() !== "") return;
 
   const s = splitName(name, nationality);
   await db
