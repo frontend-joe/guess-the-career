@@ -33,6 +33,7 @@ final class RoomStore {
         didSet {
             if room != nil { refreshTiles() }
             noteDiscovery()
+            noteSweep()
         }
     }
 
@@ -77,6 +78,48 @@ final class RoomStore {
 
     /// Dismissed by tapping it, for anyone who has already read it.
     func clearDiscovery() { discovery = nil }
+
+    /// The sweep currently being celebrated, or nil.
+    ///
+    /// One surname, several players. The server has always scored it; this is
+    /// the room being told, because two rows going green together is the best
+    /// guess anybody makes in a round and it used to pass without comment.
+    private(set) var sweep: Sweep?
+    /// The same two marks `discovery` keeps, for the same reason: joining a
+    /// room halfway through must not replay somebody else's moment as if it
+    /// had just happened. The first board of a round sets the mark; only a
+    /// sweep after that is news.
+    private var sweepInstance: Int?
+    private var celebratedSweep: Int?
+
+    private func noteSweep() {
+        guard let round = state?.round else { return }
+        let took = round.board.sweep
+        if sweepInstance != round.instanceId {
+            sweepInstance = round.instanceId
+            celebratedSweep = took?.tMs
+            sweep = nil
+            return
+        }
+        guard let took, took.tMs != celebratedSweep else { return }
+        celebratedSweep = took.tMs
+        // A discovery outranks it. The two cannot be caused by the same
+        // guess — a correction places the one player it was given — but a
+        // trophy still on screen is not to be shoved aside by the banner
+        // that happened next.
+        guard discovery == nil else { return }
+        sweep = took
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+
+        let shown = took.tMs
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.sweep?.tMs == shown else { return }
+            self.sweep = nil
+        }
+    }
+
+    /// Dismissed by tapping it, as the discovery banner is.
+    func clearSweep() { sweep = nil }
     private(set) var tiles: [Tile] = []
 
     /// Whether this game is a video call at all.

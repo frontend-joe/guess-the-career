@@ -47,6 +47,7 @@ import {
   sendInitialsTaken,
   sendInvite,
   sendLastSlot,
+  sendSweep,
   sendPlayerReturned,
   sendRoomResumed,
   sendRoundComplete,
@@ -504,6 +505,20 @@ roomsRouter.post(
       // round is over by then, and "go help them out" is addressed at a board
       // that still needs help.
       if (result.verdict === 'hit' && !result.replayed) notifyIfOneLeft(room, instanceId, me)
+
+      // One name, several answers. Everybody else's phone says so, because
+      // it is the best thing anybody does in a round and until now it
+      // happened in silence — two rows turning green in the same instant,
+      // which from across the room looks like two people guessing at once.
+      //
+      // Not awaited, like every other ping in this file. Not conditional on
+      // the round still being live either: filling the last two slots with
+      // one surname is the most worth telling of all, and it arrives next to
+      // the completion ping rather than instead of it.
+      if (result.swept.length > 1 && !result.replayed) {
+        void sendSweep(room, actorOf(me), me.display_name, raw, result.swept)
+          .catch((err: unknown) => console.warn('push: sweep ping failed:', err))
+      }
 
       // And the round being over. Mutually exclusive with the ping above in
       // the ordinary case — one slot left and no slots left cannot both be

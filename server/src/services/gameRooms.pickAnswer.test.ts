@@ -17,6 +17,7 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'pick-test-')), 'db.
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
 const rooms = await import('./gameRooms.ts')
+const { reduceEvents } = await import('./boardReplay.ts')
 
 function player(name: string, apps: number): void {
   const id = (sqlite
@@ -362,6 +363,13 @@ function coleRound() {
   return { host, inst }
 }
 
+function foldedBoard(instanceId: number) {
+  const events = sqlite
+    .prepare('SELECT seq, t_ms, type, actor_participant_id, payload FROM game_events WHERE instance_id = ? ORDER BY t_ms, seq')
+    .all(instanceId) as Parameters<typeof reduceEvents>[0]
+  return reduceEvents(events)
+}
+
 function foundNames(instanceId: number): string[] {
   return (sqlite
     .prepare('SELECT name FROM game_round_answers WHERE instance_id = ? AND found_at_ms IS NOT NULL ORDER BY rank')
@@ -375,6 +383,49 @@ test('one surname fills every open slot it names', () => {
   // The answer reported back is the highest of them, as it always was.
   assert.equal(result.name, 'Andy Cole')
   assert.deepEqual(foundNames(inst.id), ['Andy Cole', 'Ashley Cole', 'Joe Cole'])
+})
+
+// ── Saying so ───────────────────────────────────────────────────────────────
+//
+// The sweep worked and was invisible: three rows turned green in one instant
+// and nothing on any screen joined them up. These pin the report of it — the
+// guess result the route pushes from, and the board fold every client and
+// the recording read.
+
+test('a sweep reports everyone it took', () => {
+  const { host, inst } = coleRound()
+  const result = rooms.submitGuess(inst.id, host, 'g1', 'Cole')
+  assert.deepEqual(result.swept, ['Andy Cole', 'Ashley Cole', 'Joe Cole'])
+})
+
+test('an ordinary hit is not a sweep', () => {
+  // One name, so the room hears nothing. The guard the push ping reads is
+  // length > 1, and a single answer must never trip it.
+  const { host, inst } = coleRound()
+  const result = rooms.submitGuess(inst.id, host, 'g1', 'Jamie Carragher')
+  assert.deepEqual(result.swept, ['Jamie Carragher'])
+})
+
+test('a miss sweeps nobody', () => {
+  const { host, inst } = coleRound()
+  assert.deepEqual(rooms.submitGuess(inst.id, host, 'g1', 'Nobody At All').swept, [])
+})
+
+test('the board fold carries the sweep, with the word that did it', () => {
+  const { host, inst } = coleRound()
+  rooms.submitGuess(inst.id, host, 'g1', 'Cole')
+  const sweep = foldedBoard(inst.id).sweep
+  assert.ok(sweep)
+  assert.equal(sweep.raw, 'Cole')
+  assert.deepEqual(sweep.names, ['Andy Cole', 'Ashley Cole', 'Joe Cole'])
+  assert.deepEqual(sweep.ranks, [2, 3, 4])
+  assert.equal(sweep.byParticipantId, host.id)
+})
+
+test('a board nobody swept has no sweep on it', () => {
+  const { host, inst } = coleRound()
+  rooms.submitGuess(inst.id, host, 'g1', 'Jamie Carragher')
+  assert.equal(foldedBoard(inst.id).sweep, null)
 })
 
 test('a sweep does not reach a Cole who is off the board', () => {

@@ -132,6 +132,30 @@ data class BoardState(
     val revealed: List<RevealedAnswer> = emptyList(),
     val hints: List<TakenHint> = emptyList(),
     val guesses: List<ReplayGuess> = emptyList(),
+    /** The most recent guess that filled more than one slot, or null if every
+     *  answer this round was found one at a time. Defaulted so a phone on an
+     *  older build than the server still decodes a board. */
+    val sweep: Sweep? = null,
+)
+
+/**
+ * One guess that filled two or more slots at once.
+ *
+ * A surname several players on the board share — "Hughes" on Northern Irish
+ * Premier League appearances is Aaron at 1st and Michael at 9th. The server
+ * has always awarded every one of them; what it never did was say so, and two
+ * rows turning green in the same instant looks from across the room like two
+ * people answering at once.
+ */
+@Serializable
+data class Sweep(
+    /** What was typed — the surname itself, which is the point of the thing. */
+    val raw: String = "",
+    /** Everyone it took, in board order. Always two or more. */
+    val names: List<String> = emptyList(),
+    val ranks: List<Int> = emptyList(),
+    val tMs: Int = 0,
+    val byParticipantId: Int? = null,
 )
 
 @Serializable

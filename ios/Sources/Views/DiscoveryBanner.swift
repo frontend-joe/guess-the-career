@@ -59,22 +59,7 @@ struct DiscoveryBanner: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Self.gold)
-                .shadow(color: .black.opacity(0.55), radius: 22, y: 8)
-        )
-        .overlay(
-            // A bright inner edge, so the card reads as a lit surface rather
-            // than a flat fill sitting on the board.
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
-        )
-        .padding(.horizontal, 16)
-        .contentShape(Rectangle())
+        .bannerCard(Self.gold)
         // It clears itself after six seconds; this is for whoever has already
         // read it and wants the board back.
         .onTapGesture { store.clearDiscovery() }
@@ -89,5 +74,32 @@ struct DiscoveryBanner: View {
             return "Nobody had ever recorded them — \(place)"
         }
         return "\(who) named someone nobody had ever recorded — \(place)"
+    }
+}
+
+/// The card every celebration banner is drawn on.
+///
+/// Extracted when the sweep banner arrived, because the alternative was a
+/// near-copy of this geometry that would drift from it the first time either
+/// was touched. The colour is the only thing the two disagree about.
+extension View {
+    func bannerCard(_ fill: Color) -> some View {
+        self
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(fill)
+                    .shadow(color: .black.opacity(0.55), radius: 22, y: 8)
+            )
+            .overlay(
+                // A bright inner edge, so the card reads as a lit surface
+                // rather than a flat fill sitting on the board.
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+            )
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
     }
 }

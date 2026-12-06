@@ -437,6 +437,37 @@ export function initialsText(invite: Invite): { title: string; body: string } {
  * message and the tap already carries the code, so spelling it out would cost
  * the line its urgency to say something the phone already knows.
  */
+/**
+ * One guess, several answers.
+ *
+ * Addressed at the room rather than at the guesser, who is watching two rows
+ * go green and does not need telling. The names are the body because the
+ * names are the whole pleasure of it — "Hughes" means nothing on a lock
+ * screen, "Aaron Hughes and Michael Hughes" is the story.
+ *
+ * Listed in board order with "and" before the last, which is how anybody
+ * would say it out loud. Three or more fall back to commas and a final
+ * "and", and the count carries the surprise in the title either way.
+ */
+export function sweepText(
+  who: string,
+  raw: string,
+  names: string[],
+  roomName: string | null,
+): { title: string; body: string } {
+  const n = names.length
+  const word = n === 2 ? 'two' : n === 3 ? 'three' : `${n}`
+  const list =
+    n <= 1
+      ? names.join('')
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const where = roomName?.trim() ? ` in ${roomName.trim()}` : ''
+  return {
+    title: `${who} got ${word} with one name${where}`,
+    body: `"${raw}" — ${list}`,
+  }
+}
+
 export function lastSlotText(roomName: string | null): { title: string; body: string } {
   return {
     title: roomName?.trim() ? `${roomName.trim()} is one away` : 'One player left to guess',
@@ -525,6 +556,22 @@ export async function sendLastSlot(
 }
 
 /**
+ * Somebody took two or more slots with one surname. See sweepText.
+ *
+ * Everybody but them, like the last-slot ping and for the same reason: the
+ * person it happened to is holding the phone it happened on.
+ */
+export async function sendSweep(
+  room: { code: string; name: string | null },
+  actor: Actor,
+  who: string,
+  raw: string,
+  names: string[],
+): Promise<void> {
+  await fanOut(room.code, actor, sweepText(who, raw, names, room.name), 'sweep')
+}
+
+/**
  * The round is over, every answer found. See completeText.
  *
  * Whether the round is complete is not re-derived here: the guess that filled
@@ -571,7 +618,9 @@ async function fanOut(
   code: string,
   actor: Actor,
   text: { title: string; body: string },
-  kind: 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete' | 'clue' | 'initials',
+  kind:
+    | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
+    | 'clue' | 'initials' | 'sweep',
 ): Promise<void> {
   if (!pushConfigured()) return
   const devices = audienceExcluding(actor)

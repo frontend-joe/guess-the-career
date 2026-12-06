@@ -130,6 +130,23 @@ struct Discovery: Codable, Equatable {
     let byParticipantId: Int?
 }
 
+/// One guess that filled two or more slots at once.
+///
+/// A surname several players on the board share — "Hughes" on Northern Irish
+/// Premier League appearances is Aaron at 1st and Michael at 9th. The server
+/// has always awarded every one of them; what it never did was say so, and
+/// two rows turning green in the same instant looks from across the room
+/// like two people answering at once.
+struct Sweep: Codable, Equatable {
+    /// What was typed — the surname itself, which is the point of the thing.
+    let raw: String
+    /// Everyone it took, in board order. Always two or more.
+    let names: [String]
+    let ranks: [Int]
+    let tMs: Int
+    let byParticipantId: Int?
+}
+
 struct BoardState: Codable, Equatable {
     let title: String
     let target: Int
@@ -148,6 +165,10 @@ struct BoardState: Codable, Equatable {
     /// The most recent name this round taught the database. Optional so a
     /// phone on an older build than the server still decodes a board.
     let discovery: Discovery?
+    /// The most recent guess that filled more than one slot. Optional for the
+    /// same reason as `discovery`, and nil on every board where each answer
+    /// was found one at a time.
+    let sweep: Sweep?
 }
 
 struct RoomRound: Codable, Equatable {

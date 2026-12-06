@@ -100,6 +100,31 @@ export interface Discovery {
   byParticipantId: number | null
 }
 
+/**
+ * One guess that filled two or more slots at once.
+ *
+ * A surname the board holds several of — "Hughes" on Northern Irish Premier
+ * League appearances is Aaron at 1st and Michael at 9th — and sweepAnswers
+ * has always awarded every one of them, because nobody shouting "Hughes" at
+ * that board means one particular Hughes. What the game never did was say so:
+ * two rows go green in the same instant, the feed shows a single chip, and
+ * the best guess anybody makes all round is indistinguishable from the luck
+ * of two people answering at the same moment.
+ *
+ * Derived from the flag on the guess event rather than by looking for reveals
+ * that share a timestamp, for the reason `discovery` is: only the code that
+ * did the sweeping knows it swept.
+ */
+export interface Sweep {
+  /** What was typed — the surname itself, which is the point of the thing. */
+  raw: string
+  /** Everyone it took, in board order. Always two or more. */
+  names: string[]
+  ranks: number[]
+  tMs: number
+  byParticipantId: number | null
+}
+
 export interface BoardState {
   title: string
   target: number
@@ -120,6 +145,9 @@ export interface BoardState {
   /// The most recent name this round taught the database, or null if it
   /// taught it nothing.
   discovery: Discovery | null
+  /// The most recent guess that filled more than one slot, or null if every
+  /// answer this round was found one at a time.
+  sweep: Sweep | null
 }
 
 function parse(payload: string): Record<string, unknown> {
@@ -184,6 +212,7 @@ export function reduceEvents(
     guesses: [],
     ended: null,
     discovery: null,
+    sweep: null,
     ...seed,
   }
 
@@ -322,7 +351,7 @@ export function reduceEvents(
         if (hint) hint.initials = nullableStr(p.initials)
         break
       }
-      case 'guess':
+      case 'guess': {
         state.guesses.push({
           raw: str(p.raw),
           verdict: str(p.verdict),
@@ -332,7 +361,24 @@ export function reduceEvents(
           tMs: e.t_ms,
           byParticipantId: e.actor_participant_id,
         })
+        // Two or more in one word. Absent on every ordinary guess, and on
+        // every guess logged before the server recorded it — an old round
+        // replays without the celebration rather than with a wrong one.
+        const took = Array.isArray(p.swept) ? p.swept : []
+        if (took.length > 1) {
+          const rows = took
+            .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+            .map((r) => ({ rank: num(r.rank), name: str(r.name) }))
+          state.sweep = {
+            raw: str(p.raw),
+            names: rows.map((r) => r.name),
+            ranks: rows.map((r) => r.rank),
+            tMs: e.t_ms,
+            byParticipantId: e.actor_participant_id,
+          }
+        }
         break
+      }
       case 'round_end':
         state.ended = { reason: str(p.reason, 'complete'), tMs: e.t_ms }
         break

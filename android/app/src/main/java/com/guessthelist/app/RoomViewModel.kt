@@ -273,6 +273,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             if (next.stateVersion < version) return
             version = next.stateVersion
             state = next
+            noteSweep()
             // The host ended it. Everyone else finds out here, on the next
             // poll or the next broadcast, rather than staying in a room that
             // no longer exists.
@@ -671,6 +672,53 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     ///
     /// [emphatic] near misses shout; the rest murmur. Being close is news,
     /// being wrong is just an answer.
+    /**
+     * The sweep currently being celebrated, or null.
+     *
+     * One surname, several players. The server has always scored it — nobody
+     * shouting "Hughes" at a board holding Aaron and Michael means one
+     * particular Hughes — and until now it happened in silence: two rows turn
+     * green in the same instant and nothing joins them up.
+     */
+    var sweep by mutableStateOf<Sweep?>(null); private set
+
+    /**
+     * Which round we have seen a board for, and the sweep it already had when
+     * we first saw it.
+     *
+     * Joining a room halfway through must not replay somebody else's moment
+     * as if it had just happened. The first board of a round sets the mark,
+     * and only a sweep after that is news.
+     */
+    private var sweepInstance: Int? = null
+    private var celebratedSweep: Int? = null
+    private var sweepShown = 0
+
+    private fun noteSweep() {
+        val current = round ?: return
+        val took = current.board.sweep
+        if (sweepInstance != current.instanceId) {
+            sweepInstance = current.instanceId
+            celebratedSweep = took?.tMs
+            sweep = null
+            return
+        }
+        if (took == null || took.tMs == celebratedSweep) return
+        celebratedSweep = took.tMs
+        sweep = took
+        sweepShown += 1
+        val shown = sweepShown
+        viewModelScope.launch {
+            // Long enough to read three names and look up at whoever said
+            // them. It outlasts a guess toast on purpose.
+            delay(5_000)
+            if (sweepShown == shown) sweep = null
+        }
+    }
+
+    /** Dismissed by tapping it, for anyone who has already read it. */
+    fun clearSweep() { sweep = null }
+
     data class GuessToast(val id: Int, val text: String, val emphatic: Boolean)
 
     var guessToast by mutableStateOf<GuessToast?>(null); private set

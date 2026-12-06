@@ -503,3 +503,37 @@ test('an unusable key fails the batch instead of throwing through it', async () 
     reset()
   }
 })
+
+// ── One name, several answers ───────────────────────────────────────────────
+//
+// The names are the body because the names are the pleasure of it: "Hughes"
+// on a lock screen is nothing, "Aaron Hughes and Michael Hughes" is the
+// story. See sweepText.
+
+const { sweepText } = await import('./push.ts')
+
+test('two in one word reads as a sentence, not a list', () => {
+  const t = sweepText('Mo', 'Hughes', ['Aaron Hughes', 'Michael Hughes'], 'The Kitchen')
+  assert.equal(t.title, 'Mo got two with one name in The Kitchen')
+  assert.equal(t.body, '"Hughes" — Aaron Hughes and Michael Hughes')
+})
+
+test('three keeps the commas and still ends with an and', () => {
+  const t = sweepText('Mo', 'Cole', ['Andy Cole', 'Ashley Cole', 'Joe Cole'], null)
+  assert.equal(t.title, 'Mo got three with one name')
+  assert.equal(t.body, '"Cole" — Andy Cole, Ashley Cole and Joe Cole')
+})
+
+test('an unnamed room says nothing about where', () => {
+  // A blank name is not a name. Without this the title trails off into
+  // " in " and the room is told it happened nowhere.
+  const t = sweepText('Mo', 'Hughes', ['Aaron Hughes', 'Michael Hughes'], '   ')
+  assert.equal(t.title, 'Mo got two with one name')
+})
+
+test('past three the count is the number, and still reads', () => {
+  const names = ['A Smith', 'B Smith', 'C Smith', 'D Smith']
+  const t = sweepText('Mo', 'Smith', names, null)
+  assert.equal(t.title, 'Mo got 4 with one name')
+  assert.equal(t.body, '"Smith" — A Smith, B Smith, C Smith and D Smith')
+})

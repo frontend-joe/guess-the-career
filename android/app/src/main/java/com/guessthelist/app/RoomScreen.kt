@@ -202,6 +202,12 @@ fun RoomScreen(model: RoomViewModel) {
         Box(modifier = Modifier.weight(2f).fillMaxWidth()) {
             BoardSection(model)
 
+            // Over the board, not in the question band: the guess toast
+            // already owns that strip and the two can land in the same
+            // second. One name taking several answers is the one thing
+            // worth covering the board for.
+            SweepBannerView(model, Modifier.align(Alignment.Center))
+
             // History, floating in the board's top-right corner.
             //
             // Not in a bar: a bar costs the board its height whether anybody
@@ -1521,3 +1527,69 @@ private fun GuessToastView(toast: RoomViewModel.GuessToast?, modifier: Modifier 
         )
     }
 }
+
+/**
+ * One name, several answers.
+ *
+ * "Hughes" on Northern Irish Premier League appearances is Aaron at 1st and
+ * Michael at 9th, and the server has always given the guesser both. What the
+ * game never did was say so, and from across the room the best guess of the
+ * round looked exactly like two people answering at once.
+ *
+ * Cyan, which is the one colour a board of green and violet does not already
+ * use. The word that did it is the headline; the names underneath are the
+ * proof rather than the claim.
+ */
+@Composable
+private fun SweepBannerView(model: RoomViewModel, modifier: Modifier = Modifier) {
+    val took = model.sweep ?: return
+    val ink = Color(0xFF051C24)
+    val headline = when (took.names.size) {
+        2 -> "TWO IN ONE"
+        3 -> "THREE IN ONE"
+        else -> "${took.names.size} IN ONE"
+    }
+    val list = when (took.names.size) {
+        0, 1 -> took.names.joinToString("")
+        else -> took.names.dropLast(1).joinToString(", ") + " and " + took.names.last()
+    }
+    val who = model.displayNameOfParticipant(took.byParticipantId)
+    val credit = if (who != null) "$who got $list" else list
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedRectangle)
+            .background(Color(0xFF59DBF2))
+            .clickable { model.clearSweep() }
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) {
+        Text(
+            headline,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.6.sp,
+            color = ink.copy(alpha = 0.65f),
+        )
+        Text(
+            took.raw.uppercase(),
+            fontSize = 22.sp,
+            fontFamily = AppFonts.Display,
+            color = ink,
+            maxLines = 1,
+        )
+        Text(
+            credit,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ink.copy(alpha = 0.78f),
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+        )
+    }
+}
+
+private val RoundedRectangle = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)

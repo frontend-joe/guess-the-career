@@ -50,6 +50,11 @@ struct RoomView: View {
                         // in the same second. A discovery is also the one
                         // thing worth covering the board for.
                         .overlay(alignment: .center) { DiscoveryBanner() }
+                        // The same slot, and the two never share it: the
+                        // store refuses a sweep while a discovery is up,
+                        // and no one guess can cause both — a correction
+                        // places the single player it was handed.
+                        .overlay(alignment: .center) { SweepBanner() }
                         // After the clip, so the button is not cut off by
                         // the board's own bounds.
                         .overlay(alignment: .topTrailing) { historyButton }

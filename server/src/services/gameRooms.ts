@@ -71,6 +71,19 @@ export interface GuessResult {
   unit: string | null
   name: string | null
   replayed: boolean
+  /// Every answer this one guess filled, by name.
+  ///
+  /// Almost always one, and the interesting case is the other one: a surname
+  /// several players on the board share. "Hughes" on Northern Irish Premier
+  /// League appearances is both Aaron and Michael, and sweepAnswers has
+  /// always given the guesser both — silently, in a feed that shows one chip
+  /// and a board where two rows go green at once with nothing joining them
+  /// up. Reported here so the room can be told.
+  ///
+  /// Empty on anything but a hit, and on a replay: a resent guess scored
+  /// nothing the first answer did not already score, and announcing it twice
+  /// would be announcing a dropped connection.
+  swept: string[]
   stateVersion: number
   complete: boolean
 }
@@ -963,6 +976,9 @@ export function submitGuess(
       unit: hit?.unit ?? null,
       name: hit?.name ?? null,
       replayed: true,
+      // Nothing was swept, because nothing was scored: this answer is the
+      // first attempt's, read back. See GuessResult.swept.
+      swept: [],
       stateVersion: room.state_version,
       complete: inst.status !== 'live',
     }
@@ -989,6 +1005,12 @@ export function submitGuess(
   else if (match.found_at_ms != null) verdict = 'duplicate'
   else verdict = 'hit'
 
+  // Everyone the guess named, worked out BEFORE the transaction rather than
+  // in the loop that used to ask for it, because the guess event is written
+  // first and now has to say how many it took. sweepAnswers is a filter over
+  // rows already in hand — no query, nothing to reorder.
+  const swept = verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match) : []
+
   const stateVersion = sqlite.transaction(() => {
     sqlite
       .prepare(
@@ -1008,6 +1030,14 @@ export function submitGuess(
       // whole room's, and the recording's.
       value: match?.value ?? null,
       unit: match?.unit ?? null,
+      // Only when there was more than one, so an ordinary guess writes the
+      // payload it always wrote. Present means "this was a sweep", and the
+      // replay does not have to count reveals sharing a timestamp to guess
+      // at it — the same reason `discovered` rides on the reshuffle rather
+      // than being inferred downstream.
+      ...(swept.length > 1
+        ? { swept: swept.map((a) => ({ rank: a.rank, name: a.name })) }
+        : {}),
     })
 
     if (verdict === 'hit' && match) {
@@ -1015,7 +1045,7 @@ export function submitGuess(
       // apiece, because the board, the replay and the recording are all
       // built from these events and a slot that filled without one would be
       // missing from every screen that was not watching live.
-      for (const answer of sweepAnswers(raw, answers, category, match)) {
+      for (const answer of swept) {
         sqlite
           .prepare('UPDATE game_round_answers SET found_at_ms = ?, found_by_participant_id = ? WHERE id = ?')
           .run(tMs, participant.id, answer.id)
@@ -1110,6 +1140,10 @@ export function submitGuess(
           unit: placed.unit,
           name: placed.name,
           replayed: false,
+          // One player, put on the board by a lookup rather than found on
+          // it. A correction is never a sweep — reshuffleForPlayer places
+          // the one man it was given.
+          swept: [placed.name],
           stateVersion: roomByCode(room.code)?.state_version ?? stateVersion,
           complete: (sqlite.prepare('SELECT status FROM game_round_instances WHERE id = ?')
             .get(instanceId) as { status: string }).status === 'complete',
@@ -1129,6 +1163,7 @@ export function submitGuess(
     // the server thinks they meant is the useful half of "16th, 54 goals".
     name: match?.name ?? null,
     replayed: false,
+    swept: swept.map((a) => a.name),
     stateVersion,
     complete: after.status === 'complete',
   }
