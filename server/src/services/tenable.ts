@@ -674,6 +674,19 @@ export interface TenableType {
    * stops being offered and stops existing on the same test.
    */
   minAnswers?: number;
+  /**
+   * A board where one answer per GROUP is the whole game: ten Arsenal
+   * players, no two of them the same nationality.
+   *
+   * Every other unordered type asks for ten of a pool and takes any ten. This
+   * one asks for ten of a pool under a constraint, which is the first rule in
+   * the game whose answer depends on what is already up there — Saka is a
+   * correct answer right up until somebody says Tony Adams.
+   *
+   * Named rather than boolean so the next one of these (ten clubs, ten
+   * decades) says which column it groups by instead of inheriting this one's.
+   */
+  uniqueBy?: "nationality";
   candidates(metric: Metric): Candidate[];
   answers(params: Record<string, string>, metric: Metric, limit?: number): TenableAnswer[];
   title(params: Record<string, string>, metric: Metric): string;
@@ -1213,6 +1226,93 @@ const clubPosition: TenableType = {
        WHERE tot.club = ? AND ${IS_BUCKET("?")}
        ORDER BY tot.apps DESC, f.name ASC`,
     ).all(p.club, p.position) as TenableAnswer[];
+  },
+};
+
+// ── 8b1. Ten nationalities at one club (unordered, one per country) ──────────
+//
+// "Name 10 Arsenal players, all from different countries." The pool is every
+// player the club has had; the constraint is that no two of your ten share a
+// nationality, so the round is not a memory test about Arsenal — it is a
+// memory test about the SHAPE of Arsenal, and it plays completely differently
+// from every other board in the game.
+//
+// What makes it worth having: the easy names run out immediately. Four people
+// will shout English players and the board takes exactly one of them, and
+// from there you are hunting the Icelander, the Australian, the Greek. A club
+// round rewards knowing who was good; this one rewards knowing who was there.
+//
+// The badge is the COUNTRY rather than a number, which is the whole board in
+// one column: it says what each row cost you and what is therefore gone. See
+// NO_BADGE for why an appearance count would be worse than nothing here —
+// this round never asked about appearances, and a row reading "0" next to a
+// correct answer reads as having scored nothing.
+//
+// Twenty distinct nationalities to offer the round, for the reason
+// POSITION_MIN exists: ten of exactly ten is not "name any ten", it is a
+// recall of the entire set with no margin, and the ten-slot board would be
+// asking for every country the club ever fielded.
+const NATION_MIN = ROUND_SIZE * 2;
+
+const clubNationalities: TenableType = {
+  slug: "club-nationalities",
+  minAnswers: NATION_MIN,
+  label: "Nationalities at a club",
+  description: "Name 10 of a club's players, no two from the same country.",
+  example: "Name 10 Arsenal players, all different nationalities",
+  ordered: false,
+  metricless: true,
+  uniqueBy: "nationality",
+  title: (p) => `${p.club} players (10 different nationalities)`,
+  candidates() {
+    // Counted in COUNTRIES, not in players, because countries are what the
+    // board has ten slots for. A club with two hundred players and nine
+    // nationalities cannot fill this board at all, and nothing downstream
+    // would notice: the pool would look two hundred deep and the round would
+    // stall on its tenth row forever.
+    const rows = sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB})
+       SELECT tot.club AS club, COUNT(DISTINCT f.nationality) AS n
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       WHERE f.nationality IS NOT NULL AND f.nationality <> ''
+       GROUP BY tot.club
+       HAVING n >= ${NATION_MIN}
+       ORDER BY n DESC`,
+    ).all() as { club: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { club: r.club },
+      metric: "apps" as Metric,
+      title: this.title({ club: r.club }, "apps"),
+      // The number of COUNTRIES, which is what this round's depth means.
+      // answer_count is shown to the admin as "how much room is in this
+      // round", and the player count would answer a question nobody asked:
+      // 214 is not how many goes you get, 31 is.
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    // EVERY player, not one per country. Which Englishman takes the England
+    // slot is the room's choice, not the generator's — if the pool held only
+    // the most-capped one, "Saka" would come back wrong on a board where
+    // England was still open, which is the opposite of the round.
+    //
+    // The nationality rides in as the badge, so a filled row reads
+    // "BUKAYO SAKA · England" and the board doubles as the list of countries
+    // already spent.
+    //
+    // Players with no nationality on file are excluded rather than grouped:
+    // they cannot take a country slot, and letting them on would fill the
+    // board with rows that say nothing about the question.
+    return sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}, f.nationality AS display
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       WHERE tot.club = ? AND f.nationality IS NOT NULL AND f.nationality <> ''
+       ORDER BY tot.apps DESC, f.name ASC`,
+    ).all(p.club) as TenableAnswer[];
   },
 };
 
@@ -1785,6 +1885,7 @@ export const TENABLE_TYPES: TenableType[] = [
   twoClubs,
   nationalityClub,
   clubPosition,
+  clubNationalities,
   nationalityPosition,
   continentClub,
   overseasClub,
@@ -1919,6 +2020,17 @@ export function isOrdered(slug: string, params?: Record<string, string>): boolea
   if (!t) return true;
   if (t.orderedFor && params) return t.orderedFor(params);
   return t.ordered !== false;
+}
+
+/**
+ * Does this round allow only one answer per nationality?
+ *
+ * Asked by the guess engine, which otherwise has no way to know that a board
+ * of Arsenal players is really a board of countries. Defaults to false, so
+ * every round written before this one behaves exactly as it did.
+ */
+export function uniqueNationality(slug: string): boolean {
+  return getType(slug)?.uniqueBy === "nationality";
 }
 
 /** Which game a round belongs to. Anything unrecognised is football's. */

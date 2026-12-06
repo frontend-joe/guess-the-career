@@ -9,6 +9,7 @@ import {
   isOrdered,
   surnamesForFootballers,
   titleFor,
+  uniqueNationality,
   ROUND_SIZE,
   type Metric,
   type TenableAnswer,
@@ -679,7 +680,23 @@ interface AnswerRow {
 // match won, the keeper is not on the board, and a guess that was sitting in
 // an empty slot came back as a near miss. Nobody shouting a name at a board
 // means the man who is not on it.
-function pickAnswer(raw: string, answers: AnswerRow[], category: string): AnswerRow | null {
+function pickAnswer(
+  raw: string,
+  answers: AnswerRow[],
+  category: string,
+  /**
+   * Countries this board has already spent, on a round that holds one player
+   * per country — null on every other round, which is all of them bar one.
+   *
+   * Threaded in here rather than applied to the result because the choice is
+   * the thing it changes. "Cole" at an Arsenal nationalities board names
+   * Ashley (England) and Carlo (Italy); with England gone, Ashley is not an
+   * open slot any more and Carlo is the only reading left. Deciding that
+   * afterwards means picking Ashley, refusing the guess, and never noticing
+   * the Italian the room actually earned.
+   */
+  spent: Set<string> | null = null,
+): AnswerRow | null {
   const prefer = (rows: AnswerRow[]) => rows.find((a) => a.found_at_ms == null) ?? rows[0]
 
   const g = norm(raw)
@@ -736,7 +753,9 @@ function pickAnswer(raw: string, answers: AnswerRow[], category: string): Answer
   // A slot still waiting to be filled, by the strongest reading of the guess
   // that reaches one. Exactness still breaks the tie — it is only being asked
   // second, after whether the answer is even in play.
-  const open = (rows: AnswerRow[]) => rows.find((a) => a.on_board && a.found_at_ms == null)
+  const free = (a: AnswerRow) => !spent || !a.nationality || !spent.has(a.nationality)
+  const open = (rows: AnswerRow[]) =>
+    rows.find((a) => a.on_board && a.found_at_ms == null && free(a))
   const live = open(exact) ?? open(fuzzy)
   if (live) return live
 
@@ -824,6 +843,50 @@ function sweepAnswers(
   // Empty when the guess only reached its answer through the typo rule, which
   // is exactly the case that must not sweep.
   return named.length ? named : [match]
+}
+
+/**
+ * Which countries this board has already spent.
+ *
+ * Only asked on a round that groups by nationality, where the ten slots are
+ * really ten countries and the player is how you name one. Read from the
+ * answers themselves rather than kept in a column, for the reason the clue
+ * count and the quiet check are: the board IS the record, and a tally beside
+ * it is a second answer that can disagree with the first.
+ */
+function claimedNations(instanceId: number): Set<string> {
+  const rows = sqlite
+    .prepare(
+      `SELECT DISTINCT nationality FROM game_round_answers
+       WHERE instance_id = ? AND found_at_ms IS NOT NULL
+         AND nationality IS NOT NULL AND nationality <> ''`,
+    )
+    .all(instanceId) as { nationality: string }[]
+  return new Set(rows.map((r) => r.nationality))
+}
+
+/**
+ * Thin a sweep down to one player per country.
+ *
+ * A surname can name two men of the same nationality — Arsenal have had more
+ * than one Cole — and on an ordinary board taking both is the whole point of
+ * sweeping. Here it would put two Englishmen on a board whose rule is that it
+ * holds one, and the round would end two countries short of what it claimed
+ * to ask for.
+ *
+ * Also drops anyone whose country is already up there, so a sweep cannot do
+ * what a single guess is refused.
+ */
+function oneEach(rows: AnswerRow[], claimed: Set<string>): AnswerRow[] {
+  const taken = new Set(claimed)
+  const out: AnswerRow[] = []
+  for (const r of rows) {
+    const nation = r.nationality
+    if (!nation || taken.has(nation)) continue
+    taken.add(nation)
+    out.push(r)
+  }
+  return out
 }
 
 /**
@@ -998,18 +1061,38 @@ export function submitGuess(
   // football's. An authored round's answers are the round, so a name that is
   // not among them is simply wrong, and there is nothing to go and find out.
   const category = categoryOf(inst.type)
-  const match = pickAnswer(raw, answers, category)
+  // See the block below: a board of ten countries decides a guess partly on
+  // what is already up there, so the reading has to know before it is made.
+  const perNation = category === 'football' && uniqueNationality(inst.type)
+  const claimed = perNation ? claimedNations(instanceId) : null
+  const match = pickAnswer(raw, answers, category, claimed)
   let verdict: Verdict
   if (!match) verdict = 'miss'
   else if (!match.on_board) verdict = 'near'
   else if (match.found_at_ms != null) verdict = 'duplicate'
   else verdict = 'hit'
 
+  // A board of ten countries, named by naming players. The first rule in the
+  // game whose answer depends on what is already up there: Bukayo Saka is a
+  // correct answer to "ten Arsenal nationalities" right up until somebody
+  // says Tony Adams, and after that England is spent and he is not.
+  //
+  // Reported as a duplicate rather than a miss, because that is what it is —
+  // "you already have England" — and said in those words: the name handed
+  // back is the COUNTRY, so the toast reads "England · already up there"
+  // rather than claiming a man who is nowhere near the board is on it.
+  let spent: string | null = null
+  if (verdict === 'hit' && match && claimed && match.nationality && claimed.has(match.nationality)) {
+    verdict = 'duplicate'
+    spent = match.nationality
+  }
+
   // Everyone the guess named, worked out BEFORE the transaction rather than
   // in the loop that used to ask for it, because the guess event is written
   // first and now has to say how many it took. sweepAnswers is a filter over
   // rows already in hand — no query, nothing to reorder.
-  const swept = verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match) : []
+  const reached = verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match) : []
+  const swept = claimed ? oneEach(reached, claimed) : reached
 
   const stateVersion = sqlite.transaction(() => {
     sqlite
@@ -1161,7 +1244,11 @@ export function submitGuess(
     unit: match?.unit ?? null,
     // Named on a near miss too: the host already said it, and confirming who
     // the server thinks they meant is the useful half of "16th, 54 goals".
-    name: match?.name ?? null,
+    //
+    // And the COUNTRY, where a country is what was already taken. The player
+    // named is not up there and saying he is would be a plain lie; the thing
+    // the guess ran into is England, so England is what it says.
+    name: spent ?? match?.name ?? null,
     replayed: false,
     swept: swept.map((a) => a.name),
     stateVersion,

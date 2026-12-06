@@ -1,0 +1,162 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// Ten Arsenal players, no two from the same country.
+//
+// The first board in the game whose rule depends on what is already up
+// there. Every other round can decide a guess from the guess alone; this one
+// cannot — Bukayo Saka is a correct answer right until somebody says Tony
+// Adams, and after that England is spent and he is not.
+
+process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'nations-test-')), 'db.sqlite')
+
+const { runMigrations, sqlite } = await import('../db/client.ts')
+runMigrations()
+const rooms = await import('./gameRooms.ts')
+
+function gunner(name: string, nationality: string, apps: number): void {
+  const id = (sqlite
+    .prepare(
+      `INSERT INTO footballers (name, surname, wikipedia_url, nationality)
+       VALUES (?, ?, ?, ?) RETURNING id`,
+    )
+    .get(
+      name, name.split(' ').at(-1),
+      `https://en.wikipedia.org/wiki/${name.replace(/ /g, '_')}_n`, nationality,
+    ) as { id: number }).id
+  sqlite
+    .prepare(
+      `INSERT INTO career_statistics
+         (footballer_id, club, division, league, season, league_apps, league_goals,
+          total_apps, total_goals)
+       VALUES (?, 'Arsenal', 'Premier League', 'Premier League', '2010-11', ?, 0, ?, 0)`,
+    )
+    .run(id, apps, apps)
+}
+
+// Three Englishmen, so the rule has something to bite on, and enough other
+// countries that the board is a real one.
+gunner('Tony Adams', 'England', 500)
+gunner('Bukayo Saka', 'England', 200)
+gunner('Ashley Cole', 'England', 190)
+gunner('Dennis Bergkamp', 'Netherlands', 420)
+gunner('Patrick Vieira', 'France', 400)
+// A second Cole, from somewhere else: a surname sweep must take him AND
+// stop at one Englishman.
+gunner('Carlo Cole', 'Italy', 150)
+for (const [i, nation] of [
+  'Spain', 'Germany', 'Brazil', 'Sweden', 'Denmark', 'Nigeria', 'Cameroon',
+  'Chile', 'Ireland', 'Switzerland', 'Belgium', 'Japan', 'Greece', 'Iceland',
+  'Australia', 'Ghana', 'Norway', 'Portugal', 'Wales', 'Scotland', 'Croatia',
+  'Serbia', 'Ukraine', 'Egypt',
+].entries()) {
+  gunner(`Player ${nation}`, nation, 140 - i)
+}
+
+const roundId = (sqlite
+  .prepare(
+    `INSERT INTO tenable_rounds (category, type, params, metric, title, answer_count)
+     VALUES ('football', 'club-nationalities', ?, 'apps', 'Arsenal players (10 different nationalities)', 30)
+     RETURNING id`,
+  )
+  .get(JSON.stringify({ club: 'Arsenal' })) as { id: number }).id
+
+let n = 0
+function round() {
+  const user = sqlite
+    .prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'x', 'Host') RETURNING id")
+    .get(`nations-${++n}@example.com`) as { id: number }
+  const room = rooms.createRoom({ id: user.id, displayName: 'Host' }, 'Test')
+  const host = rooms.participantsOf(room.id)[0]
+  const inst = rooms.freezeRound(room.id, roundId)
+  rooms.startRound(room.id, inst.id)
+  return { host, inst }
+}
+
+function foundNames(instanceId: number): string[] {
+  return (sqlite
+    .prepare('SELECT name FROM game_round_answers WHERE instance_id = ? AND found_at_ms IS NOT NULL ORDER BY found_at_ms, rank')
+    .all(instanceId) as { name: string }[]).map((r) => r.name)
+}
+
+test('the first player of a country takes it', () => {
+  const { host, inst } = round()
+  const r = rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  assert.equal(r.verdict, 'hit')
+  assert.equal(r.name, 'Tony Adams')
+})
+
+test('a second player of a spent country is refused, by the country', () => {
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Bukayo Saka')
+  assert.equal(r.verdict, 'duplicate')
+  // The COUNTRY, not the player: Saka is nowhere near the board and saying
+  // he is "already up there" would be a plain lie. This is what makes the
+  // toast read "England · already up there" with no change to either app.
+  assert.equal(r.name, 'England')
+  assert.deepEqual(foundNames(inst.id), ['Tony Adams'])
+})
+
+test('a different country still scores', () => {
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Dennis Bergkamp')
+  assert.equal(r.verdict, 'hit')
+  assert.deepEqual(foundNames(inst.id), ['Tony Adams', 'Dennis Bergkamp'])
+})
+
+test('naming the same man twice is still a duplicate of the man', () => {
+  // The rule above must not swallow the ordinary case: say Adams twice and
+  // you are being told about Adams, not about England.
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Tony Adams')
+  assert.equal(r.verdict, 'duplicate')
+  assert.equal(r.name, 'Tony Adams')
+})
+
+test('a surname sweep takes one per country, not two', () => {
+  // "Cole" names Ashley (England) and Carlo (Italy). Both are open, so both
+  // score — and if there were two English Coles the board would take one.
+  const { host, inst } = round()
+  const r = rooms.submitGuess(inst.id, host, 'g1', 'Cole')
+  assert.equal(r.verdict, 'hit')
+  assert.deepEqual(r.swept.sort(), ['Ashley Cole', 'Carlo Cole'])
+})
+
+test('a sweep cannot take a country a single guess would be refused', () => {
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Cole')
+  // England is spent, so Ashley is not available to the sweep either.
+  assert.deepEqual(r.swept, ['Carlo Cole'])
+  assert.deepEqual(foundNames(inst.id), ['Tony Adams', 'Carlo Cole'])
+})
+
+test('the board badges the country, so the spent list is the board', () => {
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  const row = sqlite
+    .prepare("SELECT display, value FROM game_round_answers WHERE instance_id = ? AND name = 'Tony Adams'")
+    .get(inst.id) as { display: string | null; value: number }
+  assert.equal(row.display, 'England')
+  // And no number: this round never asked about appearances.
+  assert.equal(row.value, 0)
+})
+
+test('ten different countries finishes it', () => {
+  const { host, inst } = round()
+  const ten = [
+    'Tony Adams', 'Dennis Bergkamp', 'Patrick Vieira', 'Player Spain',
+    'Player Germany', 'Player Brazil', 'Player Sweden', 'Player Denmark',
+    'Player Nigeria', 'Player Cameroon',
+  ]
+  let last
+  for (const [i, name] of ten.entries()) last = rooms.submitGuess(inst.id, host, `g${i}`, name)
+  assert.equal(last?.complete, true)
+  assert.equal(foundNames(inst.id).length, 10)
+})
