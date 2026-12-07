@@ -65,6 +65,11 @@ struct ReplayGuess: Codable, Equatable {
     /// placing on its own.
     let value: Double?
     let unit: String?
+    /// The server has gone to Wikipedia about this name and has not come
+    /// back. Optional so a phone on an older build than the server still
+    /// decodes, and because a round played before this existed has none —
+    /// both of which mean "not waiting", which is what nil reads as below.
+    let checking: Bool?
     let tMs: Int
     /// Who said it. The log has recorded this since guessing stopped being the
     /// host's alone; the apps simply were not reading it. Optional so a phone

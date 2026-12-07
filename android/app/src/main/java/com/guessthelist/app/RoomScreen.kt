@@ -1041,7 +1041,12 @@ private fun GuessPill(
     tappable: Boolean,
     onTap: () -> Unit,
 ) {
-    val colour = verdictColour(guess.verdict)
+    // A name still being looked up has no verdict yet, so it is drawn in the
+    // one colour that is not one: grey, with the spinner saying why. Red
+    // lands instantly and a few seconds later the same name can turn out to
+    // be eleventh — both states honest, the sequence a bug.
+    val waiting = guess.checking == true
+    val colour = if (waiting) WAITING_COLOUR else verdictColour(guess.verdict)
     val name = model.displayNameOfParticipant(guess.byParticipantId)
     // Only a near miss has anything to say: it is the one verdict where the
     // board gives no feedback at all, and "how close was that?" is the
@@ -1078,9 +1083,20 @@ private fun GuessPill(
             guess.raw,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.92f),
+            color = Color.White.copy(alpha = if (waiting) 0.75f else 0.92f),
             maxLines = 1,
         )
+
+        if (waiting) {
+            // Small enough to sit inside the pill without changing its
+            // height, which is fixed so the typing chip and a guess stay
+            // level. See CHIP_HEIGHT.
+            CircularProgressIndicator(
+                modifier = Modifier.size(12.dp),
+                color = colour,
+                strokeWidth = 1.5.dp,
+            )
+        }
 
         if (near && tipShown) {
             // A Popup rather than an overlay inside the row: the band is 50dp
@@ -1175,6 +1191,11 @@ private fun NearMissTip(text: String) {
         }
     }
 }
+
+/** The colour of no verdict. Deliberately not one of the four — a chip that is
+ *  waiting must not look like an answer, and grey is the only thing in this
+ *  row that already means "nothing has been decided here". */
+private val WAITING_COLOUR = Color.White.copy(alpha = 0.45f)
 
 private fun verdictColour(verdict: String): Color = when (verdict) {
     "hit" -> Color(0xFF4ADE80)

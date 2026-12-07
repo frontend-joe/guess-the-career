@@ -28,6 +28,12 @@ struct GuessFeedView: View {
     /// from has not gone.
     private static let window = 12
 
+    /// The colour of no verdict. Deliberately not one of the four — a chip
+    /// that is waiting must not look like an answer, and grey is the only
+    /// thing in this row that already means "nothing has been decided here":
+    /// it is what the typing chip is drawn in.
+    private static let waitingColour = Color.white.opacity(0.45)
+
     /// Fixed, because the tooltip is positioned by its centre and one line of
     /// text at a known size has a known height. Measuring it would cost a
     /// frame of the tooltip in the wrong place.
@@ -307,7 +313,12 @@ struct GuessFeedView: View {
     // the board cannot tell you, and because a column of names down the left
     // is scannable in a way a column of guesses is not.
     private func pill(_ guess: ReplayGuess) -> some View {
-        let colour = verdictColour(guess.verdict)
+        // A name still being looked up has no verdict yet, so it is drawn in
+        // the one colour that is not one: grey, with the spinner saying why.
+        // Red lands instantly and a few seconds later the same name can turn
+        // out to be eleventh — both states honest, the sequence a bug.
+        let waiting = guess.checking == true
+        let colour = waiting ? Self.waitingColour : verdictColour(guess.verdict)
         let name = store.displayName(ofParticipant: guess.byParticipantId)
 
         return HStack(spacing: 5) {
@@ -318,7 +329,16 @@ struct GuessFeedView: View {
             }
             Text(guess.raw)
                 .font(.body(13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(.white.opacity(waiting ? 0.75 : 0.92))
+            if waiting {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    // Small enough to sit inside a 32pt pill without
+                    // changing its height, which is fixed so the typing chip
+                    // and a guess stay level. See chipHeight.
+                    .controlSize(.mini)
+                    .tint(colour)
+            }
         }
         .lineLimit(1)
         .padding(.horizontal, 11)
@@ -334,7 +354,12 @@ struct GuessFeedView: View {
         // The placing is read out rather than hidden behind a tap: a tooltip
         // nobody can see is not a thing VoiceOver should make you hunt for.
         .accessibilityLabel(
-            [name, guess.raw, guess.verdict, guess.verdict == "near" ? placing(guess) : nil]
+            [
+                name,
+                guess.raw,
+                waiting ? "looking them up" : guess.verdict,
+                guess.verdict == "near" ? placing(guess) : nil,
+            ]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }
                 .joined(separator: ", ")

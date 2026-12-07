@@ -225,3 +225,63 @@ test('a near miss carries its stat, and an older guess folds to null', () => {
     [[12, 4, null], [18, 37_500_000, 'fee'], [20, null, null]],
   )
 })
+
+// A miss is three answers wearing one word, and the chip drew all three red.
+// The one this separates is "not an answer YET": the database has never heard
+// of them, somebody has gone to find out, and a few seconds later the same
+// name can turn out to be eleventh. Both states were honest when they were
+// drawn, and the sequence still reads as a bug.
+const CHECKING: ReplayEvent[] = [
+  ev(1, 0, 'round_start', { title: 'Australians', target: 10, ordered: true, metric: 'apps' }),
+  ev(2, 1000, 'guess', { raw: 'Craig Moore', verdict: 'miss', matchedRank: null }, 7),
+  ev(3, 1010, 'lookup', { raw: 'Craig Moore' }),
+]
+
+test('a guess waiting on a lookup is marked as checking', () => {
+  const s = reduceEvents(CHECKING)
+  assert.equal(s.guesses[0].checking, true)
+  // Still a miss underneath. The spinner says the verdict is not settled, not
+  // that it is something else.
+  assert.equal(s.guesses[0].verdict, 'miss')
+})
+
+test('an ordinary miss nobody looked up is not checking', () => {
+  assert.equal(reduceEvents(LOG).guesses[1].checking, false)
+})
+
+test('the lookup ending takes the spinner off', () => {
+  const s = reduceEvents([...CHECKING, ev(4, 9000, 'lookup_done', { raw: 'Craig Moore' })])
+  assert.equal(s.guesses[0].checking, false)
+  assert.equal(s.guesses[0].verdict, 'miss')
+})
+
+test('a lookup that found somebody leaves a near miss, not a spinner', () => {
+  const s = reduceEvents([
+    ...CHECKING,
+    ev(4, 9000, 'near_miss', { name: 'Craig Moore', rank: 13, value: 31, neared: ['Craig Moore'] }),
+    ev(5, 9001, 'lookup_done', { raw: 'Craig Moore' }),
+  ])
+  assert.equal(s.guesses[0].verdict, 'near')
+  assert.equal(s.guesses[0].matchedRank, 13)
+  assert.equal(s.guesses[0].checking, false)
+})
+
+test('a correction that arrives before the lookup ends is not dragged back under the spinner', () => {
+  // lookup_done only ever takes a spinner OFF something still reading `miss`,
+  // so the order the two events land in cannot matter.
+  const s = reduceEvents([
+    ...CHECKING,
+    ev(4, 9000, 'near_miss', { name: 'Craig Moore', rank: 13, neared: ['Craig Moore'] }),
+    ev(5, 9500, 'lookup', { raw: 'Craig Moore' }),
+  ])
+  assert.equal(s.guesses[0].verdict, 'near')
+  assert.equal(s.guesses[0].checking, false)
+})
+
+test('the round ending stops everything waiting', () => {
+  // The backstop for a lookup the server never finished: a restart mid-scrape
+  // writes no lookup_done, and a chip spinning for the rest of the recording
+  // is worse than the red one it replaced.
+  const s = reduceEvents([...CHECKING, ev(4, 20000, 'round_end', { reason: 'gave_up' })])
+  assert.equal(s.guesses[0].checking, false)
+})

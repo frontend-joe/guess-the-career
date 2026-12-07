@@ -1758,6 +1758,25 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
   // container that is also running the game.
   inFlight.add(normalized)
   learnQueue.push({ raw, normalized })
+
+  // Said out loud, so every screen in the room can show the chip waiting
+  // rather than wrong. A miss is three answers wearing one word and this is
+  // the one that is not an answer YET — red lands instantly and a few
+  // seconds later the same name can turn out to be eleventh, which reads as
+  // a bug even though both states were honest when they were drawn.
+  //
+  // In the event log rather than only in the reply, because the guesser's
+  // phone is not the only screen the chip is on, and the recording has to
+  // show the wait it actually had.
+  const inst = sqlite
+    .prepare('SELECT room_id, started_at_ms FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as { room_id: number; started_at_ms: number | null } | undefined
+  if (inst) {
+    appendEvent(instanceId, Date.now() - (inst.started_at_ms ?? Date.now()), 'lookup', null, { raw })
+    bumpVersion(inst.room_id)
+    roomChanged?.(inst.room_id, 'lookup')
+  }
+
   void drainLearnQueue()
   return true
 }
@@ -1885,6 +1904,28 @@ export function clearLookupCooldowns(): void {
     .prepare(`DELETE FROM game_guess_reviews WHERE status = 'unresolved'`)
     .run()
   if (changes > 0) console.log(`[reviews] cleared ${changes} lookup cooldown(s) on boot`)
+}
+
+/**
+ * Tell every round that asked about this name that the asking is over.
+ *
+ * Rounds, not live rounds. A round that ended while Wikipedia was being slow
+ * still has the chip in its feed and in its recording, and a spinner frozen
+ * at the end of a video is exactly the thing this was added to stop.
+ */
+function endLookup(raw: string, normalized: string): void {
+  const asked = sqlite
+    .prepare('SELECT DISTINCT instance_id AS id FROM game_guess_reviews WHERE raw_norm = ?')
+    .all(normalized) as { id: number }[]
+  for (const { id } of asked) {
+    const inst = sqlite
+      .prepare('SELECT room_id, started_at_ms FROM game_round_instances WHERE id = ?')
+      .get(id) as { room_id: number; started_at_ms: number | null } | undefined
+    if (!inst) continue
+    appendEvent(id, Date.now() - (inst.started_at_ms ?? Date.now()), 'lookup_done', null, { raw })
+    bumpVersion(inst.room_id)
+    roomChanged?.(inst.room_id, 'lookup_done')
+  }
 }
 
 const learnQueue: { raw: string; normalized: string }[] = []
@@ -2038,6 +2079,15 @@ async function drainLearnQueue(): Promise<void> {
         // past — the name is no longer in the resolver, so the next person
         // to shout it is subject to the database's rules and not this set.
         inFlight.delete(next.normalized)
+        // And the chip stops waiting, in the same breath and on the same
+        // terms. A lookup that threw has still finished; a spinner left
+        // turning on a guess nobody is still looking at is a worse answer
+        // than the red one it replaced.
+        //
+        // The verdict it settles on is somebody else's business: the board
+        // correction, if there was one, has already rewritten it above, and
+        // this only takes the spinner off whatever is underneath.
+        endLookup(next.raw, next.normalized)
       }
     }
   } finally {

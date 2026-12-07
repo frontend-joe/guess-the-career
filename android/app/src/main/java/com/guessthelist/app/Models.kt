@@ -76,6 +76,10 @@ data class ReplayGuess(
      *  the server logged it has none, and the chip shows the placing alone. */
     val value: Double? = null,
     val unit: String? = null,
+    /** The server has gone to Wikipedia about this name and has not come
+     *  back. Null on a phone older than the server and on a round played
+     *  before this existed — both of which mean "not waiting". */
+    val checking: Boolean? = null,
     val tMs: Int = 0,
     /** Who said it. The log has recorded this since guessing stopped being the
      *  host's alone; the apps simply were not reading it. Null on a round

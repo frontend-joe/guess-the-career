@@ -60,6 +60,21 @@ export interface ReplayGuess {
   unit: string | null
   tMs: number
   byParticipantId: number | null
+  /**
+   * The server has gone to Wikipedia about this name and has not come back.
+   *
+   * A miss is three answers wearing one word, and this separates the one that
+   * is not an answer yet: the database has never heard of them, so somebody
+   * is finding out. Red says "no player called that" the instant it lands,
+   * and a few seconds later the same name can turn out to be eleventh — which
+   * is the sequence that reads as a bug even though both states were honest
+   * when they were drawn.
+   *
+   * False once the lookup ends, however it ends, and false for every guess on
+   * a round that has finished: nothing is still being checked for a board
+   * nobody is playing.
+   */
+  checking: boolean
 }
 
 // A clue taken on a slot that is still blank. It lives in the log like
@@ -185,7 +200,26 @@ function vindicate(state: BoardState, p: Record<string, unknown>): void {
   const vindicated = new Set(raws)
   const rank = nullableNum(p.matchedRank) ?? nullableNum(p.rank)
   state.guesses = state.guesses.map((g) =>
-    vindicated.has(g.raw) ? { ...g, verdict: 'hit', matchedRank: rank } : g,
+    vindicated.has(g.raw) ? { ...g, verdict: 'hit', matchedRank: rank, checking: false } : g,
+  )
+}
+
+/**
+ * Flip the spinner on or off for every chip wearing this exact text.
+ *
+ * Matched on the raw rather than on anything normalised, for the reason
+ * vindicate() is: the server put the string in the event and the server put
+ * the same string on the guess, so there is one place that decides and the
+ * recording cannot disagree with the live board.
+ */
+function markChecking(state: BoardState, p: Record<string, unknown>, on: boolean): void {
+  const raw = typeof p.raw === 'string' ? p.raw : null
+  if (raw == null) return
+  state.guesses = state.guesses.map((g) =>
+    // Only a miss waits on a lookup. A guess that has since been corrected to
+    // a hit or a near is not still being checked, and must not be dragged
+    // back under the spinner by an event that arrives after its correction.
+    g.raw === raw && g.verdict === 'miss' ? { ...g, checking: on } : g,
   )
 }
 
@@ -215,7 +249,7 @@ function nearMiss(state: BoardState, p: Record<string, unknown>): void {
     // A guess already scored higher than this keeps what it had: a hit is not
     // demoted by a fact about somebody else's chip.
     neared.has(g.raw) && g.verdict === 'miss'
-      ? { ...g, verdict: 'near', matchedRank: rank, value, unit }
+      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, checking: false }
       : g,
   )
 }
@@ -385,6 +419,12 @@ export function reduceEvents(
       case 'near_miss':
         nearMiss(state, p)
         break
+      case 'lookup':
+        markChecking(state, p, true)
+        break
+      case 'lookup_done':
+        markChecking(state, p, false)
+        break
       case 'guess': {
         state.guesses.push({
           raw: str(p.raw),
@@ -394,6 +434,10 @@ export function reduceEvents(
           unit: typeof p.unit === 'string' && p.unit !== '' ? p.unit : null,
           tMs: e.t_ms,
           byParticipantId: e.actor_participant_id,
+          // Set by the lookup event that follows, never by the guess itself:
+          // whether anybody went looking is decided after the answer has
+          // already gone back. See markChecking.
+          checking: false,
         })
         // Two or more in one word. Absent on every ordinary guess, and on
         // every guess logged before the server recorded it — an old round
@@ -415,6 +459,11 @@ export function reduceEvents(
       }
       case 'round_end':
         state.ended = { reason: str(p.reason, 'complete'), tMs: e.t_ms }
+        // Nothing is still being checked for a board nobody is playing. This
+        // is also the backstop for a lookup the server never finished — a
+        // restart mid-scrape writes no lookup_done, and a chip that spun for
+        // the rest of the recording would be worse than the red one.
+        state.guesses = state.guesses.map((g) => (g.checking ? { ...g, checking: false } : g))
         break
       default:
         // participant_join/leave, recording_*, sync_marker and anything added
