@@ -151,10 +151,24 @@ export async function applyScrapeResult(
   const photoUrl =
     existingPhotoUrl ?? result.photo_url ?? (await fetchSportsDbPhoto(result.name));
 
+  // A name set by hand outlives the article it came from. See migration 0127:
+  // Wikipedia titles people the way an index has to, and a room shouts the
+  // name it knows — so the one field a correction is most likely to be about
+  // was also the one field every rescrape quietly put back.
+  //
+  // Everything else on the page is still taken: the pin is about what to call
+  // him, not about whether his appearances are up to date.
+  const [held] = await db
+    .select({ pinned: footballers.name_pinned, name: footballers.name })
+    .from(footballers)
+    .where(eq(footballers.id, id))
+    .limit(1);
+  const name = held?.pinned ? held.name : result.name;
+
   await db
     .update(footballers)
     .set({
-      name: result.name,
+      name,
       nationality: result.nationality,
       full_name: result.full_name ?? null,
       birthplace: result.birthplace ?? null,
@@ -187,5 +201,8 @@ export async function applyScrapeResult(
   }
 
   await replaceCareerStatistics(id, result.league_stats ?? []);
-  await applyNameSplit(id, result.name, result.nationality);
+  // The name the row actually holds, not the one the article offered — a
+  // split computed from a name nobody kept is a surname for a player who
+  // does not have it.
+  await applyNameSplit(id, name, result.nationality);
 }

@@ -954,6 +954,11 @@ footballersRouter.patch(
     const body = c.req.valid('json')
     // Editing the name split by hand pins it, so recomputes/rescrapes keep it.
     const pinsSplit = body.first_name !== undefined || body.surname !== undefined
+    // And editing the NAME pins that, which is a different decision about a
+    // different field. See migration 0127: a rescrape writes the article
+    // title straight over this column, so every rename used to last until the
+    // next one.
+    const pinsName = body.name !== undefined ? { name_pinned: 1 as const } : {}
     let updated
     try {
       ;[updated] = await db
@@ -961,6 +966,7 @@ footballersRouter.patch(
         .set({
           ...body,
           ...(pinsSplit ? { name_confirmed: 1, name_ambiguous: 0 } : {}),
+          ...pinsName,
           updated_at: sql`(datetime('now'))`,
         })
         .where(eq(footballers.id, id))
@@ -973,6 +979,17 @@ footballersRouter.patch(
       throw e
     }
     if (!updated) return c.json({ error: 'Not found' }, 404)
+    // A rename is half-applied until the split follows it. The surname is
+    // what every letter round, and every bare-surname guess, actually reads —
+    // so renaming "Raul Gonzalez" to "Raúl" and leaving `surname` at
+    // "Gonzalez" puts him on the G board under a name he no longer has.
+    //
+    // applyNameSplit decides for itself whether it is allowed to: a split an
+    // admin has confirmed stays confirmed, including one confirmed in this
+    // same request.
+    if (body.name !== undefined) {
+      await applyNameSplit(updated.id, updated.name, updated.nationality)
+    }
     return c.json(updated)
   }
 )

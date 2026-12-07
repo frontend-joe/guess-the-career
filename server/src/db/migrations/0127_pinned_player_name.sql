@@ -1,0 +1,20 @@
+-- A name set by hand is a decision, and a rescrape does not get to overrule it.
+--
+-- `name` is the one field applyScrapeResult writes straight from the article
+-- title, so every manual correction to a display name lasted exactly until the
+-- next rescrape of that player — and the bulk rescrape walks the whole table,
+-- so "next" is not far away. Nothing reported it either: the name simply went
+-- back to what Wikipedia calls him, and the next person to shout the name the
+-- game had been fixed to accept got a red chip for it.
+--
+-- Wikipedia titles people the way an encyclopedia has to — disambiguated, in
+-- full, and in the form an index wants. A party game needs the form a room
+-- shouts, and the two genuinely differ: an article has to tell two Raúls
+-- apart, and nobody watching has to.
+--
+-- Separate from name_confirmed, which pins the SPLIT (first_name/surname) and
+-- answers a different question. A split can be confirmed on a name nobody
+-- chose, and a name can be chosen without anybody having an opinion about
+-- which half is the surname. Collapsing them would mean fixing one to fix the
+-- other.
+ALTER TABLE footballers ADD COLUMN name_pinned INTEGER NOT NULL DEFAULT 0;

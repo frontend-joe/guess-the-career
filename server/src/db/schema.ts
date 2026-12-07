@@ -22,6 +22,8 @@ export const footballers = sqliteTable('footballers', {
   first_name: text('first_name'),
   surname: text('surname'),
   name_confirmed: integer('name_confirmed').notNull().default(0),
+  /// A display name chosen by hand, which a rescrape leaves alone. See 0127.
+  name_pinned: integer('name_pinned').notNull().default(0),
   name_ambiguous: integer('name_ambiguous').notNull().default(0),
   name_split_reason: text('name_split_reason'),
   height_cm: integer('height_cm'),
