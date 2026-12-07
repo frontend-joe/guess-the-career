@@ -230,6 +230,14 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                     ?: saved
                 seat = restored; state = fresh; version = fresh.stateVersion; inRoom = true
                 startPolling()
+                // The same registration enter() does, because there are two
+                // ways into a room and only one of them was doing it: a phone
+                // that joined a game once and came back held a seat and never
+                // told the server its token, for as long as it held that
+                // seat. Before connectMedia(), which is slow and allowed to
+                // fail — nothing that might never finish should stand in
+                // front of this.
+                Push.start(getApplication())
                 connectMedia()
             } catch (failure: Api.Failure) {
                 if (failure.isGone) prefs.edit().remove(SEAT_KEY).apply()
@@ -274,6 +282,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             version = next.stateVersion
             state = next
             noteSweep()
+            noteDiscovery()
             // The host ended it. Everyone else finds out here, on the next
             // poll or the next broadcast, rather than staying in a room that
             // no longer exists.
@@ -718,6 +727,54 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Dismissed by tapping it, for anyone who has already read it. */
     fun clearSweep() { sweep = null }
+
+    /**
+     * The discovery currently being celebrated, or null.
+     *
+     * Somebody names a player the database has never heard of, the game looks
+     * them up, finds they belong, and puts them on the board. It is the best
+     * thing that happens in a round, and it was drawn exactly like any other
+     * correct answer. This is the trophy.
+     */
+    var discovery by mutableStateOf<Discovery?>(null); private set
+
+    /**
+     * Which round we have seen a board for, and the discovery it already had
+     * when we first saw it.
+     *
+     * Joining a room halfway through must not replay somebody else's trophy
+     * as if it had just happened. The first board of a round sets the mark,
+     * and only a discovery after that is news.
+     */
+    private var discoveryInstance: Int? = null
+    private var celebratedDiscovery: Int? = null
+    private var discoveryShown = 0
+
+    private fun noteDiscovery() {
+        val current = round ?: return
+        val found = current.board.discovery
+        if (discoveryInstance != current.instanceId) {
+            discoveryInstance = current.instanceId
+            celebratedDiscovery = found?.tMs
+            discovery = null
+            return
+        }
+        if (found == null || found.tMs == celebratedDiscovery) return
+        celebratedDiscovery = found.tMs
+        discovery = found
+        discoveryShown += 1
+        val shown = discoveryShown
+        viewModelScope.launch {
+            // Long enough to read a name and look up at whoever said it. It
+            // outlasts both a guess toast and a sweep on purpose: this is the
+            // moment of the round.
+            delay(6_000)
+            if (discoveryShown == shown) discovery = null
+        }
+    }
+
+    /** Dismissed by tapping it, for anyone who has already read it. */
+    fun clearDiscovery() { discovery = null }
 
     data class GuessToast(val id: Int, val text: String, val emphatic: Boolean)
 

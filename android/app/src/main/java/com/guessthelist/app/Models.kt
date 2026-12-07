@@ -140,6 +140,30 @@ data class BoardState(
      *  answer this round was found one at a time. Defaulted so a phone on an
      *  older build than the server still decodes a board. */
     val sweep: Sweep? = null,
+    /** The most recent name this round taught the database. Defaulted so a
+     *  phone on an older build than the server still decodes a board. */
+    val discovery: Discovery? = null,
+)
+
+/**
+ * A player the database had never heard of until somebody in this room named
+ * them.
+ *
+ * The rarest thing that happens in a round, and the game used to draw it
+ * exactly like any other correct answer: a row turns green and nothing says
+ * that the name was not merely missing from the board, it was missing from
+ * the game. It arrives in the board fold rather than as a broadcast, so the
+ * recording shows the moment too.
+ */
+@Serializable
+data class Discovery(
+    val name: String = "",
+    /** Where they landed. Only a placing on a ranked board; on an unordered
+     *  one it is the row the answer was stored in, and must not be read out
+     *  as an ordinal. */
+    val rank: Int = 0,
+    val tMs: Int = 0,
+    val byParticipantId: Int? = null,
 )
 
 /**

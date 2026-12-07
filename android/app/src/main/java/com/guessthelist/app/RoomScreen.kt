@@ -208,6 +208,11 @@ fun RoomScreen(model: RoomViewModel) {
             // worth covering the board for.
             SweepBannerView(model, Modifier.align(Alignment.Center))
 
+            // The same strip, for the same reason, and the two cannot collide:
+            // a sweep is several names the database already had, a discovery
+            // is one it did not.
+            DiscoveryBannerView(model, Modifier.align(Alignment.Center))
+
             // History, floating in the board's top-right corner.
             //
             // Not in a bar: a bar costs the board its height whether anybody
@@ -1256,7 +1261,12 @@ private fun RoundPickerDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
                 )
                 if (matches.isEmpty()) {
                     Text(
-                        "No rounds in this category yet.",
+                        // Two different emptinesses: a category with nothing
+                        // in it, and a filter that has excluded everything.
+                        // Saying the first when the second is true reads as
+                        // the app having lost the rounds.
+                        if (query.isBlank()) "No rounds in this category yet."
+                        else "Nothing matches \u201C${query.trim()}\u201D.",
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
@@ -1609,6 +1619,72 @@ private fun SweepBannerView(model: RoomViewModel, modifier: Modifier = Modifier)
             color = ink.copy(alpha = 0.78f),
             textAlign = TextAlign.Center,
             maxLines = 3,
+        )
+    }
+}
+
+/**
+ * The trophy: somebody named a player the database had never heard of.
+ *
+ * It is the rarest thing that happens in a round and the game used to draw it
+ * exactly like any other correct answer — a row turns green and nothing says
+ * that the name was not merely missing from the board, it was missing from
+ * the game. Scoring does not change; the moment does.
+ *
+ * Gold against a green-and-violet board, which is the one colour the board
+ * does not already use.
+ */
+@Composable
+private fun DiscoveryBannerView(model: RoomViewModel, modifier: Modifier = Modifier) {
+    val found = model.discovery ?: return
+    val ink = Color(0xFF1F1705)
+
+    // The placing is only said on a ranked board, where it is the prize: the
+    // man was eleventh, and that is a fact about him. An unordered pool
+    // numbers its answers to store them, so the same number there is a row id
+    // wearing an ordinal.
+    val ranked = model.round?.board?.ordered == true
+    val place = if (ranked) " \u2014 ${ordinal(found.rank)} on this board" else ""
+    val who = model.displayNameOfParticipant(found.byParticipantId)
+    val credit = if (who != null) {
+        "$who named someone nobody had ever recorded$place"
+    } else {
+        "Nobody had ever recorded them$place"
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedRectangle)
+            .background(Color(0xFFFAC738))
+            .clickable { model.clearDiscovery() }
+            .padding(horizontal = 22.dp, vertical = 16.dp),
+    ) {
+        Text(
+            "NEW PLAYER DISCOVERED",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.6.sp,
+            color = ink.copy(alpha = 0.65f),
+        )
+        Text(
+            found.name.uppercase(),
+            fontSize = 22.sp,
+            fontFamily = AppFonts.Display,
+            color = ink,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
+        Text(
+            credit,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ink.copy(alpha = 0.75f),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
         )
     }
 }
