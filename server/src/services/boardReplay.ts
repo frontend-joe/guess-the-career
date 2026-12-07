@@ -189,6 +189,37 @@ function vindicate(state: BoardState, p: Record<string, unknown>): void {
   )
 }
 
+/**
+ * A guess the round turned down has turned out to be a near miss.
+ *
+ * The twin of vindicate(), one verdict down. The board does not move — he is
+ * below it — but the feed has been calling him a miss, which says nobody of
+ * that name plays football rather than "you were close". Samuel Iling-Junior,
+ * thirteenth on "Serie A, surnames starting I", red because the database
+ * learned him from that very guess.
+ *
+ * Matched on the exact raws the server put in the event, for the same reason
+ * vindicate() is: one place decides, so the live board and the recording
+ * cannot reach different answers.
+ */
+function nearMiss(state: BoardState, p: Record<string, unknown>): void {
+  const raws = (Array.isArray(p.neared) ? p.neared : []).filter(
+    (v): v is string => typeof v === 'string',
+  )
+  if (raws.length === 0) return
+  const neared = new Set(raws)
+  const rank = nullableNum(p.rank)
+  const value = nullableNum(p.value)
+  const unit = nullableStr(p.unit)
+  state.guesses = state.guesses.map((g) =>
+    // A guess already scored higher than this keeps what it had: a hit is not
+    // demoted by a fact about somebody else's chip.
+    neared.has(g.raw) && g.verdict === 'miss'
+      ? { ...g, verdict: 'near', matchedRank: rank, value, unit }
+      : g,
+  )
+}
+
 // `seed` carries the frozen round metadata from game_round_instances. Without
 // it a round that has been frozen but not started folds to an empty title,
 // because the only event carrying the title is round_start. Seeding cannot
@@ -351,6 +382,9 @@ export function reduceEvents(
         if (hint) hint.initials = nullableStr(p.initials)
         break
       }
+      case 'near_miss':
+        nearMiss(state, p)
+        break
       case 'guess': {
         state.guesses.push({
           raw: str(p.raw),

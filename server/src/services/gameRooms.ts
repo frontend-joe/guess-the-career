@@ -1301,7 +1301,7 @@ export function submitGuess(
       // Synchronous, unlike the scrape, because it is only SQL: a re-derivation
       // and a rewrite, no network. Worth the few hundred milliseconds to
       // answer the guess correctly rather than a beat later.
-      const { placed } = reshuffleForPlayer(instanceId, known.id, norm(raw))
+      const { placed, neared } = reshuffleForPlayer(instanceId, known.id, norm(raw))
       if (placed) {
         sqlite
           .prepare("UPDATE game_guesses SET verdict = 'hit', matched_rank = ? WHERE instance_id = ? AND client_guess_id = ?")
@@ -1322,6 +1322,25 @@ export function submitGuess(
           stateVersion: roomByCode(room.code)?.state_version ?? stateVersion,
           complete: (sqlite.prepare('SELECT status FROM game_round_instances WHERE id = ?')
             .get(instanceId) as { status: string }).status === 'complete',
+        }
+      }
+      // Not on the board, but in the round — and the tail has just been
+      // rewritten to say so. The guesser gets the same answer the feed is
+      // about to show everybody else; without this their own toast is the
+      // only screen in the room still calling it a miss.
+      if (neared) {
+        return {
+          verdict: 'near',
+          known: null,
+          checking: false,
+          rank: neared.rank,
+          value: neared.value,
+          unit: neared.unit,
+          name: neared.name,
+          replayed: false,
+          swept: [],
+          stateVersion: roomByCode(room.code)?.state_version ?? stateVersion,
+          complete: false,
         }
       }
     }
@@ -2120,6 +2139,14 @@ function recordedSurname(footballerId: number | null | undefined): string | null
   return row?.surname ?? null
 }
 
+/// A player who turned out to be an answer to the round but not to the board.
+interface NearMiss {
+  rank: number
+  name: string
+  value: number
+  unit: string | null
+}
+
 interface ReshuffleOutcome {
   belongs: boolean
   /**
@@ -2135,6 +2162,15 @@ interface ReshuffleOutcome {
    */
   inRound: boolean
   placed: { rank: number; name: string; value: number; unit: string | null } | null
+  /**
+   * Where the frozen tail has just put them, when they are an answer to the
+   * round but below the board.
+   *
+   * Null on every outcome that did not rewrite a tail — including one that
+   * already had them in it, where there was nothing to correct. See
+   * placeInTail.
+   */
+  neared?: NearMiss | null
 }
 
 const NOT_THIS_ROUND: ReshuffleOutcome = { belongs: false, inRound: false, placed: null }
@@ -2244,6 +2280,106 @@ function placeOnUnorderedBoard(
   }
 }
 
+/**
+ * A player the round had never heard of turns out to be a NEAR MISS.
+ *
+ * The board does not move for him — he is below it, and that is the whole
+ * finding — but "below it" and "not an answer at all" are different verdicts
+ * and the game was giving the wrong one. Samuel Iling-Junior is the case:
+ * 66 Serie A appearances, thirteenth on "Serie A players, surnames starting
+ * I", and the chip came back red because his row was created by that very
+ * guess, two minutes after the board froze. Red says nobody of that name
+ * plays football. Orange says you were close, and he was.
+ *
+ * Only the tail is rewritten, never the board. Everything at a rank above him
+ * keeps the rank it had, so the ten slots cannot move for a player who did not
+ * make them — which is the one thing the belongs-branch is allowed to do and
+ * this is not.
+ */
+function placeInTail(
+  inst: InstanceRow,
+  answer: TenableAnswer,
+  rank: number,
+  rawNorm: string,
+): NearMiss | null {
+  // An unordered board has no tail to be in: every frozen answer is on it, so
+  // a player who is not on it is not in the round either.
+  if (!inst.ordered || inst.status !== 'live' || rank <= ROUND_SIZE) return null
+  // Already frozen in, so the guess that brought us here was not a miss for
+  // want of this row and nothing needs correcting.
+  const already = sqlite
+    .prepare('SELECT 1 FROM game_round_answers WHERE instance_id = ? AND footballer_id = ? LIMIT 1')
+    .get(inst.id, answer.footballer_id)
+  if (already) return null
+
+  // Everybody who said the name, not only the last of them — the same rule
+  // the board correction uses, and for the same reason: they were all right
+  // about him being an answer, and the feed has been calling them wrong.
+  const raws = vindicatedRaws(inst.id, rawNorm, answer.name, recordedSurname(answer.footballer_id))
+  const params = JSON.parse(inst.params_json) as Record<string, string>
+  const normalized = norm(answer.name)
+  const surnames = surnamesForFootballers(
+    answer.footballer_id != null ? [answer.footballer_id] : [],
+  )
+  const clueFor = clueWriter(
+    inst.type, params, answer.footballer_id != null ? [answer.footballer_id] : [],
+  )
+  const tMs = Date.now() - (inst.started_at_ms ?? Date.now())
+
+  sqlite.transaction(() => {
+    // Down through the negatives and back, because (instance_id, rank) is
+    // unique and a straight +1 over a run of rows collides with itself
+    // halfway.
+    sqlite
+      .prepare('UPDATE game_round_answers SET rank = -(rank + 1) WHERE instance_id = ? AND rank >= ?')
+      .run(inst.id, rank)
+    sqlite
+      .prepare('UPDATE game_round_answers SET rank = -rank WHERE instance_id = ? AND rank < 0')
+      .run(inst.id)
+
+    sqlite
+      .prepare(
+        `INSERT INTO game_round_answers
+           (instance_id, rank, on_board, footballer_id, name, name_norm, surname_norm,
+            nationality, photo_url, value, unit, display, aliases, clue_json)
+         VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        inst.id, rank, answer.footballer_id, answer.name, normalized,
+        surnameFor(answer.footballer_id, normalized, surnames),
+        answer.nationality, answer.photo_url, answer.value, answer.unit ?? null,
+        answer.display ?? null,
+        answer.aliases?.length ? JSON.stringify(answer.aliases) : null,
+        clueFor(answer, normalized),
+      )
+
+    // Only the misses. A guess already sitting at some other verdict was
+    // decided on grounds this knows nothing about.
+    const fix = sqlite.prepare(
+      "UPDATE game_guesses SET verdict = 'near', matched_rank = ? WHERE instance_id = ? AND raw = ? AND verdict = 'miss'",
+    )
+    for (const g of raws) fix.run(rank, inst.id, g.raw)
+
+    appendEvent(inst.id, tMs, 'near_miss', null, {
+      name: answer.name,
+      rank,
+      value: answer.value,
+      unit: answer.unit ?? null,
+      footballerId: answer.footballer_id,
+      // The raws rather than a re-match, so the fold has one place that
+      // decides which chips turn orange and the recording cannot disagree
+      // with the live board about it.
+      neared: raws.map((g) => g.raw),
+    })
+
+    bumpVersion(inst.room_id)
+  })()
+
+  console.log(`[reviews] near miss on instance ${inst.id}: ${answer.name} is ${rank}`)
+  roomChanged?.(inst.room_id, 'near_miss')
+  return { rank, name: answer.name, value: answer.value, unit: answer.unit ?? null }
+}
+
 // A player the database had never heard of turns out to belong on the board.
 //
 // The frozen snapshot exists so answers cannot move under people mid-round,
@@ -2289,7 +2425,11 @@ export function reshuffleForPlayer(
   // for them — the near-miss feedback is the whole of what they get — but
   // they are still an answer to the question that was asked, so say so and
   // let the caller keep the scrape.
-  if (!belongs) return newIndex >= 0 ? { belongs: false, inRound: true, placed: null } : NOT_THIS_ROUND
+  if (!belongs) {
+    if (newIndex < 0) return NOT_THIS_ROUND
+    const neared = placeInTail(inst, fresh[newIndex], newIndex + 1, rawNorm)
+    return { belongs: false, inRound: true, placed: null, neared }
+  }
 
   // From here they ARE an answer to this round, so the scrape is worth
   // keeping whatever happens to the live board next.

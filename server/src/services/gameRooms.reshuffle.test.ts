@@ -271,3 +271,74 @@ test('a correction from data we already had is not a discovery', () => {
 
   assert.equal(rooms.roomState(rooms.roomByCode(room.code)!).round!.board.discovery, null)
 })
+
+// A near miss the round learned after it froze.
+//
+// Samuel Iling-Junior: 66 Serie A appearances, thirteenth on "Serie A
+// players, surnames starting I", and the chip came back RED — because his row
+// was created by that very guess, two minutes after the board froze, so the
+// frozen fifty had never heard of him. Red says nobody of that name plays
+// football. Orange says you were close, and he was.
+test('a player learned mid-round turns the chip orange, not red', () => {
+  const user = sqlite
+    .prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'x', 'Host') RETURNING id")
+    .get('reshuffle-host-near@example.com') as { id: number }
+  const room = rooms.createRoom({ id: user.id, displayName: 'Host' }, 'Test')
+  const host = rooms.participantsOf(room.id)[0]
+  const inst = rooms.freezeRound(room.id, roundId)
+  rooms.startRound(room.id, inst.id)
+
+  // Shouted before the database knows him: a miss, because at this instant he
+  // genuinely is not an answer to anything.
+  const first = rooms.submitGuess(inst.id, host, 'n1', 'Samuel Iling-Junior')
+  assert.equal(first.verdict, 'miss')
+
+  // The lookup lands. He has fewer goals than the tenth man, so the board
+  // must not move for him.
+  const learned = striker('Samuel Iling-Junior', 5)
+  const outcome = rooms.reshuffleForPlayer(inst.id, learned, norm('Samuel Iling-Junior'), true)
+  assert.equal(outcome.belongs, false)
+  assert.equal(outcome.placed, null)
+  // Below the board, wherever the shared fixture's other arrivals have left
+  // him — the rank is the tail's to decide, and the point is that he has one.
+  const rank = outcome.neared!.rank
+  assert.ok(rank > 10, `expected a tail rank, got ${rank}`)
+
+  const board = rooms.roomState(rooms.roomByCode(room.code)!).round!.board
+  // The feed goes back and corrects itself, in the same frame as the answer
+  // the player supplied.
+  const chip = board.guesses.find((g) => g.raw === 'Samuel Iling-Junior')!
+  assert.equal(chip.verdict, 'near')
+  assert.equal(chip.matchedRank, rank)
+  // And the ten slots have not moved an inch for a man who did not make them.
+  assert.deepEqual(
+    board.revealed.map((r) => r.name),
+    [],
+  )
+})
+
+test('the frozen board is untouched above a late near miss', () => {
+  const user = sqlite
+    .prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'x', 'Host') RETURNING id")
+    .get('reshuffle-host-near-2@example.com') as { id: number }
+  const room = rooms.createRoom({ id: user.id, displayName: 'Host' }, 'Test')
+  const host = rooms.participantsOf(room.id)[0]
+  const inst = rooms.freezeRound(room.id, roundId)
+  rooms.startRound(room.id, inst.id)
+
+  assert.equal(rooms.submitGuess(inst.id, host, 'b1', 'Tenth Man 1').verdict, 'hit')
+  const learned = striker('Late Nobody', 3)
+  rooms.reshuffleForPlayer(inst.id, learned, norm('Late Nobody'), true)
+
+  const ranks = sqlite
+    .prepare('SELECT rank, name FROM game_round_answers WHERE instance_id = ? AND on_board = 1 ORDER BY rank')
+    .all(inst.id) as { rank: number; name: string }[]
+  assert.equal(ranks.length, 10)
+  assert.deepEqual(ranks[0], { rank: 1, name: 'Tenth Man 1' })
+  assert.deepEqual(ranks[9].rank, 10)
+
+  // Named afterwards, he is a near miss outright — no lookup, no correction,
+  // just the tail answering as the tail does.
+  const again = rooms.submitGuess(inst.id, host, 'b2', 'Late Nobody')
+  assert.equal(again.verdict, 'near')
+})
