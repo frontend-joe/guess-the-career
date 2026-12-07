@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { sqlite } from '../db/client.ts'
 import {
   answersForRound,
+  authoredOrder,
   categoryOf,
   cluesForFootballers,
   moveCluesFor,
@@ -846,6 +847,55 @@ function sweepAnswers(
 }
 
 /**
+ * The open slot a guess level with the bottom of the board is entitled to.
+ *
+ * Tenth place on a ranked board is a NUMBER, not a person. "African Newcastle
+ * United players, most goals" runs out at one goal and six men on it, and
+ * which one of the six the freeze put tenth was settled by
+ * `ORDER BY value DESC, f.name ASC` — alphabetical order, in a game nobody is
+ * playing alphabetically. Abdoulaye Faye is tenth and Cheick Tioté eleventh
+ * because F comes before T, and the room that shouts Tioté is told it is
+ * wrong by a tie-break the question never mentioned.
+ *
+ * So the slots at the cut belong to whoever names them first. There are still
+ * exactly as many as the board froze: name the seventh man on one goal and
+ * the tie is spent, and that is a real near miss rather than this one.
+ *
+ * Deepest slot first, because the tenth is the one a tie at the cut is
+ * actually about — but a slot the host has already spent a clue on is kept if
+ * there is another at the same number. Otherwise the clue the room paid for
+ * describes somebody who has just been pushed off the board, and the slot it
+ * was taken on fills with a different man in the same instant.
+ */
+function tiedForLast(
+  answers: AnswerRow[],
+  value: number,
+  told: (rank: number) => boolean,
+): AnswerRow | null {
+  const open = answers
+    .filter((a) => a.on_board === 1 && a.found_at_ms == null && a.value === value)
+    .sort((a, b) => b.rank - a.rank)
+  return open.find((a) => !told(a.rank)) ?? open[0] ?? null
+}
+
+/**
+ * Ranks this round has already given something away about.
+ *
+ * Clues and initials are both taken on a slot and both describe the player
+ * standing in it, so either one makes that slot worth keeping where it is.
+ */
+function ranksToldAbout(instanceId: number): Set<number> {
+  const out = new Set<number>()
+  for (const row of sqlite
+    .prepare("SELECT payload FROM game_events WHERE instance_id = ? AND type IN ('hint', 'initials')")
+    .all(instanceId) as { payload: string }[]) {
+    const p = JSON.parse(row.payload) as { rank?: number }
+    if (typeof p.rank === 'number') out.add(p.rank)
+  }
+  return out
+}
+
+/**
  * Which countries this board has already spent.
  *
  * Only asked on a round that groups by nationality, where the ten slots are
@@ -1087,6 +1137,30 @@ export function submitGuess(
     spent = match.nationality
   }
 
+  // Level with the bottom of the board is on it. See tiedForLast: the tenth
+  // slot is a number rather than a person, and the man the freeze happened to
+  // put eleventh on the same number is not an eleventh of anything.
+  //
+  // Decided here and written in the transaction below, so everything after
+  // this line — the sweep, the reveal, the verdict in the feed — sees the
+  // board the guess has just earned rather than the one it was shouted at.
+  let promoted: { slot: AnswerRow; off: number; on: number } | null = null
+  if (verdict === 'near' && match && inst.ordered && match.value > 0 && !authoredOrder(inst.type)) {
+    const told = ranksToldAbout(instanceId)
+    const slot = tiedForLast(answers, match.value, (rank) => told.has(rank))
+    if (slot) {
+      promoted = { slot, off: match.rank, on: slot.rank }
+      // They swap places rather than the board growing an eleventh row. Each
+      // row keeps everything else it has — its clue above all, which is about
+      // the PLAYER and travels with him down to the tail.
+      slot.rank = promoted.off
+      slot.on_board = 0
+      match.rank = promoted.on
+      match.on_board = 1
+      verdict = 'hit'
+    }
+  }
+
   // Everyone the guess named, worked out BEFORE the transaction rather than
   // in the loop that used to ask for it, because the guess event is written
   // first and now has to say how many it took. sweepAnswers is a filter over
@@ -1095,6 +1169,24 @@ export function submitGuess(
   const swept = claimed ? oneEach(reached, claimed) : reached
 
   const stateVersion = sqlite.transaction(() => {
+    if (promoted && match) {
+      // Three statements for a swap because (instance_id, rank) is unique, so
+      // the slot steps out of the way before the other takes it.
+      sqlite.prepare('UPDATE game_round_answers SET rank = -rank WHERE id = ?').run(promoted.slot.id)
+      sqlite
+        .prepare('UPDATE game_round_answers SET rank = ?, on_board = 1 WHERE id = ?')
+        .run(promoted.on, match.id)
+      sqlite
+        .prepare('UPDATE game_round_answers SET rank = ?, on_board = 0 WHERE id = ?')
+        .run(promoted.off, promoted.slot.id)
+      // Anybody told "near, 11th" about this player earlier was pointed at a
+      // rank that now belongs to the man who stepped aside. The feed reads
+      // those ranks back to draw who nearly had what, so they follow him up.
+      sqlite
+        .prepare("UPDATE game_guesses SET matched_rank = ? WHERE instance_id = ? AND matched_rank = ? AND verdict = 'near'")
+        .run(promoted.on, instanceId, promoted.off)
+    }
+
     sqlite
       .prepare(
         `INSERT INTO game_guesses

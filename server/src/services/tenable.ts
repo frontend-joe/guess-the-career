@@ -687,6 +687,21 @@ export interface TenableType {
    * decades) says which column it groups by instead of inheriting this one's.
    */
   uniqueBy?: "nationality";
+  /**
+   * The order inside this board is somebody else's, not ours.
+   *
+   * Nearly every ranked type sorts by a number and breaks the ties
+   * alphabetically — the fifty-ninth minute of thought that went into
+   * `ORDER BY value DESC, f.name ASC`. That tie-break is an implementation
+   * detail of the query, so two players level on one goal are level, and
+   * which of them the freeze happened to put tenth means nothing.
+   *
+   * A Ballon d'Or ranking is not like that. Eleventh is eleventh because a
+   * jury said so, points or no points, and a board that promoted the eleventh
+   * man over a tie would be contradicting the result it is quizzing people
+   * on. See tiedForLast.
+   */
+  authoredOrder?: boolean;
   candidates(metric: Metric): Candidate[];
   answers(params: Record<string, string>, metric: Metric, limit?: number): TenableAnswer[];
   title(params: Record<string, string>, metric: Metric): string;
@@ -1593,6 +1608,8 @@ const transferWindow: TenableType = {
 // 2008 and that is worth seeing on the board.
 const ballonDor: TenableType = {
   slug: "ballon-dor",
+  // The jury ranked them. See TenableType.authoredOrder.
+  authoredOrder: true,
   label: "Ballon d'Or",
   description: "The final voting order of a single Ballon d'Or.",
   example: "The 2008 Ballon d'Or final ranking",
@@ -2031,6 +2048,16 @@ export function isOrdered(slug: string, params?: Record<string, string>): boolea
  */
 export function uniqueNationality(slug: string): boolean {
   return getType(slug)?.uniqueBy === "nationality";
+}
+
+/**
+ * Is this board's order the source's own, rather than our tie-break?
+ *
+ * Asked by the rule that lets a guess level with the last slot take it. See
+ * TenableType.authoredOrder.
+ */
+export function authoredOrder(slug: string): boolean {
+  return getType(slug)?.authoredOrder === true;
 }
 
 /** Which game a round belongs to. Anything unrecognised is football's. */
