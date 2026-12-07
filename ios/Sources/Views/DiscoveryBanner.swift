@@ -68,12 +68,19 @@ struct DiscoveryBanner: View {
     }
 
     /// Whoever said it gets the trophy, by name where the room knows it.
+    ///
+    /// The placement is only said on a ranked board, where it is the prize:
+    /// the man was eleventh, or third, and that is a fact about him. An
+    /// unordered pool numbers its answers to store them, so the same number
+    /// there is a row id wearing an ordinal — it told a man who had just gone
+    /// green in the third slot that he was thirty-sixth.
     private func credit(_ found: Discovery) -> String {
-        let place = "\(ordinal(found.rank)) on this board"
+        let ranked = store.round?.board.ordered ?? false
+        let place = ranked ? " — \(ordinal(found.rank)) on this board" : ""
         guard let who = store.displayName(ofParticipant: found.byParticipantId) else {
-            return "Nobody had ever recorded them — \(place)"
+            return "Nobody had ever recorded them\(place)"
         }
-        return "\(who) named someone nobody had ever recorded — \(place)"
+        return "\(who) named someone nobody had ever recorded\(place)"
     }
 }
 
