@@ -979,17 +979,12 @@ footballersRouter.patch(
       throw e
     }
     if (!updated) return c.json({ error: 'Not found' }, 404)
-    // A rename is half-applied until the split follows it. The surname is
-    // what every letter round, and every bare-surname guess, actually reads —
-    // so renaming "Raul Gonzalez" to "Raúl" and leaving `surname` at
-    // "Gonzalez" puts him on the G board under a name he no longer has.
-    //
-    // applyNameSplit decides for itself whether it is allowed to: a split an
-    // admin has confirmed stays confirmed, including one confirmed in this
-    // same request.
-    if (body.name !== undefined) {
-      await applyNameSplit(updated.id, updated.name, updated.nationality)
-    }
+    // A rename deliberately leaves first_name/surname alone. Shortening
+    // "Alisson Becker" to "Alisson" is a decision about what the board calls
+    // him, not a claim that his surname is Alisson — and the surname is what
+    // every letter round reads and what lets the room score a shout of
+    // "Becker". Pass first_name/surname in the same request to change that
+    // too; see applyScrapeResult.
     return c.json(updated)
   }
 )

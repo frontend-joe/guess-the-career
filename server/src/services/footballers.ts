@@ -201,8 +201,16 @@ export async function applyScrapeResult(
   }
 
   await replaceCareerStatistics(id, result.league_stats ?? []);
-  // The name the row actually holds, not the one the article offered — a
-  // split computed from a name nobody kept is a surname for a player who
-  // does not have it.
-  await applyNameSplit(id, name, result.nationality);
+  // From the ARTICLE's name, even when the display name is pinned, and this
+  // is the whole of the care the pin needs.
+  //
+  // A pinned name is nearly always a player known by less of his name than he
+  // has: Alisson Becker, Benjani Mwaruwari, Geremi Njitap. Splitting the
+  // pinned name would hand each of them a surname of "Alisson", "Benjani",
+  // "Geremi" — which moves them onto the wrong letter board and, far worse,
+  // stops the game accepting "Becker" at all, because a guess is matched
+  // against the name and the surname and nothing else.
+  //
+  // His surname is not up to us. What we call him is.
+  await applyNameSplit(id, result.name, result.nationality);
 }

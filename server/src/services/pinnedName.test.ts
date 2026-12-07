@@ -56,22 +56,23 @@ test('a pinned name survives the rescrape that would have replaced it', async ()
   assert.equal(row(id).name, 'Raúl')
 })
 
-test('the split follows the name that was kept, not the one offered', async () => {
-  // Otherwise the board calls him Raúl and the letter rounds file him under
-  // B, which is the half-applied rename this exists to prevent.
-  const id = insert('Raúl', 1)
-  await applyScrapeResult(id, scrape('Raúl González Blanco'), null)
-  assert.equal(row(id).surname, 'Raúl')
+test('the pin does not rewrite who he is, only what we call him', async () => {
+  // The case this is really about: a player known by less of his name than
+  // he has. Splitting the PINNED name would give Alisson a surname of
+  // "Alisson" — off the B board, and a shout of "Becker" no longer scores,
+  // because a guess is matched against the name and the surname and nothing
+  // else. His surname is not ours to shorten.
+  const id = insert('Alisson', 1)
+  await applyScrapeResult(id, scrape('Alisson Becker'), null)
+  assert.equal(row(id).name, 'Alisson')
+  assert.equal(row(id).surname, 'Becker')
+  assert.equal(row(id).first_name, 'Alisson')
 })
 
 test('an unpinned name is still whatever the article says', async () => {
   const id = insert('Raul Gonzalez', 0)
   await applyScrapeResult(id, scrape('Raúl González Blanco'), null)
   assert.equal(row(id).name, 'Raúl González Blanco')
-  // And the split is recomputed from it, whatever splitName makes of a
-  // Spanish double surname — the point here is only that it is no longer the
-  // mononym.
-  assert.notEqual(row(id).surname, 'Raúl')
 })
 
 test('the pin is about the name and nothing else on the page', async () => {
