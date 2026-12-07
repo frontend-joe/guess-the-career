@@ -30,13 +30,36 @@ export async function applyNameSplit(
   id: number,
   name: string,
   nationality: string | null,
+  /**
+   * Whether `name` is the ARTICLE's name rather than the row's display name.
+   *
+   * It matters only on a pinned row, where the two deliberately differ. A pin
+   * says the board calls him Alisson; the article still says Alisson Becker,
+   * and only the article knows his surname. So a caller holding the article
+   * is allowed to split, and a caller holding the display name is not —
+   * splitting "Alisson" gives him the surname "Alisson", which moves him off
+   * the B board and stops the game scoring a shout of "Becker".
+   *
+   * False by default, because every caller that does not say otherwise is
+   * passing the stored name.
+   */
+  fromArticle = false,
 ): Promise<void> {
   const [row] = await db
-    .select({ confirmed: footballers.name_confirmed, surname: footballers.surname })
+    .select({
+      confirmed: footballers.name_confirmed,
+      pinned: footballers.name_pinned,
+      surname: footballers.surname,
+    })
     .from(footballers)
     .where(eq(footballers.id, id))
     .limit(1);
-  if (row?.confirmed && (row.surname ?? "").trim() !== "") return;
+  const hasSurname = (row?.surname ?? "").trim() !== "";
+  if (row?.confirmed && hasSurname) return;
+  // A shortened display name is not evidence about anybody's surname. Same
+  // shape of guard as the confirmed one above, and for the same reason an
+  // empty surname is exempt: blankness is not a decision.
+  if (!fromArticle && row?.pinned && hasSurname) return;
 
   const s = splitName(name, nationality);
   await db
@@ -212,5 +235,5 @@ export async function applyScrapeResult(
   // against the name and the surname and nothing else.
   //
   // His surname is not up to us. What we call him is.
-  await applyNameSplit(id, result.name, result.nationality);
+  await applyNameSplit(id, result.name, result.nationality, true);
 }

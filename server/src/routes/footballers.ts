@@ -695,8 +695,18 @@ footballersRouter.post('/backfill/stop', (c) => {
 // POST /api/footballers/names/recompute — recompute splits for every player
 // whose split has NOT been confirmed by an admin. Pure computation, no scraping.
 footballersRouter.post('/names/recompute', (c) => {
+  // Pinned names are skipped as well as confirmed splits, and for a reason
+  // the confirmed ones never had: this recompute reads the DISPLAY name, and
+  // a pin is a decision to shorten it. Recomputing "Alisson" gives him the
+  // surname "Alisson" — off the B board, and "Becker" no longer scores. See
+  // migration 0127 and applyNameSplit.
+  //
+  // An empty surname is still repaired either way, the same exemption the
+  // confirmed flag carries: blankness is not a decision about anybody.
   const rows = sqlite.prepare(
-    `SELECT id, name, nationality FROM footballers WHERE name_confirmed = 0`,
+    `SELECT id, name, nationality FROM footballers
+      WHERE name_confirmed = 0
+        AND (name_pinned = 0 OR COALESCE(TRIM(surname), '') = '')`,
   ).all() as { id: number; name: string; nationality: string | null }[]
 
   const update = sqlite.prepare(

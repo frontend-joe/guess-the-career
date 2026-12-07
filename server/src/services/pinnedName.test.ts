@@ -16,7 +16,7 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'pin-test-')), 'db.s
 
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
-const { applyScrapeResult } = await import('./footballers.ts')
+const { applyScrapeResult, applyNameSplit } = await import('./footballers.ts')
 const scraper = await import('./scraper.ts')
 
 type ScrapeResult = Awaited<ReturnType<typeof scraper.scrapeWikipedia>>
@@ -86,4 +86,32 @@ test('the pin is about the name and nothing else on the page', async () => {
     .get(id) as { position: string; honors_champions_league: number }
   assert.equal(after.position, 'Second striker')
   assert.equal(after.honors_champions_league, 3)
+})
+
+// The hole the four renames fell through. applyScrapeResult passes the
+// article's name and is trusted with it; every other caller holds the stored
+// display name, which a pin has deliberately shortened.
+
+test('a recompute from the display name leaves a pinned row alone', async () => {
+  const id = insert('Alisson', 1)
+  sqlite.prepare("UPDATE footballers SET first_name = 'Alisson', surname = 'Becker' WHERE id = ?").run(id)
+  await applyNameSplit(id, 'Alisson', 'Brazil')
+  assert.equal(row(id).surname, 'Becker')
+})
+
+test('an unpinned row is recomputed from its name as it always was', async () => {
+  const id = insert('Sergio Ramos', 0)
+  await applyNameSplit(id, 'Sergio Ramos', 'Spain')
+  assert.deepEqual(
+    { first_name: row(id).first_name, surname: row(id).surname },
+    { first_name: 'Sergio', surname: 'Ramos' },
+  )
+})
+
+test('a pinned row with no surname at all is still repaired', async () => {
+  // Blankness is not a decision about anybody — the same exemption the
+  // confirmed flag carries. A pinned mononym has nowhere else to get one.
+  const id = insert('Ronaldinho', 1)
+  await applyNameSplit(id, 'Ronaldinho', 'Brazil')
+  assert.equal(row(id).surname, 'Ronaldinho')
 })
