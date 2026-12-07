@@ -1301,7 +1301,8 @@ export function submitGuess(
       // Synchronous, unlike the scrape, because it is only SQL: a re-derivation
       // and a rewrite, no network. Worth the few hundred milliseconds to
       // answer the guess correctly rather than a beat later.
-      const { placed, neared } = reshuffleForPlayer(instanceId, known.id, norm(raw))
+      const outcome = reshuffleForPlayer(instanceId, known.id, norm(raw))
+      const { placed, neared } = outcome
       if (placed) {
         sqlite
           .prepare("UPDATE game_guesses SET verdict = 'hit', matched_rank = ? WHERE instance_id = ? AND client_guess_id = ?")
@@ -1343,6 +1344,28 @@ export function submitGuess(
           complete: false,
         }
       }
+
+      // The man we settled on is not an answer to this round AT ALL, so the
+      // name is still unaccounted for and nobody has gone looking.
+      //
+      // knownForRound already refuses a candidate who does not fit the round,
+      // and says so in as many words: "a name where none of them fits is
+      // treated as a name we have never heard... The lookup still runs either
+      // way, so a board that can be corrected still is." It did not. Nothing
+      // downstream of `fitting` ever reached learnUnknownName, so the promise
+      // held only for a name with no candidates at all.
+      //
+      // What gets through is a stranger who fits the HINT, and a hint is
+      // often a whole league. Shout "Moore" at a board of Australian Premier
+      // League players and Darren Moore answers for it — Jamaican, never an
+      // answer to that board, and fitted to it purely by having played in the
+      // same league. The name is then accounted for by somebody nobody meant,
+      // and the man the room was reaching for is never looked up.
+      //
+      // Cheap to be wrong about. A lookup that finds nothing new costs one
+      // background search, after the answer has already gone back, and the
+      // round-level and hour-long guards still apply.
+      if (!outcome.inRound) checking = learnUnknownName(raw, instanceId)
     }
   }
 

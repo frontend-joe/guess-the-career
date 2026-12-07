@@ -427,6 +427,45 @@ footballersRouter.post(
   }
 )
 
+// GET /api/footballers/lookups?q=&limit= — what the game did with the names
+// it did not recognise.
+//
+// Read-only, and the only window onto it there is. A red chip that should
+// have been orange has several possible histories — the lookup never ran, it
+// ran and found nobody, it found somebody and the round declined them, or the
+// article is blacklisted — and from outside they look identical: a name, and
+// no player. Craig Moore came back red on a board of Australian Premier
+// League players and every one of those stories fitted the evidence equally
+// well, because the evidence was "he is not in the database".
+//
+// Both tables, because the pair is the answer. The review says what this
+// round asked and what came back; the rejection says whether the article was
+// written off for good, which is the one verdict that outlives the round.
+footballersRouter.get('/lookups', (c) => {
+  const q = normalizeName((c.req.query('q') ?? '').trim())
+  const limit = Math.min(200, Math.max(1, parseInt(c.req.query('limit') ?? '50', 10) || 50))
+
+  const reviews = sqlite.prepare(
+    `SELECT r.raw, r.raw_norm, r.status, r.instance_id, r.created_at,
+            r.resolved_footballer_id, f.name AS resolved_name, i.title AS round
+       FROM game_guess_reviews r
+       LEFT JOIN footballers f ON f.id = r.resolved_footballer_id
+       LEFT JOIN game_round_instances i ON i.id = r.instance_id
+      ${q ? 'WHERE r.raw_norm LIKE ?' : ''}
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT ?`,
+  ).all(...(q ? [`%${q}%`, limit] : [limit]))
+
+  const rejections = sqlite.prepare(
+    `SELECT url, reason, raw, created_at FROM wikipedia_rejections
+      ${q ? 'WHERE normalize(COALESCE(raw, url)) LIKE ?' : ''}
+      ORDER BY created_at DESC
+      LIMIT ?`,
+  ).all(...(q ? [`%${q}%`, limit] : [limit]))
+
+  return c.json({ reviews, rejections })
+})
+
 // GET /api/footballers/duplicates — returns groups of players sharing the same name (case-insensitive)
 footballersRouter.get('/duplicates', async (c) => {
   const all = await db.select().from(footballers).orderBy(footballers.name)
