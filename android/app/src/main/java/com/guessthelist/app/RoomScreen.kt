@@ -976,11 +976,17 @@ private fun GuessFeed(model: RoomViewModel) {
                     // career of the player it put on the board — the same
                     // card the row itself opens, reached from the other end.
                     // The chip is where you are already looking when the name
-                    // lands, and it outlives the row scrolling away. Anything
-                    // else names nobody the board knows, so it does nothing.
-                    tappable = guess.verdict == "near" || guess.verdict == "hit",
+                    // lands, and it outlives the row scrolling away.
+                    //
+                    // A duplicate opens it too: "already up there" is the one
+                    // other verdict that names somebody the board knows, and
+                    // being beaten to a name is exactly when you want to look
+                    // the man up. A miss names nobody, so it does nothing.
+                    tappable = guess.verdict == "near" ||
+                        guess.verdict == "hit" ||
+                        guess.verdict == "duplicate",
                     onTap = {
-                        if (guess.verdict == "hit") {
+                        if (guess.verdict == "hit" || guess.verdict == "duplicate") {
                             // Opened even when the board cannot say who was
                             // found — an older log with no rank on it, a row
                             // with no footballer behind it. The card says it

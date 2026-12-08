@@ -201,13 +201,18 @@ struct GuessFeedView: View {
     /// where you are already looking when the name lands, and it survives the
     /// row scrolling away under a long round.
     ///
+    /// A duplicate opens the same card. "Already up there" is the one other
+    /// verdict that names somebody the board knows, and it is usually said by
+    /// the person who has least idea who that man is — being beaten to a name
+    /// is exactly when you want to look him up.
+    ///
     /// Everything else does nothing, because there is nothing to say: a wrong
     /// answer names nobody the board knows.
     private func tap(_ item: Item) {
         switch item.guess.verdict {
         case "near":
             tipFor = tipFor == item.id ? nil : item.id
-        case "hit":
+        case "hit", "duplicate":
             // Opened even when the board cannot say who was found — an older
             // log with no rank on it, a row with no footballer behind it. The
             // card says it knows nothing, which is worse than the career and
@@ -364,7 +369,9 @@ struct GuessFeedView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: ", ")
         )
-        .accessibilityHint(guess.verdict == "hit" ? "Opens their career" : "")
+        .accessibilityHint(
+            guess.verdict == "hit" || guess.verdict == "duplicate" ? "Opens their career" : ""
+        )
     }
 }
 
