@@ -342,3 +342,150 @@ test('the frozen board is untouched above a late near miss', () => {
   const again = rooms.submitGuess(inst.id, host, 'b2', 'Late Nobody')
   assert.equal(again.verdict, 'near')
 })
+
+// ── Telling the room somebody lost their row ────────────────────────────────
+//
+// The board is ten rows, so an arrival always displaces the tenth. When the
+// room had already FOUND that tenth, a green row they earned turns back into
+// an empty slot — the one correction in the game that takes something away
+// rather than adding to it, and until now it happened in silence.
+//
+// Each of these builds its OWN club and round. The tests above share one,
+// and every latecomer they add stays in it, so a board asserted on by rank
+// drifts as the file grows.
+
+let bumpSeq = 0
+function bumpBoard() {
+  bumpSeq += 1
+  const club = `Bumpville${bumpSeq}`
+  const players = GOALS.map((g, i) => {
+    const name = `${club} Man ${i + 1}`
+    const id = (sqlite
+      .prepare(
+        `INSERT INTO footballers (name, surname, wikipedia_url, nationality)
+         VALUES (?, ?, ?, 'England') RETURNING id`,
+      )
+      .get(name, name.split(' ').at(-1), `https://en.wikipedia.org/wiki/${club}_${i}`) as { id: number }).id
+    sqlite
+      .prepare(
+        `INSERT INTO career_statistics
+           (footballer_id, club, division, league, season, league_apps, league_goals)
+         VALUES (?, ?, 'Premier League', 'Premier League', '2020-21', 30, ?)`,
+      )
+      .run(id, club, g)
+    return name
+  })
+  const round = (sqlite
+    .prepare(
+      `INSERT INTO tenable_rounds (category, type, params, metric, title, answer_count)
+       VALUES ('football', 'club', ?, 'goals', ?, 10) RETURNING id`,
+    )
+    .get(JSON.stringify({ club }), `${club} players (most goals)`) as { id: number }).id
+  const user = sqlite
+    .prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'x', 'Host') RETURNING id")
+    .get(`bump${bumpSeq}@example.com`) as { id: number }
+  const room = rooms.createRoom({ id: user.id, displayName: 'Host' }, 'Test')
+  const host = rooms.participantsOf(room.id)[0]
+  const inst = rooms.freezeRound(room.id, round)
+  rooms.startRound(room.id, inst.id)
+
+  /** A player of this club who was missing when the round was frozen. */
+  const latecomer = (name: string, goals: number) => {
+    const id = (sqlite
+      .prepare(
+        `INSERT INTO footballers (name, surname, wikipedia_url, nationality)
+         VALUES (?, ?, ?, 'England') RETURNING id`,
+      )
+      .get(name, name.split(' ').at(-1), `https://en.wikipedia.org/wiki/${name.replace(/ /g, '_')}`) as { id: number }).id
+    sqlite
+      .prepare(
+        `INSERT INTO career_statistics
+           (footballer_id, club, division, league, season, league_apps, league_goals)
+         VALUES (?, ?, 'Premier League', 'Premier League', '2020-21', 30, ?)`,
+      )
+      .run(id, club, goals)
+    return id
+  }
+  return { host, inst, players, latecomer }
+}
+
+/** Catches what the service would have pushed, and puts the hook back. */
+function listening(body: (heard: { bumped: string[]; arrival: string; by: number | null }[]) => void) {
+  const heard: { bumped: string[]; arrival: string; by: number | null }[] = []
+  rooms.onPlayerBumped((_roomId, bumped, arrival, by) => heard.push({ bumped, arrival, by }))
+  try {
+    body(heard)
+  } finally {
+    rooms.onPlayerBumped(() => {})
+  }
+}
+
+test('the room is told who lost their row, and who took it', () => {
+  const { host, inst, players, latecomer } = bumpBoard()
+  // Nine of the ten, with the sixth left open so the round stays live — and
+  // the TENTH found, because that is the row about to disappear.
+  players.forEach((name, i) => {
+    if (i === 5) return
+    assert.equal(rooms.submitGuess(inst.id, host, `b${i}`, name).verdict, 'hit')
+  })
+
+  // Shouted BEFORE the database had him, which is how this always happens:
+  // the name goes down as a miss, the scrape catches up, and the board is
+  // rewritten behind it. It is also what makes the shouter the actor.
+  assert.equal(rooms.submitGuess(inst.id, host, 'b-late', 'Bumper One').verdict, 'miss')
+
+  listening((heard) => {
+    const id = latecomer('Bumper One', 55)
+    const outcome = rooms.reshuffleForPlayer(inst.id, id, norm('Bumper One'))
+
+    assert.equal(outcome.placed?.rank, 6)
+    assert.deepEqual(outcome.bumped, [players[9]])
+    assert.equal(heard.length, 1)
+    assert.deepEqual(heard[0].bumped, [players[9]])
+    // The arrival is the explanation, so it travels with the name.
+    assert.equal(heard[0].arrival, 'Bumper One')
+    // And whoever said it, so their own phone can be left out of the fan-out.
+    assert.equal(heard[0].by, host.id)
+  })
+})
+
+// Nothing visible happened: an unfound tenth was a blank slot before and is a
+// blank slot after. Announcing it would hand the room a frozen answer it
+// never earned, for an event nobody could see.
+test('an unfound name leaving the board is not announced', () => {
+  const { host, inst, players, latecomer } = bumpBoard()
+  // Everybody but the tenth, so the row that goes is one nobody ever saw.
+  players.forEach((name, i) => {
+    if (i === 9) return
+    assert.equal(rooms.submitGuess(inst.id, host, `c${i}`, name).verdict, 'hit')
+  })
+
+  listening((heard) => {
+    const id = latecomer('Bumper Two', 55)
+    const outcome = rooms.reshuffleForPlayer(inst.id, id, norm('Bumper Two'))
+
+    assert.equal(outcome.placed?.rank, 6)
+    assert.deepEqual(outcome.bumped, [])
+    assert.equal(heard.length, 0)
+  })
+})
+
+// An arrival who does not make the board costs nobody their row. There is no
+// empty slot for him to fill either: the ten rows are the top ten, so an
+// unfound tenth is still occupying rank ten, and a worse player is eleventh.
+test('an arrival below the board bumps nobody', () => {
+  const { host, inst, players, latecomer } = bumpBoard()
+  players.forEach((name, i) => {
+    if (i === 5) return
+    assert.equal(rooms.submitGuess(inst.id, host, `d${i}`, name).verdict, 'hit')
+  })
+
+  listening((heard) => {
+    const id = latecomer('Bumper Three', 5)
+    const outcome = rooms.reshuffleForPlayer(inst.id, id, norm('Bumper Three'))
+
+    assert.equal(outcome.belongs, false)
+    assert.equal(outcome.inRound, true)
+    assert.equal(heard.length, 0)
+  })
+})

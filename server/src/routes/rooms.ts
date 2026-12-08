@@ -22,6 +22,7 @@ import {
   leaveRoom,
   markSeen,
   onRoomChanged,
+  onPlayerBumped,
   participantsOf,
   postMessage,
   removeParticipant,
@@ -49,6 +50,7 @@ import {
   sendInvite,
   sendLastSlot,
   sendSweep,
+  sendBumped,
   sendPlayerReturned,
   sendRoomResumed,
   sendRoundComplete,
@@ -145,6 +147,31 @@ onRoomChanged((roomId, kind) => {
   const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(roomId) as RoomRow | undefined
   if (!room) return
   tell(room, kind)
+})
+
+// A late arrival pushed a found name off the board. The room is told on the
+// lock screen as well as on the board, because this is the one correction
+// that TAKES something away — everything else the game does only ever adds.
+//
+// Hooked rather than called from a handler because the background lookup can
+// cause it with no request in flight, which is in fact the usual way: the
+// name is scraped a minute after it was shouted.
+onPlayerBumped((roomId, bumped, arrival, byParticipantId) => {
+  const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(roomId) as RoomRow | undefined
+  if (!room) return
+  // The guesser's own phone is the one watching the board redraw, so it is
+  // the one phone that does not need telling. An unknown guesser excludes
+  // nobody, which is right — better everyone hears it twice than nobody.
+  const by = byParticipantId == null
+    ? null
+    : sqlite
+        .prepare('SELECT user_id, device_id FROM game_participants WHERE id = ?')
+        .get(byParticipantId) as { user_id: number | null; device_id: number | null } | undefined
+  const actor: Actor = { userId: by?.user_id ?? null, deviceId: by?.device_id ?? null }
+
+  // Not awaited, like every other ping in this file.
+  void sendBumped(room, actor, bumped, arrival)
+    .catch((err: unknown) => console.warn('push: bumped ping failed:', err))
 })
 
 function announce(code: string, kind: string): void {

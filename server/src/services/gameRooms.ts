@@ -2341,6 +2341,17 @@ interface ReshuffleOutcome {
    * placeInTail.
    */
   neared?: NearMiss | null
+  /**
+   * Who the arrival pushed off the board, if anybody.
+   *
+   * Only names the room had already FOUND. The board is ten rows, so a late
+   * answer always displaces the tenth — but if nobody had found them their
+   * row was a blank slot before and is a blank slot after, nothing visible
+   * happened, and announcing it would hand over a frozen answer the room
+   * never earned. A green row turning back into an empty one is the case
+   * that needs explaining, and it is the only one this reports.
+   */
+  bumped?: string[]
 }
 
 const NOT_THIS_ROUND: ReshuffleOutcome = { belongs: false, inRound: false, placed: null }
@@ -2619,8 +2630,23 @@ export function reshuffleForPlayer(
   if (!inst.ordered) return placeOnUnorderedBoard(inst, fresh[newIndex], rawNorm, discovered)
 
   const current = sqlite
-    .prepare('SELECT footballer_id, found_at_ms, found_by_participant_id FROM game_round_answers WHERE instance_id = ? AND found_at_ms IS NOT NULL')
-    .all(instanceId) as { footballer_id: number | null; found_at_ms: number; found_by_participant_id: number | null }[]
+    .prepare('SELECT footballer_id, name, on_board, found_at_ms, found_by_participant_id FROM game_round_answers WHERE instance_id = ? AND found_at_ms IS NOT NULL')
+    .all(instanceId) as {
+      footballer_id: number | null
+      name: string
+      on_board: number
+      found_at_ms: number
+      found_by_participant_id: number | null
+    }[]
+
+  // Who the room is about to lose. Worked out BEFORE the rewrite, because
+  // afterwards the old board is gone and nothing remembers it was ever on it.
+  const staysOnBoard = new Set(
+    fresh.slice(0, ROUND_SIZE).map((a) => a.footballer_id).filter((x): x is number => x != null),
+  )
+  const bumped = current
+    .filter((c) => c.on_board === 1 && c.footballer_id != null && !staysOnBoard.has(c.footballer_id))
+    .map((c) => c.name)
 
   // A clue is about a PLAYER, not about a row of the pyramid. Importing Pablo
   // Armero pushed everyone below him down a slot, and the clues already taken
@@ -2760,10 +2786,24 @@ export function reshuffleForPlayer(
   roomChanged?.(inst.room_id, 'board_reshuffle')
 
   const landed = fresh[newIndex]
+
+  // A name the room earned has just left the board, and from across the
+  // room that looks like the app losing it rather than the board being
+  // corrected. Said out loud, on every phone but the one that caused it.
+  //
+  // Through a hook for the same reason roomChanged is: this can happen with
+  // no request to answer — the background lookup rewrites a live board on
+  // its own — so the service has to be able to say so without importing the
+  // transport or the push stack into itself.
+  if (bumped.length) {
+    playerBumped?.(inst.room_id, bumped, landed.name, guesser?.participant_id ?? null)
+  }
+
   return {
     belongs: true,
     inRound: true,
     placed: { rank: newIndex + 1, name: landed.name, value: landed.value, unit: landed.unit ?? null },
+    bumped,
   }
 }
 
@@ -2772,6 +2812,18 @@ export function reshuffleForPlayer(
 let roomChanged: ((roomId: number, kind: string) => void) | null = null
 export function onRoomChanged(fn: (roomId: number, kind: string) => void): void {
   roomChanged = fn
+}
+
+// The sibling of roomChanged, for the one thing worth a lock screen rather
+// than a redraw. Separate rather than another `kind` on that one, because
+// that hook carries no detail and this needs the names.
+let playerBumped:
+  | ((roomId: number, bumped: string[], arrival: string, byParticipantId: number | null) => void)
+  | null = null
+export function onPlayerBumped(
+  fn: (roomId: number, bumped: string[], arrival: string, byParticipantId: number | null) => void,
+): void {
+  playerBumped = fn
 }
 
 // ── Giving up ───────────────────────────────────────────────────────────────

@@ -537,3 +537,34 @@ test('past three the count is the number, and still reads', () => {
   assert.equal(t.title, 'Mo got 4 with one name')
   assert.equal(t.body, '"Smith" — A Smith, B Smith, C Smith and D Smith')
 })
+
+// ── Bumped off the board ────────────────────────────────────────────────────
+//
+// The title is the loss, because the loss is the news: "someone got bumped"
+// tells the room nothing, "Kevin Wimmer just got bumped!" sends them straight
+// to the board. See bumpedText.
+
+const { bumpedText } = await import('./push.ts')
+
+test('one name bumped names it in the title', () => {
+  const t = bumpedText(['Kevin Wimmer'], 'Kevin Gallacher', 'The Kitchen')
+  assert.equal(t.title, 'Kevin Wimmer just got bumped!')
+  assert.equal(t.body, 'Kevin Gallacher is on the board in The Kitchen')
+})
+
+test('two bumped at once read as a sentence', () => {
+  const t = bumpedText(['Kevin Nolan', 'Kevin Doyle'], 'Kevin Gallacher', null)
+  assert.equal(t.title, 'Kevin Nolan and Kevin Doyle just got bumped!')
+  assert.equal(t.body, 'Kevin Gallacher is on the board')
+})
+
+test('three keeps the commas and still ends with an and', () => {
+  const t = bumpedText(['A Kevin', 'B Kevin', 'C Kevin'], 'D Kevin', 'The Kitchen')
+  assert.equal(t.title, 'A Kevin, B Kevin and C Kevin just got bumped!')
+})
+
+test('an unnamed room says nothing about where it happened', () => {
+  // A blank name is not a name. Without this the body trails off into " in ".
+  const t = bumpedText(['Kevin Wimmer'], 'Kevin Gallacher', '   ')
+  assert.equal(t.body, 'Kevin Gallacher is on the board')
+})

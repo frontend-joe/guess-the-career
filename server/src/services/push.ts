@@ -468,6 +468,35 @@ export function sweepText(
   }
 }
 
+/**
+ * A name that was on the board is not on it any more.
+ *
+ * The board is the top ten, so a player arriving late pushes the bottom one
+ * out — and if the room had already found them, a green row they earned just
+ * turned back into an empty slot. That needs saying. Without it the board
+ * silently loses a name, which from across the room looks like the app
+ * losing it.
+ *
+ * The arrival is the body because the arrival is the explanation: "Kevin
+ * Wimmer just got bumped" on its own is a bug report, and "Kevin Gallacher is
+ * on the board" is what makes it a story.
+ */
+export function bumpedText(
+  bumped: string[],
+  arrival: string,
+  roomName: string | null,
+): { title: string; body: string } {
+  const who =
+    bumped.length <= 1
+      ? bumped.join('')
+      : `${bumped.slice(0, -1).join(', ')} and ${bumped[bumped.length - 1]}`
+  const where = roomName?.trim() ? ` in ${roomName.trim()}` : ''
+  return {
+    title: `${who} just got bumped!`,
+    body: `${arrival} is on the board${where}`,
+  }
+}
+
 export function lastSlotText(roomName: string | null): { title: string; body: string } {
   return {
     title: roomName?.trim() ? `${roomName.trim()} is one away` : 'One player left to guess',
@@ -572,6 +601,22 @@ export async function sendSweep(
 }
 
 /**
+ * A late arrival pushed somebody off the board. See bumpedText.
+ *
+ * Everybody but whoever named the arrival, like the sweep ping and for the
+ * same reason: they are holding the phone it happened on and are watching
+ * the board redraw.
+ */
+export async function sendBumped(
+  room: { code: string; name: string | null },
+  actor: Actor,
+  bumped: string[],
+  arrival: string,
+): Promise<void> {
+  await fanOut(room.code, actor, bumpedText(bumped, arrival, room.name), 'bumped')
+}
+
+/**
  * The round is over, every answer found. See completeText.
  *
  * Whether the round is complete is not re-derived here: the guess that filled
@@ -620,7 +665,7 @@ async function fanOut(
   text: { title: string; body: string },
   kind:
     | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
-    | 'clue' | 'initials' | 'sweep',
+    | 'clue' | 'initials' | 'sweep' | 'bumped',
 ): Promise<void> {
   if (!pushConfigured()) return
   const devices = audienceExcluding(actor)
