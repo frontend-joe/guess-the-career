@@ -1114,7 +1114,7 @@ private fun GuessPill(
             // and a LazyRow clips, so anything drawn in place would be cut off
             // at the top edge. A popup is positioned against the chip's bounds
             // in window space and escapes both.
-            NearMissTip(placing(model, guess))
+            ChipTip(placing(model, guess), Color(0xFFFBBF24))
         }
     }
 }
@@ -1144,11 +1144,17 @@ private fun stat(model: RoomViewModel, value: Double, unit: String?): String? {
 private val TIP_GAP = 8.dp
 private val TIP_MARGIN = 10.dp
 
+/**
+ * A label above the thing it names, with an arrow pointing down at it.
+ *
+ * Internal and colour-taking because the board draws one over its flag
+ * badge. Two hand-rolled tooltips would drift apart, and the room would end
+ * up teaching two gestures that mean the same thing.
+ */
 @Composable
-private fun NearMissTip(text: String) {
+internal fun ChipTip(text: String, colour: Color) {
     val gap = with(LocalDensity.current) { TIP_GAP.roundToPx() }
     val margin = with(LocalDensity.current) { TIP_MARGIN.roundToPx() }
-    val colour = Color(0xFFFBBF24)
 
     Popup(
         popupPositionProvider = remember(gap, margin) {

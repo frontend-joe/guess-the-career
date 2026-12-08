@@ -419,6 +419,13 @@ private struct PyramidRow: View {
 
     /// 0 at rest, 1 at the top of this row's part of the wave.
     @State private var lift: CGFloat = 0
+    /// Whether this row's flag is saying which country it is.
+    @State private var namingCountry = false
+    /// The flag badge's middle, in screen coordinates, and the label's own
+    /// width — the two numbers that decide whether the label fits where it
+    /// wants to go. See tipShift.
+    @State private var badgeMidX: CGFloat = 0
+    @State private var tipWidth: CGFloat = 0
     /// Shrinks the pill while the host holds it, so the half-second before a
     /// clue appears is not spent wondering whether the hold registered.
     @State private var holdingClue = false
@@ -543,7 +550,9 @@ private struct PyramidRow: View {
                         .foregroundStyle(answer.wasMissed ? .white.opacity(0.75) : .white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    if let badge = valueText(answer) {
+                    if let flag = answer.flag, let country = answer.display {
+                        flagBadge(flag, country: country)
+                    } else if let badge = valueText(answer) {
                         Text(badge)
                             .font(.display(11))
                             .monospacedDigit()
@@ -596,6 +605,112 @@ private struct PyramidRow: View {
         }
     }
 
+    /// A country, as its flag, with its name a tap away.
+    ///
+    /// The badge is a few millimetres wide at the end of a row, and the
+    /// countries football is made of are "Bosnia and Herzegovina" and
+    /// "Trinidad and Tobago" — names that wrapped onto two lines and pushed
+    /// the player off his own row. A flag is the one way to say Czech
+    /// Republic in the space available.
+    ///
+    /// It costs a tap to read the word, which is why the word is still
+    /// reachable: a flag you do not recognise is worse than a name you
+    /// cannot fit, and plenty of these are flags most people could not name.
+    /// The tooltip is the same one a near miss gets in the guess feed, for
+    /// the same reason — a second kind of tooltip would be a second thing to
+    /// learn.
+    ///
+    /// Only the flag is tappable. The rest of the row still opens the career,
+    /// and SwiftUI gives the inner gesture the tap, which is what the clue
+    /// button on a blank row already relies on.
+    private func flagBadge(_ flag: String, country: String) -> some View {
+        Text(flag)
+            // Where this badge sits on the screen, so the label above it can
+            // be kept out of the margins. The bottom row is full width, which
+            // puts the badge against the right edge, and "Bosnia and
+            // Herzegovina" is wider than the space left beside it.
+            .background {
+                GeometryReader { g in
+                    Color.clear
+                        .onAppear { badgeMidX = g.frame(in: .global).midX }
+                        .onChange(of: g.frame(in: .global).midX) { _, x in badgeMidX = x }
+                }
+            }
+            // Bigger than the number it replaces: a flag is a picture, and
+            // at 11pt the difference between two tricolours is nothing.
+            .font(.system(size: 15))
+            .padding(.horizontal, 6)
+            .frame(minWidth: 30, minHeight: 22)
+            .background(Capsule().fill(.black.opacity(0.35)))
+            // A 30x22 badge is half the size a thumb is owed, so the tap
+            // area is grown past the paint rather than the paint past what
+            // the row can spare.
+            .padding(8)
+            .contentShape(Capsule())
+            .onTapGesture {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.easeOut(duration: 0.15)) { namingCountry.toggle() }
+            }
+            .padding(-8)
+            .overlay(alignment: .bottom) {
+                if namingCountry {
+                    countryTip(country)
+                        // Clear of the badge, pointing down at it.
+                        .offset(y: -26)
+                        // Never clipped by the row above, and never in the
+                        // way of a tap meant for it.
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .zIndex(1)
+            .accessibilityLabel(country)
+            .accessibilityAddTraits(.isButton)
+    }
+
+    /// The label, and under it an arrow still pointing at the badge.
+    ///
+    /// Only the label slides: the arrow stays over the flag, because an
+    /// arrow that moved with the label would point at the row next door.
+    private func countryTip(_ text: String) -> some View {
+        VStack(spacing: 0) {
+            Text(text)
+                .font(.body(13, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(Capsule().fill(Color.black.opacity(0.92)))
+                .background {
+                    GeometryReader { g in
+                        Color.clear
+                            .onAppear { tipWidth = g.size.width }
+                            .onChange(of: g.size.width) { _, w in tipWidth = w }
+                    }
+                }
+                .offset(x: tipShift)
+            Arrow()
+                .fill(Color.black.opacity(0.92))
+                .frame(width: 10, height: 5)
+        }
+        .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
+    }
+
+    /// How far the label has to move to stay on screen, centred being 0.
+    ///
+    /// Zero until the first layout has measured both, which clamps to
+    /// nothing — right, since a label of no width cannot overhang anything.
+    private var tipShift: CGFloat {
+        guard tipWidth > 0, badgeMidX > 0 else { return 0 }
+        let screen = UIScreen.main.bounds.width
+        let margin: CGFloat = 10
+        let wanted = badgeMidX - tipWidth / 2
+        let limit = screen - tipWidth - margin
+        let clamped = limit < margin ? margin : min(max(wanted, margin), limit)
+        return clamped - wanted
+    }
+
     /// What goes in the badge, or nothing at all. See BoardStyle.badgeText,
     /// which the review screen calls too.
     private func valueText(_ answer: RevealedAnswer) -> String? {
@@ -603,3 +718,4 @@ private struct PyramidRow: View {
     }
 
 }
+

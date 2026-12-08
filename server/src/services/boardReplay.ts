@@ -1,3 +1,4 @@
+import { flagFor } from './flags.ts'
 // The board at a point in time, folded from the event log.
 //
 // THE RULE: the board at time T is a pure fold over all events with
@@ -29,6 +30,11 @@ export interface RevealedAnswer {
   /// What the badge should read when the number cannot speak for itself —
   /// "6,650", "17.1m". Null on football rounds, where it always could.
   display: string | null
+  /// The badge's flag, when the badge is a country. Derived here rather than
+  /// in each app so three clients cannot draw the same board three ways —
+  /// and null for every badge that is not a country, which is when the
+  /// client shows the text instead. See services/flags.ts.
+  flag: string | null
   nationality: string | null
   photoUrl: string | null
   /// Which footballer this row is, so a client can open their career card.
@@ -303,6 +309,7 @@ export function reduceEvents(
           value: num(p.value),
           unit: nullableStr(p.unit),
           display: nullableStr(p.display),
+          flag: null,
           nationality: nullableStr(p.nationality),
           photoUrl: nullableStr(p.photoUrl),
           footballerId: nullableNum(p.footballerId),
@@ -330,6 +337,7 @@ export function reduceEvents(
             value: num(a.value),
             unit: nullableStr(a.unit),
             display: nullableStr(a.display),
+            flag: null,
             nationality: nullableStr(a.nationality),
             photoUrl: nullableStr(a.photoUrl),
             footballerId: nullableNum(a.footballerId),
@@ -385,6 +393,7 @@ export function reduceEvents(
             value: num(a.value),
             unit: nullableStr(a.unit),
             display: nullableStr(a.display),
+            flag: null,
             nationality: nullableStr(a.nationality),
             photoUrl: nullableStr(a.photoUrl),
             footballerId: nullableNum(a.footballerId),
@@ -491,5 +500,9 @@ export function reduceEvents(
       : (a, b) => a.tMs - b.tMs || a.rank - b.rank,
   )
   state.hints.sort((a, b) => a.rank - b.rank)
+  // One pass at the end rather than a call at each of the three places a
+  // reveal is built. The flag is a reading of the display string and nothing
+  // more, so it cannot disagree with the badge beside it.
+  for (const answer of state.revealed) answer.flag = flagFor(answer.display)
   return state
 }

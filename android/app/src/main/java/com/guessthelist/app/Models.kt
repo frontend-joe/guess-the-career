@@ -45,6 +45,12 @@ data class RevealedAnswer(
     /// formatting rule cannot serve river kilometres and country populations
     /// at once. Null on a football round, where the number always could.
     val display: String? = null,
+    /// The badge's flag, when the badge is a country. The server derives it
+    /// from `display` so all three clients draw the same one; null for every
+    /// badge that is not a country, and for a country Unicode has no flag
+    /// for, where the board shows the word instead. Defaulted so a phone on
+    /// an older build than the server still decodes the board.
+    val flag: String? = null,
     val nationality: String? = null,
     val photoUrl: String? = null,
     /// Who this row is, so tapping it can open their career. Null on an answer

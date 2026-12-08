@@ -394,7 +394,10 @@ private struct TipWidth: PreferenceKey {
 
 /// A downward triangle. Five points tall, which is as much as a 26pt label
 /// can carry without the tail looking like a separate object.
-private struct Arrow: Shape {
+/// The little triangle under a tooltip. Not private: the board draws one
+/// over its flag badge, and two hand-rolled triangles would eventually point
+/// slightly differently.
+struct Arrow: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         p.move(to: CGPoint(x: rect.minX, y: rect.minY))

@@ -396,7 +396,11 @@ private fun PyramidRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                valueText(answer)?.let { badge ->
+                val flag = answer.flag
+                val country = answer.display
+                if (flag != null && country != null) {
+                    FlagBadge(flag, country)
+                } else valueText(answer)?.let { badge ->
                     Box(
                         Modifier
                             .sizeIn(minWidth = 24.dp, minHeight = 22.dp)
@@ -506,6 +510,63 @@ private fun ClueButton(taken: Boolean, rank: Int, onClue: () -> Unit, modifier: 
 }
 
 /** What goes in the badge, or nothing at all. */
+/**
+ * A country, as its flag, with its name a tap away.
+ *
+ * The badge is a few millimetres wide at the end of a row, and the countries
+ * football is made of are "Bosnia and Herzegovina" and "Trinidad and Tobago"
+ * — names that wrapped onto two lines and pushed the player off his own row.
+ * A flag is the one way to say Czech Republic in the space available.
+ *
+ * It costs a tap to read the word, which is why the word is still reachable:
+ * a flag you do not recognise is worse than a name you cannot fit, and
+ * plenty of these are flags most people could not name. The tooltip is the
+ * same one a near miss gets in the guess feed, for the same reason — a
+ * second kind of tooltip would be a second thing to learn.
+ *
+ * The badge takes its own tap, so the row underneath still opens the career.
+ */
+@Composable
+private fun FlagBadge(flag: String, country: String) {
+    var naming by remember(country) { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+
+    Box {
+        Box(
+            Modifier
+                // A 30x22 badge is half the size a thumb is owed, so the tap
+                // area is grown past the paint rather than the paint past
+                // what the row can spare.
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    naming = !naming
+                }
+                .padding(vertical = 6.dp, horizontal = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .sizeIn(minWidth = 30.dp, minHeight = 22.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Bigger than the number it replaces: a flag is a picture,
+                // and at 11sp the difference between two tricolours is
+                // nothing. No display font — the flags live in the system's
+                // emoji font and asking for another one loses them.
+                Text(flag, fontSize = 15.sp, color = Color.White)
+            }
+        }
+        if (naming) ChipTip(country, Color.Black)
+    }
+}
+
 private fun valueText(answer: RevealedAnswer): String? =
     badgeText(answer.value, answer.unit, answer.display)
 

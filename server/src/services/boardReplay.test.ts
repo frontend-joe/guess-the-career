@@ -285,3 +285,26 @@ test('the round ending stops everything waiting', () => {
   const s = reduceEvents([...CHECKING, ev(4, 20000, 'round_end', { reason: 'gave_up' })])
   assert.equal(s.guesses[0].checking, false)
 })
+
+// A board of nationalities puts the country in the badge, and the badge is
+// too narrow for "Bosnia and Herzegovina". The fold reads the flag off the
+// display string so every client draws the same one.
+test('a country badge carries its flag, and nothing else does', () => {
+  const s = reduceEvents([
+    ev(1, 0, 'round_start', { title: 'AC Milan nationalities', target: 10, ordered: false }),
+    ev(2, 1000, 'reveal', { rank: 1, name: 'Andriy Shevchenko', value: 0, display: 'Ukraine' }, 7),
+    ev(3, 2000, 'reveal', { rank: 2, name: 'Marek Jankulovski', value: 0, display: 'Czech Republic' }, 7),
+    // No flag for a country that is gone, and the name stays readable.
+    ev(4, 3000, 'reveal', { rank: 3, name: 'Dejan Savićević', value: 0, display: 'Yugoslavia' }, 7),
+    // A fee is not a country.
+    ev(5, 4000, 'reveal', { rank: 4, name: 'Rui Costa', value: 42000000, unit: 'fee' }, 7),
+  ])
+  const flags = new Map(s.revealed.map((r) => [r.name, r.flag]))
+  assert.ok(flags.get('Andriy Shevchenko'))
+  assert.ok(flags.get('Marek Jankulovski'))
+  assert.equal(flags.get('Dejan Savićević'), null)
+  assert.equal(flags.get('Rui Costa'), null)
+  // The display is untouched: the flag is an addition, not a replacement, so
+  // a client with no flag to draw still has the word.
+  assert.equal(s.revealed.find((r) => r.rank === 2)?.display, 'Czech Republic')
+})
