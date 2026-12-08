@@ -294,15 +294,18 @@ test('a country badge carries its flag, and nothing else does', () => {
     ev(1, 0, 'round_start', { title: 'AC Milan nationalities', target: 10, ordered: false }),
     ev(2, 1000, 'reveal', { rank: 1, name: 'Andriy Shevchenko', value: 0, display: 'Ukraine' }, 7),
     ev(3, 2000, 'reveal', { rank: 2, name: 'Marek Jankulovski', value: 0, display: 'Czech Republic' }, 7),
-    // No flag for a country that is gone, and the name stays readable.
+    // Gone, but the apps carry its flag as a picture — see services/flags.ts.
     ev(4, 3000, 'reveal', { rank: 3, name: 'Dejan Savićević', value: 0, display: 'Yugoslavia' }, 7),
+    // Gone, with no flag anywhere, so the name is what the board shows.
+    ev(6, 5000, 'reveal', { rank: 5, name: 'Oleg Blokhin', value: 0, display: 'Soviet Union' }, 7),
     // A fee is not a country.
     ev(5, 4000, 'reveal', { rank: 4, name: 'Rui Costa', value: 42000000, unit: 'fee' }, 7),
   ])
   const flags = new Map(s.revealed.map((r) => [r.name, r.flag]))
   assert.ok(flags.get('Andriy Shevchenko'))
   assert.ok(flags.get('Marek Jankulovski'))
-  assert.equal(flags.get('Dejan Savićević'), null)
+  assert.equal(flags.get('Dejan Savićević'), 'asset:yugoslavia')
+  assert.equal(flags.get('Oleg Blokhin'), null)
   assert.equal(flags.get('Rui Costa'), null)
   // The display is untouched: the flag is an addition, not a replacement, so
   // a client with no flag to draw still has the word.

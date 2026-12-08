@@ -1,13 +1,15 @@
 package com.guessthelist.app
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,19 +26,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -526,6 +530,44 @@ private fun ClueButton(taken: Boolean, rank: Int, onClue: () -> Unit, modifier: 
  *
  * The badge takes its own tap, so the row underneath still opens the career.
  */
+/**
+ * The flag itself: a character, or one of the two the app carries as a
+ * picture because Unicode has none — Northern Ireland, which is not one of
+ * the three subdivisions Unicode encodes, and Yugoslavia, which has ended.
+ * The server marks those with an `asset:` name; the app knows no other
+ * geography, and a client that printed the mark as text would put
+ * "asset:yugoslavia" on the board.
+ *
+ * Both are drawn to the same HEIGHT as an emoji flag rather than the same
+ * width, because that is what makes them read as flags in a row of flags:
+ * real ones are not all one shape, and the Ulster banner is twice as wide as
+ * it is tall.
+ */
+@Composable
+private fun FlagMark(flag: String) {
+    if (flag.startsWith("asset:")) {
+        Image(
+            painter = painterResource(
+                if (flag == "asset:yugoslavia") R.drawable.flag_yugoslavia
+                else R.drawable.flag_northern_ireland,
+            ),
+            contentDescription = null,
+            modifier = Modifier
+                .height(14.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                // A hairline, because both of these are mostly white and
+                // would otherwise bleed into the badge behind them.
+                .border(0.5.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(1.5.dp)),
+        )
+    } else {
+        // Bigger than the number it replaces: a flag is a picture, and at
+        // 11sp the difference between two tricolours is nothing. No display
+        // font — the flags live in the system's emoji font and asking for
+        // another one loses them.
+        Text(flag, fontSize = 15.sp, color = Color.White)
+    }
+}
+
 @Composable
 private fun FlagBadge(flag: String, country: String) {
     var naming by remember(country) { mutableStateOf(false) }
@@ -556,11 +598,7 @@ private fun FlagBadge(flag: String, country: String) {
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                // Bigger than the number it replaces: a flag is a picture,
-                // and at 11sp the difference between two tricolours is
-                // nothing. No display font — the flags live in the system's
-                // emoji font and asking for another one loses them.
-                Text(flag, fontSize = 15.sp, color = Color.White)
+                FlagMark(flag)
             }
         }
         if (naming) ChipTip(country, Color.Black)

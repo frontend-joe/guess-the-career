@@ -37,19 +37,45 @@ function subdivision(tag: string): string {
 }
 
 /**
+ * A flag the clients hold as a picture, because Unicode has no character for
+ * it. The apps know these two names and nothing else about countries.
+ *
+ * Both come from the web game, which has drawn them for years: the apps were
+ * the odd ones out, not the flags. Northern Ireland has no emoji at all —
+ * England, Scotland and Wales are the only three subdivisions Unicode
+ * encodes — and Yugoslavia has none because Unicode does not flag a country
+ * that has ended.
+ */
+const BUNDLED = {
+  northernIreland: "asset:northern-ireland",
+  yugoslavia: "asset:yugoslavia",
+} as const;
+
+/** Whether a flag is a bundled picture rather than a character to print. */
+export const ASSET_PREFIX = "asset:";
+
+/**
  * Names Intl does not answer to, or answers to differently from football.
  *
- * Deliberately NOT here: Yugoslavia, the Soviet Union, Czechoslovakia, East
- * Germany, Serbia and Montenegro, the Netherlands Antilles. Unicode has no
- * flag for a country that no longer exists, and picking a successor's flag
- * would put the wrong country on the board — a Yugoslav international is not
- * Serbian because the map changed. They fall through to their name, which is
- * the truth.
+ * Deliberately NOT here: the Soviet Union, Czechoslovakia, Serbia and
+ * Montenegro, East and West Germany, the Netherlands Antilles. The web game
+ * draws a German flag for both Germanies and a Serbian one for Serbia and
+ * Montenegro; that puts the wrong country on the board, and a board of
+ * NATIONALITIES is the one place that matters most — a Yugoslav
+ * international is not Serbian because the map changed. They keep their
+ * names, which are the truth. Yugoslavia itself is the exception only
+ * because its own flag exists to draw.
  */
 const EXCEPTIONS: Record<string, string> = {
   england: subdivision("gbeng"),
   scotland: subdivision("gbsct"),
   wales: subdivision("gbwls"),
+  "northern ireland": BUNDLED.northernIreland,
+  yugoslavia: BUNDLED.yugoslavia,
+  // The two ways football writes the later Yugoslav states, both of which
+  // flew this flag.
+  "fr yugoslavia": BUNDLED.yugoslavia,
+  "sfr yugoslavia": BUNDLED.yugoslavia,
   // Intl says "Czechia", "Côte d'Ivoire", "Türkiye", "Congo - Kinshasa" and
   // "Congo - Brazzaville". Football says these.
   "czech republic": regional("CZ"),
@@ -124,9 +150,11 @@ const BY_NAME: Map<string, string> = (() => {
 /**
  * The flag for a nationality as the board writes it, or null.
  *
- * Null is the answer for anything that is not a country we can flag — a
- * transfer fee, a shirt number, a country that no longer exists. The caller
- * shows the text instead, so an unknown name is never worse than it was.
+ * Either a character to print, or `asset:<name>` for one of the two the
+ * clients carry as a picture. Null for anything that is not a country we can
+ * flag — a transfer fee, a shirt number, a country with no flag anywhere.
+ * The caller shows the text instead, so an unknown name is never worse than
+ * it was.
  */
 export function flagFor(nationality: string | null | undefined): string | null {
   if (!nationality) return null;

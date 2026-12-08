@@ -58,22 +58,36 @@ test("the home nations fly their own flags", () => {
   assert.ok(flagFor("Wales"));
 });
 
-// Unicode has no flag for a country that no longer exists, and a successor's
-// would be the wrong country: a Yugoslav international is not Serbian
-// because the map changed. The board shows the name instead.
-test("a country that no longer exists has no flag", () => {
-  assert.equal(flagFor("Yugoslavia"), null);
+// Unicode flags no country that has ended and only three subdivisions, so
+// these two are pictures the apps carry. The web game has drawn both for
+// years; the apps were the odd ones out.
+test("the two with no character are bundled instead", () => {
+  assert.equal(flagFor("Northern Ireland"), "asset:northern-ireland");
+  assert.equal(flagFor("Yugoslavia"), "asset:yugoslavia");
+  assert.equal(flagFor("FR Yugoslavia"), "asset:yugoslavia");
+  assert.equal(flagFor("SFR Yugoslavia"), "asset:yugoslavia");
+});
+
+// A successor's flag is the wrong country, and a board of NATIONALITIES is
+// the one place that matters most: a Yugoslav international is not Serbian
+// because the map changed, and an East German is not German. The web game
+// does draw a German flag for both Germanies and a Serbian one for Serbia
+// and Montenegro — said out loud here so nobody copies that across.
+test("a country with no flag of its own keeps its name", () => {
   assert.equal(flagFor("Soviet Union"), null);
   assert.equal(flagFor("Czechoslovakia"), null);
   assert.equal(flagFor("East Germany"), null);
+  assert.equal(flagFor("West Germany"), null);
   assert.equal(flagFor("Serbia and Montenegro"), null);
   assert.equal(flagFor("Netherlands Antilles"), null);
 });
 
-// There is no Northern Ireland flag in Unicode. Said out loud here so that
-// nobody "fixes" it later with the Ulster banner or the Irish tricolour.
-test("Northern Ireland has no flag to fly", () => {
-  assert.equal(flagFor("Northern Ireland"), null);
+// The two shapes a flag comes in. A client that treats the sentinel as text
+// would print "asset:yugoslavia" on the board.
+test("a bundled flag is marked, and a character never is", () => {
+  assert.ok(flagFor("Yugoslavia")!.startsWith("asset:"));
+  assert.ok(!flagFor("Brazil")!.startsWith("asset:"));
+  assert.ok(!flagFor("England")!.startsWith("asset:"));
 });
 
 // The badge this feeds carries fees and shirt numbers too. Null is what

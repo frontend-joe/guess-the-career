@@ -624,7 +624,7 @@ private struct PyramidRow: View {
     /// and SwiftUI gives the inner gesture the tap, which is what the clue
     /// button on a blank row already relies on.
     private func flagBadge(_ flag: String, country: String) -> some View {
-        Text(flag)
+        flagMark(flag)
             // Where this badge sits on the screen, so the label above it can
             // be kept out of the margins. The bottom row is full width, which
             // puts the badge against the right edge, and "Bosnia and
@@ -636,9 +636,6 @@ private struct PyramidRow: View {
                         .onChange(of: g.frame(in: .global).midX) { _, x in badgeMidX = x }
                 }
             }
-            // Bigger than the number it replaces: a flag is a picture, and
-            // at 11pt the difference between two tricolours is nothing.
-            .font(.system(size: 15))
             .padding(.horizontal, 6)
             .frame(minWidth: 30, minHeight: 22)
             .background(Capsule().fill(.black.opacity(0.35)))
@@ -666,6 +663,38 @@ private struct PyramidRow: View {
             .zIndex(1)
             .accessibilityLabel(country)
             .accessibilityAddTraits(.isButton)
+    }
+
+    /// The flag itself: a character, or one of the two the app carries as a
+    /// picture because Unicode has none — Northern Ireland, which is not one
+    /// of the three subdivisions Unicode encodes, and Yugoslavia, which has
+    /// ended. The server marks those with an `asset:` name; the app knows no
+    /// other geography, and a client that printed the mark as text would put
+    /// "asset:yugoslavia" on the board.
+    ///
+    /// Both are drawn to the same HEIGHT as an emoji flag rather than the
+    /// same width, because that is what makes them read as flags in a row of
+    /// flags: real ones are not all one shape, and the Ulster banner is
+    /// twice as wide as it is tall.
+    @ViewBuilder
+    private func flagMark(_ flag: String) -> some View {
+        if flag.hasPrefix("asset:") {
+            Image(flag == "asset:yugoslavia" ? "FlagYugoslavia" : "FlagNorthernIreland")
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 1.5))
+                // A hairline, because both of these are mostly white and
+                // would otherwise bleed into the badge behind them.
+                .overlay(
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .strokeBorder(.white.opacity(0.3), lineWidth: 0.5)
+                )
+        } else {
+            // Bigger than the number it replaces: a flag is a picture, and
+            // at 11pt the difference between two tricolours is nothing.
+            Text(flag).font(.system(size: 15))
+        }
     }
 
     /// The label, and under it an arrow still pointing at the badge.
@@ -718,4 +747,5 @@ private struct PyramidRow: View {
     }
 
 }
+
 
