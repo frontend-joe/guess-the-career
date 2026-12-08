@@ -2985,6 +2985,81 @@ function parseClubAggregateStats($: CheerioAPI): LeagueStatRow[] {
   return [];
 }
 
+// One competition, several spellings. The club tables are written by hand by
+// thousands of editors, so the same league arrives as "Premier League", "FA
+// Premier League", "The Championship", "English Championship" and "EFL League
+// One" — and a round that asks for exactly one of those strings silently drops
+// everybody filed under another. Kevin Gallacher is the case that found it:
+// 198 appearances and 55 goals for Coventry, Blackburn and Newcastle, all
+// stored as "FA Premier League", so he was missing from "Premier League
+// players named Kevin" where he belongs sixth.
+//
+// Clubs have had this since CLUB_ALIASES; this is its sibling for leagues.
+// Only spelling is collapsed here. Where the canonical form is itself
+// era-dependent the era stays a separate question — see FIRST_DIVISION below.
+//
+// The canonical spelling of each is the one the stored rows already use most,
+// so the backfill rewrites the few and not the many; a tie is broken by the
+// competition's own name.
+//
+// NOT HERE, deliberately: "Serie A" and "Série A" are different competitions
+// in different countries, and so are Serie/Série B, C and D. Folding them
+// would credit Brazilian league goals to Italy. Only the misaccented "Serié A"
+// is mapped, and only because the single row under it is Zico's.
+//
+// Also not here: "National", "National Football League" and "Superliga" /
+// "SuperLiga". Each spans more than one country in the stored rows — French
+// Championnat National beside England's National League, the NASL beside both
+// — so there is no one competition to fold them into. Left verbatim.
+export const LEAGUE_ALIASES: Record<string, string> = {
+  // England, senior
+  "FA Premier League": "Premier League",
+  "The Championship": "EFL Championship",
+  "English Championship": "EFL Championship",
+  "League Championship": "EFL Championship",
+  "EFL League One": "League One",
+  "Football League One": "League One",
+  "EFL League Two": "League Two",
+  "National league": "National League",
+  // England, "First Division" — the spelling only. Which competition that
+  // name means depends on the season (top flight until 1991-92, second tier
+  // after), and resolving that needs the club's country as well as its year,
+  // which is why it lives in SQL: see migration 0082, and 0129 for these two
+  // spellings. Every stored row under either is 1996-2003, so the backfill
+  // sends them to the Championship, not to the top flight.
+  "Football League First Division": "First Division",
+  "English First Division": "First Division",
+  // England, non-league. All of these drop or add the word "League" in the
+  // middle of a name that has one.
+  "Isthmian Premier Division": "Isthmian League Premier Division",
+  "Southern Football League Premier Division": "Southern League Premier Division",
+  "Southern Premier": "Southern League Premier",
+  "Southern Premier Central": "Southern League Premier Central",
+  "Southern Division One Central": "Southern League Division One Central",
+  "Wessex Premier Division": "Wessex League Premier Division",
+  "Eastern Counties Division One North": "Eastern Counties League Division One North",
+  "North West Counties Football League Premier Division": "North West Counties League Premier Division",
+  "West of Scotland First Division": "West of Scotland League First Division",
+  // Elsewhere
+  "1. Lig": "1.Lig",
+  "Super Lig": "Süper Lig",
+  "Argentine Primera Division": "Argentine Primera División",
+  "Primera Divisíon": "Primera División",
+  "Serié A": "Série A",
+  "CFA2": "CFA 2",
+  "Regionalliga - Süd": "Regionalliga Süd",
+  "Serbian Superliga": "Serbian SuperLiga",
+  "Slovak Superliga": "Slovak Super Liga",
+  "Slovak First Football League": "Slovak First League",
+  "J League": "J.League",
+  "J. League Division 1": "J.League Division 1",
+  "Football League (Greece)": "Football League Greece",
+  "Hong Kong First Division": "Hong Kong First Division League",
+  "UAE Pro-League": "UAE Pro League",
+  "UAE League": "UAE Football League",
+  "UAE First Division League": "UAE First Division",
+};
+
 // Light canonicalisation of a division/league name for grouping across seasons.
 // Conservative: normalises a handful of well-known leagues, passes everything
 // else through verbatim so games can decide how to group eras themselves.
@@ -3010,7 +3085,9 @@ const LEAGUE_CANON: { re: RegExp; name: string }[] = [
 
 export function canonicalLeague(division: string | null): string | null {
   if (!division) return null;
-  const d = division.trim();
+  // Spelling first, so "FA Premier League" reaches the canon list as the name
+  // the canon list knows.
+  const d = LEAGUE_ALIASES[division.trim()] ?? division.trim();
   for (const { re, name } of LEAGUE_CANON) if (re.test(d)) return name;
   return d;
 }
@@ -3984,10 +4061,14 @@ export function seasonLeague(divisionRaw: string, year: number, country: ClubCou
   // now cleans down to "First Division", which is the name England's second
   // tier answers to in ALLOWED_LEAGUES. No canon entry matches it, so it
   // would be stored verbatim and put Brann's players in English rounds.
-  if (!isEnglish && ENGLISH_ONLY_LEAGUE_NAMES.includes(divisionRaw)) {
-    return `${divisionRaw} (non-English)`
+  // Spelling is collapsed before the English-only veto rather than after it,
+  // so a foreign page spelling an English competition's name still gets
+  // qualified instead of slipping through under the canonical string.
+  const named = LEAGUE_ALIASES[divisionRaw] ?? divisionRaw
+  if (!isEnglish && ENGLISH_ONLY_LEAGUE_NAMES.includes(named)) {
+    return `${named} (non-English)`
   }
-  return divisionRaw
+  return named
 }
 
 /**
