@@ -37,9 +37,6 @@ struct PlayerCardSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    if let placing, !placing.isEmpty {
-                        nearMiss(placing)
-                    }
                     if let card {
                         bio(card)
                         // The order a career happened in. Youth only
@@ -60,19 +57,37 @@ struct PlayerCardSheet: View {
                     }
                 }
             }
-            // The player's name, in the bar, exactly as the clue sheet puts
-            // its own title there.
+            // The player's name, in the bar — but on the LEADING edge rather
+            // than centred, because the placing chip has to sit beside it and
+            // a centred pair drifts off-centre every time the name changes
+            // length. Left-aligned it also matches the Android card, which has
+            // always drawn its header this way.
             //
-            // This card used to draw its header by hand, because an EARLIER
-            // version of it carried a bar with the default title display mode
-            // and that bar re-laid itself out as the sheet settled — the
-            // jiggle on open. Inline is what the clue sheet uses and what
-            // does not move. A hand-drawn imitation of the bar was the other
-            // way out and it was not close enough: the X took the accent
-            // tint, and the disc behind it sat heavier than the system's.
-            .navigationTitle(card?.name ?? name)
+            // Still the system bar, placed into rather than replaced. This
+            // card used to draw its header by hand, because an EARLIER version
+            // carried a bar with the default title display mode and that bar
+            // re-laid itself out as the sheet settled — the jiggle on open.
+            // Inline is what the clue sheet uses and what does not move. A
+            // hand-drawn imitation of the bar was the other way out and it was
+            // not close enough: the X took the accent tint, and the disc
+            // behind it sat heavier than the system's.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 8) {
+                        Text(card?.name ?? name)
+                            .font(.body(17, weight: .semibold))
+                            .lineLimit(1)
+                            // A long name gives ground before the chip does:
+                            // the chip is four characters and a bracket, and
+                            // truncating THAT would lose the number the card
+                            // was opened for.
+                            .truncationMode(.tail)
+                        if let placing, !placing.isEmpty {
+                            placingChip(placing)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     SheetCloseButton { dismiss() }
                 }
@@ -92,21 +107,23 @@ struct PlayerCardSheet: View {
 
     /// The one thing the board never says out loud: how close that was.
     ///
-    /// Orange, like the chip it was opened from, so the two read as the same
-    /// fact seen twice rather than as two different claims about the player.
-    private func nearMiss(_ placing: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.down.right.circle.fill")
-            Text("\(placing) — just below the board")
-                .font(.body(13, weight: .semibold))
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(Color.orange)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.14))
-        .overlay(alignment: .bottom) { Divider() }
+    /// A chip beside the name rather than a band across the card, and drawn
+    /// the way the guess chip it was opened from is drawn — same orange, same
+    /// tint-and-border rather than a fill — so the two read as one fact seen
+    /// twice. It sits next to the player because that is what it is about:
+    /// where HE finished, not a notice about the card.
+    private func placingChip(_ placing: String) -> some View {
+        Text(placing)
+            .font(.body(12, weight: .bold))
+            .foregroundStyle(Color.orange)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color.orange.opacity(0.16)))
+            .overlay(Capsule().strokeBorder(Color.orange.opacity(0.35), lineWidth: 1))
+            // Never squeezed by a long name — see the truncation note above.
+            .fixedSize()
+            .accessibilityLabel("\(placing), just below the board")
     }
 
     private func message(_ text: String) -> some View {

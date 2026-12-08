@@ -1,14 +1,17 @@
 package com.guessthelist.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,14 +101,20 @@ fun PlayerCardDialog(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        // One line now, not two: the chip sits on this row and
+                        // a name that wrapped would push it onto its own.
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        // A long name gives ground before the chip does. The
+                        // chip is four characters and a bracket, and
+                        // truncating THAT would lose the number the card was
+                        // opened for.
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (!placing.isNullOrEmpty()) PlacingChip(placing)
+                    Spacer(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
-
-                if (!placing.isNullOrEmpty()) NearMissBanner(placing)
 
                 when {
                     card != null -> card?.let { loaded ->
@@ -137,28 +147,28 @@ fun PlayerCardDialog(
 /**
  * The one thing the board never says out loud: how close that was.
  *
- * Amber, like the chip it was opened from, so the two read as the same fact
- * seen twice rather than as two different claims about the player.
+ * A chip beside the name rather than a band across the card, and drawn the way
+ * the guess chip it was opened from is drawn — same amber, same tint-and-border
+ * rather than a fill — so the two read as one fact seen twice. It sits next to
+ * the player because that is what it is about: where HE finished, not a notice
+ * about the card.
  */
 @Composable
-private fun NearMissBanner(placing: String) {
+private fun PlacingChip(placing: String) {
     val amber = Color(0xFFFBBF24)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(amber.copy(alpha = 0.14f))
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "$placing \u2014 just below the board",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = amber,
-        )
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    Text(
+        placing,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = amber,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .clip(CircleShape)
+            .background(amber.copy(alpha = 0.16f))
+            .border(1.dp, amber.copy(alpha = 0.35f), CircleShape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
