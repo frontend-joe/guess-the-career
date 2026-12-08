@@ -17,7 +17,7 @@ import { replaceCareerStatistics, applyNameSplit } from '../services/footballers
 export const clubForeignersRouter = new Hono();
 
 const MIN_NATIONALITIES = 10;
-// The game (client) asks for 10 of the club's overseas players; the pool returned
+// The game (client) asks for 10 of the club's foreign players; the pool returned
 // here is every foreign player, and the client caps the round at 10.
 
 
@@ -113,7 +113,7 @@ interface ForeignerPlayer {
   years: string | null;
 }
 
-// All of a club's overseas players (nationality != the club's own country) with
+// All of a club's foreign players (nationality != the club's own country) with
 // their apps + years at the club, plus the excluded home country.
 function clubForeigners(club: string): { homeCountry: string | null; players: ForeignerPlayer[] } {
   const variants = getClubVariants(club).map((v) => v.toLowerCase());
@@ -386,7 +386,7 @@ clubForeignersRouter.delete("/schedule", (c) => {
   return c.json({ ok: true });
 });
 
-// GET /api/club-foreigners/answers?club=Y — the flat overseas-player pool.
+// GET /api/club-foreigners/answers?club=Y — the flat foreign-player pool.
 clubForeignersRouter.get("/answers", (c) => {
   const club = c.req.query("club") ?? "";
   if (!club) return c.json({ error: "club required" }, 400);

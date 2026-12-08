@@ -31,7 +31,7 @@ export const GATED_GAMES: Game[] = [
   { name: 'Nationality Players', pitch: 'A flag and a club — name the players who are both.', to: '/play/nationality-players', icon: Flag },
   { name: 'Football Tenable', pitch: 'Name all ten — the list counts down like the TV show.', to: '/play/tenable', icon: Pyramid },
   { name: 'Only Player', pitch: 'Name the only player of a nationality to turn out for an English club.', to: '/play/only-player', icon: Fingerprint },
-  { name: 'Overseas Players', pitch: 'Name the overseas players who lined up for an English club.', to: '/play/foreigners', icon: Plane },
+  { name: 'Foreign Players', pitch: 'Name the foreign players who lined up for an English club.', to: '/play/foreigners', icon: Plane },
   { name: 'Serie A Players', pitch: 'Name the players of a country who turned out in Serie A.', to: '/play/serie-a', icon: MapPin },
   { name: 'La Liga Players', pitch: 'Name the players of a country who turned out in Spain.', to: '/play/la-liga', icon: Sun },
   { name: 'Bundesliga Players', pitch: 'Name the players of a country who turned out in Germany.', to: '/play/bundesliga', icon: Beer },
@@ -47,7 +47,7 @@ export const GATED_GAMES: Game[] = [
   { name: 'Club Marksman', pitch: 'Name the deadly strikers with 50+ goals for a club.', to: '/play/club-marksman', icon: Target },
   { name: 'International Legends', pitch: 'Name the players with 50+ caps for a country.', to: '/play/international-legends', icon: Award },
   { name: 'International Marksman', pitch: 'Name the players with 25+ international goals.', to: '/play/international-marksman', icon: Goal },
-  { name: 'Club Foreigners', pitch: 'Name the overseas players who turned out for a club.', to: '/play/club-foreigners', icon: Languages },
+  { name: 'Club Foreigners', pitch: 'Name the foreign players who turned out for a club.', to: '/play/club-foreigners', icon: Languages },
   { name: 'Know Your Transfers', pitch: 'Which players made that move from one club to another?', to: '/play/transfers', icon: ArrowLeftRight },
   { name: 'Style of Play', pitch: 'Guess the player from their style of play.', to: '/play/style-of-play', icon: BookOpen },
 ]

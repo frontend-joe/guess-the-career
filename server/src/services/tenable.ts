@@ -1450,15 +1450,15 @@ const continentClub: TenableType = {
   },
 };
 
-// ── 8b. Overseas players at an English club ──────────────────────────────────
-// Which country a club belongs to, for "overseas" to mean anything.
+// ── 8b. Foreign players at an English club ───────────────────────────────────
+// Which country a club belongs to, for "foreign" to mean anything.
 //
 // Read off the leagues it has actually played in, and ONLY the leagues one
 // country uses. "Premier League" is deliberately absent: England does not own
 // the name, and a career table writes Ukraine's top flight and Russia's the
 // same way. One such row — Cristiano Lucarelli, Shakhtar Donetsk, 2007-08 —
 // was enough to file Shakhtar as English and drop "Shakhtar Donetsk's
-// overseas players" into a list of rounds built from Chelsea and Everton.
+// foreign players" into a list of rounds built from Chelsea and Everton.
 //
 // English clubs lose nothing by the omission: they all have Championship or
 // First Division history behind them. A club with no unambiguous league at
@@ -1507,12 +1507,12 @@ const CLUB_COUNTRY = `
   WHERE rn = 1
 `;
 
-const overseasClub: TenableType = {
-  slug: "overseas-club",
-  label: "Overseas players at a club",
+const foreignClub: TenableType = {
+  slug: "foreign-club",
+  label: "Foreign players at a club",
   description: "Players from outside the club's own country who turned out for it.",
-  example: "Name 10 overseas players who turned out for Chelsea",
-  title: (p, m) => `${possessive(p.club)} overseas players (most ${metricWord(m)})`,
+  example: "Name 10 foreign players who turned out for Chelsea",
+  title: (p, m) => `${possessive(p.club)} foreign players (most ${metricWord(m)})`,
   candidates(metric) {
     const col = metricCol(metric);
     const rows = sqlite.prepare(
@@ -1552,6 +1552,81 @@ const overseasClub: TenableType = {
          AND LOWER(f.nationality) <> LOWER(cc.country)
        ORDER BY value DESC, f.name ASC LIMIT ${limit}`,
     ).all(p.club) as TenableAnswer[];
+  },
+};
+
+// ── 8c. Foreign players in one position at a club ────────────────────────────
+//
+// "Name 10 Middlesbrough foreign strikers." The two filters that already make
+// boards on their own, crossed — and the cross is the point, because each one
+// alone has gone soft at the big clubs. "Arsenal strikers" is forty names and
+// four of them come free; "Arsenal's foreign players" is most of the squad for
+// thirty years. Ask for the foreign ATTACKING MIDFIELDERS and the easy names
+// run out in ten seconds, which is the round.
+//
+// It is also the one shape that makes a mid-table club as good a board as a
+// giant. Middlesbrough's strikers are a long list nobody can finish; their
+// foreign strikers are Juninho, Ravanelli, Branco, Boksic, Hasselbaink,
+// Viduka, Yakubu — a specific era of one club, and a far better question than
+// either half asked separately.
+//
+// Unordered, like club-position and for the same reason: the pool IS the
+// answer, any ten of it wins, and a ranking would be a different question.
+// Which means the pool has to be twice the board — see POSITION_MIN. A cross
+// this narrow leaves most club-and-position pairs short of that, and the ones
+// it leaves standing are exactly the ones worth playing.
+const clubForeignPosition: TenableType = {
+  slug: "club-foreign-position",
+  minAnswers: POSITION_MIN,
+  label: "Foreign players in a position at a club",
+  description:
+    "Name any 10 of a club's players in one position who came from outside its own country.",
+  example: "Name 10 Middlesbrough foreign strikers",
+  ordered: false,
+  metricless: true,
+  title: (p) => `${p.club} foreign ${POSITION_PLURAL.get(p.position) ?? p.position}`,
+  candidates() {
+    const rows = sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB}), cc AS (${CLUB_COUNTRY})
+       SELECT tot.club AS club, b.bucket AS bucket, COUNT(*) AS n
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       JOIN cc ON cc.club = tot.club
+       JOIN (${POSITION_BUCKETS.map((b) => `SELECT '${b.bucket}' AS bucket`).join(" UNION ALL ")}) b
+         ON ${IS_BUCKET("b.bucket")}
+       WHERE f.nationality IS NOT NULL AND f.nationality <> ''
+         AND LOWER(f.nationality) <> LOWER(cc.country)
+       GROUP BY tot.club, b.bucket
+       HAVING n >= ${POSITION_MIN}
+       ORDER BY n DESC`,
+    ).all() as { club: string; bucket: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { club: r.club, position: r.bucket },
+      metric: "apps" as Metric,
+      title: this.title({ club: r.club, position: r.bucket }, "apps"),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    // The whole pool, no badge, ordered by appearances — the same three
+    // decisions club-position makes, for the same three reasons. See its
+    // answers() and NO_BADGE.
+    //
+    // The country is looked up rather than carried in the params, so a round
+    // frozen today still answers correctly if the club's league history is
+    // rescraped tomorrow. foreign-club has always done it this way.
+    return sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB}), cc AS (${CLUB_COUNTRY})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       JOIN cc ON cc.club = tot.club
+       WHERE tot.club = ? AND ${IS_BUCKET("?")}
+         AND f.nationality IS NOT NULL AND f.nationality <> ''
+         AND LOWER(f.nationality) <> LOWER(cc.country)
+       ORDER BY tot.apps DESC, f.name ASC`,
+    ).all(p.club, p.position) as TenableAnswer[];
   },
 };
 
@@ -1905,7 +1980,8 @@ export const TENABLE_TYPES: TenableType[] = [
   clubNationalities,
   nationalityPosition,
   continentClub,
-  overseasClub,
+  foreignClub,
+  clubForeignPosition,
   transferWindow,
   ballonDor,
   worldCupSquad,
@@ -2185,11 +2261,11 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
     return getListDef(params.listId)?.impliedClues ?? [];
   }
   if (["nationality", "nationality-club", "world-cup-squad", "nationality-position"].includes(type)) implied.push("nationality");
-  if (["club", "two-clubs", "nationality-club", "overseas-club", "club-surname-initial", "continent-club", "club-position"].includes(type)) implied.push("club");
+  if (["club", "two-clubs", "nationality-club", "foreign-club", "club-surname-initial", "continent-club", "club-position", "club-foreign-position"].includes(type)) implied.push("club");
   if (["surname-length", "surname-initial", "surname", "club-surname-initial"].includes(type)) implied.push("surname");
   // "Arsenal goalkeepers" has already said what the position is, and the
   // clue card would spend a clue restating the question.
-  if (type === "club-position" || type === "nationality-position") implied.push("position");
+  if (["club-position", "nationality-position", "club-foreign-position"].includes(type)) implied.push("position");
   return implied;
 }
 

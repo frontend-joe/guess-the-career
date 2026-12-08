@@ -61,7 +61,7 @@ interface Tile {
 }
 
 // The clue, minus whatever the question already gave away — asking for a hint
-// on "Birmingham City's overseas players" and being told "club: Birmingham
+// on "Birmingham City's foreign players" and being told "club: Birmingham
 // City" is not a hint.
 function clueLines(
   clue: Record<string, string | number | null> | null,

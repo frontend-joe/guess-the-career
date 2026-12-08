@@ -28,7 +28,7 @@ import { GameSettingsButton } from "@/components/GameSettingsButton";
 import GameHeader from "@/components/GameHeader";
 import CrestBadge from "@/components/CrestBadge";
 
-// Each round asks for a per-club number of overseas players (admin-set, default 5).
+// Each round asks for a per-club number of foreign players (admin-set, default 5).
 const DEFAULT_ROUND_TARGET = 5;
 
 // ─── localStorage ─────────────────────────────────────────────────────────────
