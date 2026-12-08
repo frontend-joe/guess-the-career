@@ -454,6 +454,19 @@ const YOUTH_ONLY_CLUB = `
     )
 `;
 
+// Every (nation, group) pair there is, as something a query can JOIN.
+//
+// A nation belongs to a continent AND, often, to a region inside it — Brazil
+// is South America and nothing else, Serbia is Europe and Eastern Europe — so
+// this is deliberately not a lookup of one slug per nation. One row per pair
+// is exactly what the per-group loop used to express by running the query
+// once per group, and grouping by the slug reproduces its counts.
+const GROUP_NATIONS: [string, string][] = ROUND_GROUPS.flatMap((g) =>
+  g.nations.map((n) => [n.trim().toLowerCase(), g.slug] as [string, string]),
+);
+const GROUP_VALUES = `VALUES ${GROUP_NATIONS.map(() => "(?, ?)").join(", ")}`;
+const GROUP_PARAMS = GROUP_NATIONS.flat();
+
 const PLAYER_CLUB = `
   SELECT fid, club, SUM(apps) AS apps, SUM(goals) AS goals FROM (
     -- All competitions, not just the league: "most goals for Real Madrid"
@@ -946,30 +959,29 @@ const continentLeague: TenableType = {
     `${getGroup(p.continent)?.adjective ?? p.continent} ${p.league} players (most ${metricWord(m)})`,
   candidates(metric) {
     const col = metricCol(metric);
-    const out: Candidate[] = [];
-    for (const group of ROUND_GROUPS) {
-      const ph = group.nations.map(() => "?").join(", ");
-      const rows = sqlite.prepare(
-        `WITH pl AS (${PLAYER_LEAGUE})
-         SELECT pl.league AS league, COUNT(*) AS n
-         FROM pl JOIN footballers f ON f.id = pl.fid
-         WHERE f.nationality IS NOT NULL AND LOWER(f.nationality) IN (${ph})
-           AND pl.${col} > 0
-         GROUP BY pl.league
-         HAVING n >= ${MIN_ANSWERS}
-         ORDER BY n DESC`,
-      ).all(...group.nations.map((n) => n.toLowerCase())) as { league: string; n: number }[];
-      for (const r of rows) {
-        out.push({
-          type: this.slug,
-          params: { continent: group.slug, league: r.league },
-          metric,
-          title: this.title({ continent: group.slug, league: r.league }, metric),
-          answer_count: r.n,
-        });
-      }
-    }
-    return out;
+    // ONE scan, grouped by league AND group, rather than the whole
+    // PLAYER_LEAGUE fold re-run once per continent. See GROUP_NATIONS: that
+    // loop was the single most expensive thing in the candidate sweep, and
+    // it was computing the identical fold a dozen times to filter it a dozen
+    // different ways.
+    const rows = sqlite.prepare(
+      `WITH pl AS (${PLAYER_LEAGUE}), grp(nation, slug) AS (${GROUP_VALUES})
+       SELECT pl.league AS league, grp.slug AS slug, COUNT(*) AS n
+       FROM pl
+       JOIN footballers f ON f.id = pl.fid
+       JOIN grp ON grp.nation = LOWER(f.nationality)
+       WHERE pl.${col} > 0
+       GROUP BY pl.league, grp.slug
+       HAVING n >= ${MIN_ANSWERS}
+       ORDER BY n DESC`,
+    ).all(...GROUP_PARAMS) as { league: string; slug: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { continent: r.slug, league: r.league },
+      metric,
+      title: this.title({ continent: r.slug, league: r.league }, metric),
+      answer_count: r.n,
+    }));
   },
   answers(p, metric, limit = ROUND_SIZE) {
     const col = metricCol(metric);
@@ -1410,30 +1422,26 @@ const continentClub: TenableType = {
     `${getGroup(p.continent)?.adjective ?? p.continent} ${p.club} players (most ${metricWord(m)})`,
   candidates(metric) {
     const col = metricCol(metric);
-    const out: Candidate[] = [];
-    for (const cont of ROUND_GROUPS) {
-      const ph = cont.nations.map(() => "?").join(", ");
-      const rows = sqlite.prepare(
-        `WITH tot AS (${PLAYER_CLUB})
-         SELECT tot.club AS club, COUNT(*) AS n
-         FROM tot JOIN footballers f ON f.id = tot.fid
-         WHERE f.nationality IS NOT NULL AND LOWER(f.nationality) IN (${ph})
-           AND tot.${col} > 0
-         GROUP BY tot.club
-         HAVING n >= ${MIN_ANSWERS}
-         ORDER BY n DESC`,
-      ).all(...cont.nations.map((n) => n.toLowerCase())) as { club: string; n: number }[];
-      for (const r of rows) {
-        out.push({
-          type: this.slug,
-          params: { continent: cont.slug, club: r.club },
-          metric,
-          title: this.title({ continent: cont.slug, club: r.club }, metric),
-          answer_count: r.n,
-        });
-      }
-    }
-    return out;
+    // One scan grouped by club AND group, for the reason continent-league
+    // does the same. See GROUP_NATIONS.
+    const rows = sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB}), grp(nation, slug) AS (${GROUP_VALUES})
+       SELECT tot.club AS club, grp.slug AS slug, COUNT(*) AS n
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       JOIN grp ON grp.nation = LOWER(f.nationality)
+       WHERE tot.${col} > 0
+       GROUP BY tot.club, grp.slug
+       HAVING n >= ${MIN_ANSWERS}
+       ORDER BY n DESC`,
+    ).all(...GROUP_PARAMS) as { club: string; slug: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { continent: r.slug, club: r.club },
+      metric,
+      title: this.title({ continent: r.slug, club: r.club }, metric),
+      answer_count: r.n,
+    }));
   },
   answers(p, metric, limit = ROUND_SIZE) {
     const col = metricCol(metric);
@@ -2023,15 +2031,68 @@ export function getType(slug: string): TenableType | undefined {
   return TENABLE_TYPES.find((t) => t.slug === slug);
 }
 
+// Enumerating one type's candidates costs a full fold of the career table —
+// a second or two per type, and better-sqlite3 is SYNCHRONOUS, so every one
+// of those seconds is a second in which the server answers nothing else. A
+// room polling for its board sits behind them.
+//
+// The results only change when the football data does, and the admin menu
+// asks for all of them every time it is opened, so they are remembered. The
+// stamp is what makes that safe: three counts and a timestamp, a millisecond
+// to read, and any scrape or learned name moves it. A stale count on an
+// admin card would be a small lie; a stale ANSWER would be a wrong board, and
+// this never caches answers.
+const candidateCache = new Map<string, Candidate[]>();
+let cacheStamp = "";
+
+function dataStamp(): string {
+  const f = sqlite
+    .prepare("SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS u FROM footballers")
+    .get() as { n: number; u: string };
+  const c = sqlite
+    .prepare("SELECT COUNT(*) AS n FROM career_statistics")
+    .get() as { n: number };
+  return `${f.n}:${f.u}:${c.n}`;
+}
+
+function freshCache(): Map<string, Candidate[]> {
+  const stamp = dataStamp();
+  if (stamp !== cacheStamp) {
+    candidateCache.clear();
+    cacheStamp = stamp;
+  }
+  return candidateCache;
+}
+
+/**
+ * How many candidates this type has, but ONLY if it is already known.
+ *
+ * For the admin menu, which wants two dozen counts and must not spend two
+ * dozen folds getting them. Null means "not worked out yet" rather than
+ * "none" — the two are very different to a card that greys itself out at
+ * zero, which is why this is nullable rather than 0.
+ */
+export function cachedCandidateCount(slug: string): number | null {
+  return freshCache().get(slug)?.length ?? null;
+}
+
 // All candidates for a type. Metricless types (transfers, World Cup squads)
 // have one natural ranking, so they're only enumerated once.
 export function candidatesForType(slug: string): Candidate[] {
+  const cache = freshCache();
+  const hit = cache.get(slug);
+  // A copy, because callers sort and filter what they are given and the
+  // cached list has to survive them.
+  if (hit) return [...hit];
+
   const t = getType(slug);
   if (!t) return [];
   const list = t.metricless
     ? t.candidates("goals")
     : [...t.candidates("goals"), ...t.candidates("apps")];
-  return list.sort((a, b) => b.answer_count - a.answer_count);
+  list.sort((a, b) => b.answer_count - a.answer_count);
+  cache.set(slug, list);
+  return [...list];
 }
 
 // Render a round's title from its type + params, so wording changes apply to

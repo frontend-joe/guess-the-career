@@ -5,7 +5,10 @@ export interface TenableTypeCard {
   label: string
   description: string
   example: string
-  available: number
+  // Null while the server hasn't worked this count out yet. Not 0 — a card
+  // greys itself out at zero, and "not counted yet" must not look like
+  // "no rounds".
+  available: number | null
   selected: number
 }
 
@@ -93,7 +96,9 @@ export async function getTenableRoundAnswers(roundId: number): Promise<TenableRo
   return res.json()
 }
 
-export async function getTenableTypes(category = 'football'): Promise<{ data: TenableTypeCard[]; minAnswers: number }> {
+export async function getTenableTypes(
+  category = 'football',
+): Promise<{ data: TenableTypeCard[]; minAnswers: number; pending: number }> {
   const res = await fetch(`/api/tenable/admin/types?category=${encodeURIComponent(category)}`)
   if (!res.ok) throw new Error('Failed to load Tenable types')
   return res.json()

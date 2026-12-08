@@ -17,9 +17,14 @@ export function TenableFootballAdminPage() {
   const [minAnswers, setMinAnswers] = useState(10)
   const [loading, setLoading] = useState(true)
   const [bulking, setBulking] = useState(false)
+  const [pending, setPending] = useState(0)
 
   function refresh() {
-    return getTenableTypes().then(r => { setTypes(r.data); setMinAnswers(r.minAnswers) })
+    return getTenableTypes().then(r => {
+      setTypes(r.data)
+      setMinAnswers(r.minAnswers)
+      setPending(r.pending)
+    })
   }
 
   async function prune() {
@@ -37,12 +42,21 @@ export function TenableFootballAdminPage() {
   }
 
   useEffect(() => {
-    getTenableTypes()
-      .then(r => { setTypes(r.data); setMinAnswers(r.minAnswers) })
-      .finally(() => setLoading(false))
+    refresh().finally(() => setLoading(false))
   }, [])
 
-  const totalAvailable = types.reduce((n, t) => n + t.available, 0)
+  // Counting a type's rounds costs the server a full pass over the career
+  // table, and it can only afford one per request without stalling live
+  // games, so it hands back one more count each time we ask. Keep asking
+  // until none are outstanding. Cheap after the first visit: the server
+  // remembers them until the football data changes.
+  useEffect(() => {
+    if (loading || bulking || pending === 0) return
+    const id = setTimeout(() => { void refresh() }, 300)
+    return () => clearTimeout(id)
+  }, [loading, bulking, pending, types])
+
+  const totalAvailable = types.reduce((n, t) => n + (t.available ?? 0), 0)
   const totalSelected = types.reduce((n, t) => n + t.selected, 0)
 
   return (
@@ -60,7 +74,7 @@ export function TenableFootballAdminPage() {
           <p className="text-sm text-muted-foreground mt-1">
             {loading
               ? 'Loading…'
-              : `${totalAvailable} rounds available with ${minAnswers}+ answers · ${totalSelected} selected`}
+              : `${totalAvailable}${pending > 0 ? '+' : ''} rounds available with ${minAnswers}+ answers · ${totalSelected} selected${pending > 0 ? ` · counting ${pending} more…` : ''}`}
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -111,7 +125,7 @@ export function TenableFootballAdminPage() {
               </div>
               <div className="flex items-center gap-3 mt-3 text-xs">
                 <span className={t.available === 0 ? 'text-muted-foreground' : 'font-medium'}>
-                  {t.available} available
+                  {t.available === null ? 'counting…' : `${t.available} available`}
                 </span>
                 {t.selected > 0 && (
                   <span className="text-green-600 font-medium">{t.selected} selected</span>

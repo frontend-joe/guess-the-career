@@ -9,6 +9,7 @@ import {
   TENABLE_TYPES,
   TENABLE_CATEGORIES,
   getCategory,
+  cachedCandidateCount,
   candidatesForType,
   answersForRound,
   getType,
@@ -62,15 +63,29 @@ tenableRouter.get("/admin/types", (c) => {
     .all() as { type: string; n: number }[];
   const enabledByType = new Map(enabledCounts.map((r) => [r.type, r.n]));
 
-  const data = TENABLE_TYPES.filter((t) => (t.category ?? "football") === category).map((t) => ({
-    slug: t.slug,
-    label: t.label,
-    description: t.description,
-    example: t.example,
-    available: candidatesForType(t.slug).length,
-    selected: enabledByType.get(t.slug) ?? 0,
-  }));
-  return c.json({ data, minAnswers: MIN_ANSWERS });
+  // One type per request, and no more. Counting all of them costs a minute
+  // and a half of synchronous SQL, and better-sqlite3 holds the event loop
+  // the whole time: a live room asking for its board waits behind the admin
+  // menu. So the menu warms itself up — each poll pays for one count, the
+  // rest come back null, and the page asks again until they are all in.
+  let budget = 1;
+  const data = TENABLE_TYPES.filter((t) => (t.category ?? "football") === category).map((t) => {
+    let available = cachedCandidateCount(t.slug);
+    if (available === null && budget > 0) {
+      budget -= 1;
+      available = candidatesForType(t.slug).length;
+    }
+    return {
+      slug: t.slug,
+      label: t.label,
+      description: t.description,
+      example: t.example,
+      available,
+      selected: enabledByType.get(t.slug) ?? 0,
+    };
+  });
+  const pending = data.filter((t) => t.available === null).length;
+  return c.json({ data, minAnswers: MIN_ANSWERS, pending });
 });
 
 // GET /api/tenable/admin/types/:slug/candidates?q=
