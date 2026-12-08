@@ -29,9 +29,22 @@ struct PlayerCardSheet: View {
     /// still true when nothing loads at all.
     var placing: String? = nil
 
+    /// The trailing close button and the margins either side of the header.
+    /// A toolbar will not say how much room it has left, so this is the one
+    /// number the header cannot measure for itself.
+    private static let closeButtonRoom: CGFloat = 76
+
     @Environment(\.dismiss) private var dismiss
     @State private var card: FootballerCard?
     @State private var failed = false
+    /// How wide the sheet is, measured off its own content.
+    ///
+    /// The header needs it because a toolbar item is sized to WHAT IT HOLDS
+    /// and then centred in the space it was given — so a title asking only
+    /// for `.frame(maxWidth: .infinity, alignment: .leading)` is handed
+    /// exactly its own width and sits in the middle regardless. Telling it
+    /// how wide to be is the only way to pin it to the leading edge.
+    @State private var sheetWidth: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -57,11 +70,25 @@ struct PlayerCardSheet: View {
                     }
                 }
             }
+            .background {
+                GeometryReader { g in
+                    Color.clear.preference(key: SheetWidth.self, value: g.size.width)
+                }
+            }
+            .onPreferenceChange(SheetWidth.self) { sheetWidth = $0 }
             // The player's name, in the bar — but on the LEADING edge rather
             // than centred, because the placing chip has to sit beside it and
             // a centred pair drifts off-centre every time the name changes
             // length. Left-aligned it also matches the Android card, which has
             // always drawn its header this way.
+            //
+            // The PRINCIPAL slot, not the leading one. A leading toolbar item
+            // is capped near a third of the bar: the chip fits in that and
+            // the name is handed the eighteen points left over, which draws
+            // as nothing at all — not even an ellipsis. The principal slot
+            // gets everything the close button is not using, which is what a
+            // title needs. It then centres what it is given, so the header is
+            // told its width rather than asked to fill one.
             //
             // Still the system bar, placed into rather than replaced. This
             // card used to draw its header by hand, because an EARLIER version
@@ -73,7 +100,7 @@ struct PlayerCardSheet: View {
             // behind it sat heavier than the system's.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
                         Text(card?.name ?? name)
                             .font(.body(17, weight: .semibold))
@@ -86,7 +113,9 @@ struct PlayerCardSheet: View {
                         if let placing, !placing.isEmpty {
                             placingChip(placing)
                         }
+                        Spacer(minLength: 0)
                     }
+                    .frame(width: max(0, sheetWidth - Self.closeButtonRoom), alignment: .leading)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     SheetCloseButton { dismiss() }
@@ -245,5 +274,14 @@ struct PlayerCardSheet: View {
         guard let cm, cm > 0 else { return nil }
         let inches = Int((Double(cm) / 2.54).rounded())
         return String(format: "%.2f m (%d ft %d in)", Double(cm) / 100, inches / 12, inches % 12)
+    }
+}
+
+/// The sheet's own width, so the header can be told to fill it.
+private struct SheetWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
     }
 }
