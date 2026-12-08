@@ -125,6 +125,14 @@ struct TakenHint: Codable, Equatable {
     /// than the server still decodes a board, and nil means "not given away"
     /// rather than "this round cannot".
     let initials: String?
+    /// Facts this answer has that the room has not been given yet, in the
+    /// order to offer them.
+    ///
+    /// Keys, never values: "there is a position clue here" gives nothing
+    /// away, which is what makes it safe on every phone in the room rather
+    /// than only the host's. Optional so a phone on an older build than the
+    /// server still decodes a board, and empty on a clue that arrived whole.
+    let hidden: [String]?
     let tMs: Int
 }
 
@@ -274,6 +282,12 @@ struct JoinedRoom: Codable {
 struct HintResult: Codable {
     let rank: Int
     let clue: [String: ClueValue]?
+    let stateVersion: Int
+    let replayed: Bool
+}
+
+struct ClueFieldResult: Codable {
+    let rank: Int
     let stateVersion: Int
     let replayed: Bool
 }

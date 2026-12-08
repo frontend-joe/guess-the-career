@@ -255,6 +255,14 @@ enum API {
         )
     }
 
+    /// Host only. One more fact on a clue that is already up.
+    static func clueField(seat: Seat, instanceId: Int, rank: Int, key: String) async throws -> ClueFieldResult {
+        try await post(
+            "api/rooms/\(seat.code)/clue-field",
+            body: ClueFieldBody(instanceId: instanceId, rank: rank, key: key), bearer: seat.token
+        )
+    }
+
     static func leave(seat: Seat) async throws {
         _ = try await request("POST", "api/rooms/\(seat.code)/leave", bearer: seat.token)
     }
@@ -400,6 +408,12 @@ enum API {
             "api/push/devices/mute", body: MuteBody(secret: secret, muted: muted)
         )
         return result.muted
+    }
+
+    private struct ClueFieldBody: Encodable {
+        let instanceId: Int
+        let rank: Int
+        let key: String
     }
 
     private struct GuessBody: Encodable {

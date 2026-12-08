@@ -98,6 +98,21 @@ export interface TakenHint {
    * to give it away. Null until they do.
    */
   initials: string | null
+  /**
+   * Facts this answer has that the room has not been given yet, in the order
+   * to offer them.
+   *
+   * The clue arrives with its first fact and the rest are asked for one at a
+   * time, so a client needs to know what is left to ask FOR without being
+   * told what it says. A key is not an answer: "there is a position clue
+   * here" gives nothing away, which is what makes it safe to send to every
+   * phone in the room rather than only the host's.
+   */
+  hidden: string[]
+  /// Who the clue is about, so a board rewritten underneath it can send it
+  /// down after them. Null on an authored answer, which has no footballer,
+  /// and on a clue taken before the event carried one.
+  footballerId: number | null
   tMs: number
 }
 
@@ -361,6 +376,13 @@ export function reduceEvents(
                 ? (h.clue as Record<string, string | number | null>)
                 : null,
               initials: nullableStr(h.initials),
+              // What is still to be asked for travels with the clue. Without
+              // it a reshuffle would quietly take the rest of a clue off the
+              // table, and the host's Reveal buttons would vanish mid-round.
+              hidden: Array.isArray(h.hidden)
+                ? h.hidden.filter((k): k is string => typeof k === 'string')
+                : [],
+              footballerId: nullableNum(h.footballerId),
               tMs: e.t_ms,
             })
           }
@@ -405,16 +427,41 @@ export function reduceEvents(
         }
         break
       }
-      case 'hint':
+      case 'hint': {
+        const clue = p.clue && typeof p.clue === 'object'
+          ? (p.clue as Record<string, string | number | null>)
+          : null
+        // `keys` is everything this answer could tell the room, written on
+        // the event so the fold never has to go back to the frozen answer —
+        // the replay has no database behind it. A log from before clues
+        // could be drip-fed has no keys, and its clue arrived whole, so
+        // there is nothing left hidden.
+        const keys = Array.isArray(p.keys)
+          ? p.keys.filter((k): k is string => typeof k === 'string')
+          : []
         state.hints.push({
           rank: num(p.rank),
-          clue: p.clue && typeof p.clue === 'object'
-            ? (p.clue as Record<string, string | number | null>)
-            : null,
+          clue,
           initials: null,
+          hidden: keys.filter((k) => !(clue && k in clue)),
+          footballerId: nullableNum(p.footballerId),
           tMs: e.t_ms,
         })
         break
+      }
+      // One more fact on a clue already up. Same shape as `initials`, and for
+      // the same reason: what the host gave away and WHEN is the thing the
+      // recording has to be able to replay, so each one is its own event
+      // rather than a rewrite of the first.
+      case 'clue_field': {
+        const hint = state.hints.find((h) => h.rank === num(p.rank))
+        const key = str(p.key)
+        if (hint && key) {
+          hint.clue = { ...(hint.clue ?? {}), [key]: p.value as string | number | null }
+          hint.hidden = hint.hidden.filter((k) => k !== key)
+        }
+        break
+      }
       // The initials are a second helping on a clue that is already up, so
       // they land on the hint rather than beside it. A slot with no hint
       // cannot be reached from the app — the sheet only opens once a clue is

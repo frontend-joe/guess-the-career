@@ -1069,6 +1069,12 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         act { Api.initials(it, instanceId, rank) }
     }
 
+    /** Host only. One more fact on a clue that is already up. */
+    fun revealClueField(rank: Int, key: String) {
+        val instanceId = round?.instanceId ?: return
+        act { Api.clueField(it, instanceId, rank, key) }
+    }
+
     // Ending the game used to leave the host sitting in the room it had just
     // ended: the server marked it ended, the next state still returned it,
     // and the screen did not change. Ending a game means leaving it.

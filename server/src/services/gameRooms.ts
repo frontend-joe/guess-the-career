@@ -7,6 +7,7 @@ import {
   cluesForFootballers,
   moveCluesFor,
   impliedCluesFor,
+  clueFieldsFor,
   isOrdered,
   surnamesForFootballers,
   titleFor,
@@ -1395,6 +1396,8 @@ export function submitGuess(
 export interface HintResult {
   rank: number
   clue: Record<string, string | number | null> | null
+  /// What the host can still ask for on this one, in the order to offer it.
+  hidden: string[]
   stateVersion: number
   replayed: boolean
 }
@@ -1459,9 +1462,21 @@ export function takeHint(instanceId: number, participant: ParticipantRow, rank: 
   if (answer.found_at_ms != null) throw new RoomError('That one is already found', 409)
 
   const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(inst.room_id) as RoomRow
-  const clue = answer.clue_json
+  const frozen = answer.clue_json
     ? (JSON.parse(answer.clue_json) as Record<string, string | number | null>)
     : null
+
+  // A clue is no longer one act. The first fact comes with it and the rest
+  // are asked for one at a time, so that a host can give the room a
+  // nationality and hold the club back for when they are really stuck.
+  //
+  // Which fact comes free is decided HERE rather than on a phone, because
+  // every screen in the room and the recording all have to agree about what
+  // was given away and when. See CLUE_FIELDS.
+  const keys = clueFieldsFor(frozen, JSON.parse(inst.implied_clues) as string[])
+  const first = keys[0]
+  const clue = first && frozen ? { [first]: frozen[first] } : null
+  const hidden = keys.slice(1)
 
   // The clue belongs to the ANSWER, which on an unordered round is not the
   // slot that was held. Recording it against the slot would let one squad
@@ -1476,8 +1491,15 @@ export function takeHint(instanceId: number, participant: ParticipantRow, rank: 
   // on 10, and only the fold knows that. This is the same answer every client
   // is looking at, which is the point — the live board and the replayed board
   // are one function.
-  if (foldedHints(inst).some((h) => h.rank === clued)) {
-    return { rank: clued, clue, stateVersion: room.state_version, replayed: true }
+  const already = foldedHints(inst).find((h) => h.rank === clued)
+  if (already) {
+    return {
+      rank: clued,
+      clue: already.clue,
+      hidden: already.hidden,
+      stateVersion: room.state_version,
+      replayed: true,
+    }
   }
 
   const stateVersion = sqlite.transaction(() => {
@@ -1486,12 +1508,87 @@ export function takeHint(instanceId: number, participant: ParticipantRow, rank: 
     appendEvent(instanceId, Date.now() - (inst.started_at_ms ?? Date.now()), 'hint', participant.id, {
       rank: clued,
       clue,
+      // Everything this answer COULD say, so the fold knows what is still on
+      // offer without a database behind it. The values are not here: a
+      // replay reads these events, and a fact nobody asked for must not be
+      // sitting in the log where the board could draw it.
+      keys,
       footballerId: answer.footballer_id,
     })
     return bumpVersion(inst.room_id)
   })()
 
-  return { rank: clued, clue, stateVersion, replayed: false }
+  return { rank: clued, clue, hidden, stateVersion, replayed: false }
+}
+
+/**
+ * Give the room one more fact about an answer whose clue is already up.
+ *
+ * The same shape as takeInitials, which has always worked this way: the host
+ * decides, mid-round, to give something away, and it becomes its own event so
+ * the recording can show it arriving at the moment it did.
+ *
+ * The value is read from the frozen answer here rather than trusted from the
+ * caller. A phone asking for a fact must not be able to decide what the fact
+ * says.
+ */
+export function revealClueField(
+  instanceId: number,
+  participant: ParticipantRow,
+  rank: number,
+  key: string,
+): HintResult {
+  const inst = sqlite
+    .prepare('SELECT * FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as InstanceRow | undefined
+  if (!inst) throw new RoomError('Unknown round instance', 404)
+  if (inst.room_id !== participant.room_id) throw new RoomError('Wrong room', 403)
+  if (participant.role !== 'host') throw new RoomError('Only the host can take a clue', 403)
+  if (inst.status !== 'live') throw new RoomError(`That round is ${inst.status}`, 409)
+
+  const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(inst.room_id) as RoomRow
+  const taken = foldedHints(inst).find((h) => h.rank === rank)
+  if (!taken) throw new RoomError('No clue on that slot yet', 409)
+  // Asking twice is not a second fact, and must not move the version — the
+  // board already shows it, and a recording should not blink. Same rule
+  // takeHint and takeInitials follow.
+  if (taken.clue && key in taken.clue) {
+    return { rank, clue: taken.clue, hidden: taken.hidden, stateVersion: room.state_version, replayed: true }
+  }
+  if (!taken.hidden.includes(key)) throw new RoomError('Nothing like that on this clue', 404)
+
+  const answer = sqlite
+    .prepare('SELECT clue_json, on_board, found_at_ms, footballer_id FROM game_round_answers WHERE instance_id = ? AND rank = ?')
+    .get(instanceId, rank) as
+    | { clue_json: string | null; on_board: number; found_at_ms: number | null; footballer_id: number | null }
+    | undefined
+  if (!answer || !answer.on_board) throw new RoomError('No such slot on this board', 404)
+  if (answer.found_at_ms != null) throw new RoomError('That one is already found', 409)
+
+  const frozen = answer.clue_json
+    ? (JSON.parse(answer.clue_json) as Record<string, string | number | null>)
+    : null
+  const value = frozen?.[key] ?? null
+
+  const stateVersion = sqlite.transaction(() => {
+    // footballerId for the same reason the hint carries one: a reshuffle has
+    // to be able to send this down the board after the player it describes.
+    appendEvent(instanceId, Date.now() - (inst.started_at_ms ?? Date.now()), 'clue_field', participant.id, {
+      rank,
+      key,
+      value,
+      footballerId: answer.footballer_id,
+    })
+    return bumpVersion(inst.room_id)
+  })()
+
+  return {
+    rank,
+    clue: { ...(taken.clue ?? {}), [key]: value },
+    hidden: taken.hidden.filter((k) => k !== key),
+    stateVersion,
+    replayed: false,
+  }
 }
 
 export interface InitialsResult {
@@ -2543,32 +2640,20 @@ export function reshuffleForPlayer(
       .map((a, i) => [a.footballer_id, i + 1] as const)
       .filter((pair): pair is readonly [number, number] => pair[0] != null),
   )
-  // Initials were given away about a player too, so they move with them and
-  // are keyed by player rather than by slot. Keyed by rank as well, for the
-  // same reason the hints are: an event written before footballerId existed
-  // only knows which row it was on.
-  const initialsOfPlayer = new Map<number | null, string>()
-  for (const row of sqlite
-    .prepare("SELECT payload FROM game_events WHERE instance_id = ? AND type = 'initials' ORDER BY seq")
-    .all(instanceId) as { payload: string }[]) {
-    const p = JSON.parse(row.payload) as { rank: number; initials?: string; footballerId?: number | null }
-    if (typeof p.initials !== 'string') continue
-    initialsOfPlayer.set(p.footballerId ?? wasAt.get(p.rank) ?? null, p.initials)
-  }
-
-  const correctedHints = (
-    sqlite
-      .prepare("SELECT payload FROM game_events WHERE instance_id = ? AND type = 'hint' ORDER BY seq")
-      .all(instanceId) as { payload: string }[]
-  ).flatMap((row) => {
-    const p = JSON.parse(row.payload) as { rank: number; clue: unknown; footballerId?: number | null }
-    // Hints taken before this field existed say only which slot they were on,
+  // Taken from the FOLD rather than from the raw hint events, because a clue
+  // is no longer one event: its first fact arrives with it and the rest are
+  // separate, and the initials are separate again. Rebuilding from the hint
+  // events alone used to be enough and now quietly drops everything the host
+  // gave away afterwards. The fold is the one place that already knows what
+  // a clue currently says.
+  const correctedHints = foldedHints(inst).flatMap((h) => {
+    // Clues taken before this field existed say only which slot they were on,
     // and the board as it stands says who was in it.
-    const who = p.footballerId ?? wasAt.get(p.rank) ?? null
+    const who = h.footballerId ?? wasAt.get(h.rank) ?? null
     // An authored answer has no footballer to follow, so its clue stays put.
-    const rank = who == null ? p.rank : nowAt.get(who)
+    const rank = who == null ? h.rank : nowAt.get(who)
     return rank != null && rank <= ROUND_SIZE
-      ? [{ rank, clue: p.clue, footballerId: who, initials: initialsOfPlayer.get(who) ?? null }]
+      ? [{ rank, clue: h.clue, footballerId: who, initials: h.initials, hidden: h.hidden }]
       : []
   })
 

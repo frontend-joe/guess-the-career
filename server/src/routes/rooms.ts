@@ -35,6 +35,7 @@ import {
   submitGuess,
   takeHint,
   takeInitials,
+  revealClueField,
   type ParticipantRow,
   type RoomRow,
 } from '../services/gameRooms.ts'
@@ -590,6 +591,40 @@ roomsRouter.post(
           room.host_user_id,
         ).catch((err: unknown) => console.warn('push: clue ping failed:', err))
       }
+      return c.json(result)
+    } catch (err) {
+      return fail(err)
+    }
+  },
+)
+
+// POST /api/rooms/:code/clue-field — one more fact on a clue already up.
+//
+// A clue arrives with its first fact and the host gives the rest away one at
+// a time, so this is the same kind of act as /initials and is a route of its
+// own for the same reason: a separate decision, taken at a separate moment,
+// on a sheet that is already open.
+//
+// No push. The room was already told the board gave something away when the
+// clue was taken, and a notification per fact is how a useful one gets
+// ignored — the same reasoning /hint uses for its second and third clue.
+roomsRouter.post(
+  '/:code/clue-field',
+  zValidator('json', z.object({
+    instanceId: z.number().int().positive(),
+    rank: z.number().int().positive(),
+    // Which fact. Validated against what the clue actually has to offer in
+    // revealClueField, not here: this only has to be a string.
+    key: z.string().min(1).max(40),
+  })),
+  async (c) => {
+    const room = mustFindRoom(c.req.param('code'))
+    const me = await participantFor(c, room)
+    if (!me) return c.json({ error: 'Not in this room' }, 403)
+    const { instanceId, rank, key } = c.req.valid('json')
+    try {
+      const result = revealClueField(instanceId, me, rank, key)
+      if (!result.replayed) announce(room.code, 'clue-field')
       return c.json(result)
     } catch (err) {
       return fail(err)

@@ -1152,6 +1152,14 @@ final class RoomStore {
         await act { seat in _ = try await API.initials(seat: seat, instanceId: instanceId, rank: rank) }
     }
 
+    /// Host only. One more fact on a clue that is already up.
+    func revealClueField(rank: Int, key: String) async {
+        guard let instanceId = round?.instanceId else { return }
+        await act { seat in
+            _ = try await API.clueField(seat: seat, instanceId: instanceId, rank: rank, key: key)
+        }
+    }
+
     // Ending the game used to leave the host sitting in the room it had just
     // ended: the server marked it ended, /state still returned it, and the
     // screen did not change. Ending a game means leaving it.

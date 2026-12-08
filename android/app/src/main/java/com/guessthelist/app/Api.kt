@@ -277,6 +277,13 @@ object Api {
         seat.token,
     )
 
+    /** Host only. One more fact on a clue that is already up. */
+    suspend fun clueField(seat: Seat, instanceId: Int, rank: Int, key: String): ClueFieldResult = post(
+        "api/rooms/${seat.code}/clue-field",
+        buildJsonObject { put("instanceId", instanceId); put("rank", rank); put("key", key) },
+        seat.token,
+    )
+
     /** The host's final say on a borderline answer: count it, in the player's
      *  own words, in the next free slot. */
     suspend fun allowGuess(seat: Seat, instanceId: Int, raw: String): AllowResult = post(

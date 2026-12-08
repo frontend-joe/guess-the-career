@@ -52,7 +52,9 @@ test('a clue appears when it was taken, not from the start', () => {
 
 test('a hint with no clue recorded does not break the fold', () => {
   const out = reduceEvents([LOG[0], ev(2, 100, 'hint', { rank: 3, clue: null })])
-  assert.deepEqual(out.hints, [{ rank: 3, clue: null, initials: null, tMs: 100 }])
+  assert.deepEqual(out.hints, [
+    { rank: 3, clue: null, initials: null, hidden: [], footballerId: null, tMs: 100 },
+  ])
 })
 
 // The initials are a second helping on a clue that is already up, so they
@@ -310,4 +312,49 @@ test('a country badge carries its flag, and nothing else does', () => {
   // The display is untouched: the flag is an addition, not a replacement, so
   // a client with no flag to draw still has the word.
   assert.equal(s.revealed.find((r) => r.rank === 2)?.display, 'Czech Republic')
+})
+
+// A clue is no longer one act: its first fact comes with it and the rest are
+// asked for one at a time, each its own event so the recording can show it
+// arriving at the moment the host gave it away.
+test('a clue fills in one fact at a time', () => {
+  const log = [
+    LOG[0],
+    ev(2, 100, 'hint', {
+      rank: 3,
+      clue: { nationality: 'Brazil' },
+      keys: ['nationality', 'position', 'club'],
+      footballerId: 88,
+    }),
+    ev(3, 200, 'clue_field', { rank: 3, key: 'club', value: 'AC Milan' }),
+  ]
+  // Mid-flight: one fact given, two still on offer.
+  const half = reduceEvents(log, 150)
+  assert.deepEqual(half.hints[0].clue, { nationality: 'Brazil' })
+  assert.deepEqual(half.hints[0].hidden, ['position', 'club'])
+
+  const whole = reduceEvents(log)
+  assert.deepEqual(whole.hints[0].clue, { nationality: 'Brazil', club: 'AC Milan' })
+  // Only what is left, and still in the order it should be offered in.
+  assert.deepEqual(whole.hints[0].hidden, ['position'])
+  assert.equal(whole.hints[0].footballerId, 88)
+})
+
+// A log written before clues could be drip-fed carries no keys, and its clue
+// arrived whole. Nothing is hidden on it, so an old recording replays with
+// every fact up, exactly as the room saw it.
+test('a clue from before this arrived whole', () => {
+  const out = reduceEvents([
+    LOG[0],
+    ev(2, 100, 'hint', { rank: 3, clue: { nationality: 'Brazil', club: 'AC Milan' } }),
+  ])
+  assert.deepEqual(out.hints[0].hidden, [])
+  assert.deepEqual(out.hints[0].clue, { nationality: 'Brazil', club: 'AC Milan' })
+})
+
+// Same rule the initials follow: an event for a slot with no clue on it is
+// dropped rather than inventing a hint to hang it off.
+test('a fact for a slot with no clue is dropped', () => {
+  const out = reduceEvents([LOG[0], ev(2, 100, 'clue_field', { rank: 3, key: 'club', value: 'Milan' })])
+  assert.deepEqual(out.hints, [])
 })

@@ -2311,6 +2311,53 @@ export interface TenableClue {
   fee?: string | null;
 }
 
+/**
+ * The order a clue's facts are given in, most useful first.
+ *
+ * It lives here rather than in each app because the server now decides which
+ * one arrives free with the clue and which ones the host has to ask for, and
+ * that decision has to be the same on every screen and in the recording.
+ *
+ * Transfer fields lead: on a transfer round they are the answer's whole
+ * context, and the career fields below them are mostly absent. Nationality
+ * before position before club is the order somebody would give them in if
+ * you asked them to describe a footballer without naming him.
+ */
+export const CLUE_FIELDS = [
+  "fee",
+  "fromClub",
+  "toClub",
+  "nationality",
+  "position",
+  "years",
+  "club",
+  "squadNumber",
+  "age",
+  // Never both: the writer sends one or the other, so a player who has died
+  // gets a fact that says so rather than an age he never reached.
+  "ageAtDeath",
+] as const;
+
+/**
+ * Which of a clue's facts are worth offering, in the order to offer them.
+ *
+ * A fact the question already gave away is not a clue — on "Italian forwards"
+ * the nationality and the position ARE the question — so those are dropped
+ * here rather than offered and then disappointing. So is a field the frozen
+ * clue has no value for.
+ */
+export function clueFieldsFor(
+  clue: Record<string, unknown> | null | undefined,
+  implied: string[],
+): string[] {
+  if (!clue) return [];
+  return CLUE_FIELDS.filter((key) => {
+    if (implied.includes(key)) return false;
+    const value = clue[key];
+    return value !== undefined && value !== null && value !== "";
+  });
+}
+
 // Anything the question already gives away is suppressed — no point "hinting"
 // the nationality on a Norway round.
 export function impliedCluesFor(type: string, params?: Record<string, string>): string[] {

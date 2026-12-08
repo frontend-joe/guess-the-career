@@ -210,6 +210,7 @@ fun BoardSection(model: RoomViewModel) {
             impliedClues = round.board.impliedClues,
             canReveal = model.isHost && round.isLive,
             onReveal = { model.takeInitials(rank) },
+            onRevealField = { key -> model.revealClueField(rank, key) },
             onDismiss = { showingClue = null },
         )
     }
@@ -231,6 +232,8 @@ private fun ClueDialog(
      *  host, in a round that is still being played. */
     canReveal: Boolean,
     onReveal: () -> Unit,
+    /** Hands over one more fact. The server decides what the key may be. */
+    onRevealField: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // Transfer fields first: on a transfer round they are the answer's whole
@@ -248,6 +251,12 @@ private fun ClueDialog(
     val rows = fields.mapNotNull { (key, label) ->
         if (impliedClues.contains(key)) null else hint?.display(key)?.let { label to it }
     }
+    // The facts this answer still has, which the host can hand over one at a
+    // time. The server decides what is on offer and in what order; this only
+    // has to put the labels on them.
+    val pending = (hint?.hidden ?: emptyList()).mapNotNull { key ->
+        fields.firstOrNull { it.first == key }?.let { key to it.second }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -262,6 +271,23 @@ private fun ClueDialog(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(label, color = Color.Gray, fontSize = 14.sp)
                         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    }
+                }
+                // What is given sits above what is not, so the dialog reads
+                // as a clue filling in rather than a form with gaps. Each of
+                // these is spent the moment it is pressed: a button for the
+                // host, and for everybody else the fact that there IS one —
+                // a clue the room cannot tell is there is a clue nobody will
+                // think to ask for.
+                pending.forEach { (key, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, color = Color.Gray, fontSize = 14.sp)
+                        if (canReveal) Button(onClick = { onRevealField(key) }) { Text("Reveal") }
+                        else Text("Hidden", color = Color.DarkGray, fontSize = 15.sp)
                     }
                 }
                 // The one clue the host decides on at the time. Everything
@@ -284,7 +310,7 @@ private fun ClueDialog(
                         else -> Text("Hidden", color = Color.DarkGray, fontSize = 15.sp)
                     }
                 }
-                if (rows.isEmpty()) {
+                if (rows.isEmpty() && pending.isEmpty()) {
                     Text(
                         "Everything else known about this one is already in the question.",
                         color = Color.Gray,

@@ -327,12 +327,47 @@ private struct ClueSheet: View {
         ("ageAtDeath", "Age at death"),
     ]
 
+    /// The facts the room has been given, in the order the server gives them.
     private var rows: [(String, String)] {
         Self.fields.compactMap { key, label in
             // A clue that restates the question is not a clue: if the round is
             // "Italian forwards", nationality and position are already known.
             guard !impliedClues.contains(key), let value = hint?.clue?[key]?.display else { return nil }
             return (label, value)
+        }
+    }
+
+    /// The facts this answer still has, which the host can hand over one at a
+    /// time. The server decides what is on offer; this only has to put the
+    /// labels on them, in the order it was sent.
+    private var pending: [(String, String)] {
+        (hint?.hidden ?? []).compactMap { key in
+            guard let label = Self.fields.first(where: { $0.0 == key })?.1 else { return nil }
+            return (key, label)
+        }
+    }
+
+    /// A fact that has not been given away yet: a button for the host, and
+    /// for everybody else the fact that there IS one.
+    ///
+    /// Said rather than left out, for the same reason the initials row is:
+    /// the room should be able to see what is left to ask the host for. A
+    /// clue they cannot tell is there is a clue nobody will think to want.
+    private func pendingRow(key: String, label: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            if canReveal {
+                Button("Reveal") {
+                    Task { await store.revealClueField(rank: rank, key: key) }
+                }
+                .font(.body(13, weight: .semibold))
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            } else {
+                Text("Hidden").font(.body(15)).foregroundStyle(.tertiary)
+            }
         }
     }
 
@@ -377,8 +412,13 @@ private struct ClueSheet: View {
                         Text(value).font(.body(15, weight: .semibold))
                     }
                 }
+                // What is given sits above what is not, so the sheet reads
+                // as a clue that is filling in rather than a form with gaps.
+                ForEach(pending, id: \.0) { key, label in
+                    pendingRow(key: key, label: label)
+                }
                 initialsRow
-                if rows.isEmpty {
+                if rows.isEmpty && pending.isEmpty {
                     Text("Everything else known about this one is already in the question.")
                         .font(.body(12))
                         .foregroundStyle(.secondary)

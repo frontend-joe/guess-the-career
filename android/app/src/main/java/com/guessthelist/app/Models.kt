@@ -103,6 +103,14 @@ data class TakenHint(
      *  Null means "not given away", not "this round cannot" — and defaulted
      *  so a phone on an older build than the server still decodes a board. */
     val initials: String? = null,
+    /** Facts this answer has that the room has not been given yet, in the
+     *  order to offer them.
+     *
+     *  Keys, never values: "there is a position clue here" gives nothing
+     *  away, which is what makes it safe on every phone in the room rather
+     *  than only the host's. Defaulted so a phone on an older build than the
+     *  server still decodes a board, and empty on a clue that arrived whole. */
+    val hidden: List<String> = emptyList(),
     val tMs: Int = 0,
 ) {
     fun display(key: String): String? {
@@ -113,6 +121,13 @@ data class TakenHint(
         return text.ifEmpty { null }
     }
 }
+
+@Serializable
+data class ClueFieldResult(
+    val rank: Int = 0,
+    val stateVersion: Int = 0,
+    val replayed: Boolean = false,
+)
 
 @Serializable
 data class InitialsResult(
