@@ -253,6 +253,30 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
 
     // MARK: State
 
+    /**
+     * Take a snapshot the server built and make it the board on screen.
+     *
+     * Its own method because a poll is no longer the only thing that brings
+     * one: a guess now comes back WITH the board it changed, which is the
+     * round trip the guesser was waiting through. Both paths have to apply
+     * it identically — the version gate above all, or a snapshot arriving
+     * out of order would walk the board backwards.
+     */
+    private fun apply(next: RoomState) {
+        if (next.stateVersion < version) return
+        version = next.stateVersion
+        state = next
+        noteSweep()
+        noteDiscovery()
+        // The host ended it. Everyone else finds out here, on the next poll
+        // or the next broadcast, rather than staying in a room that no
+        // longer exists.
+        if (next.status == "ended") {
+            error = "The host ended the game."
+            leave(announce = false)
+        }
+    }
+
     suspend fun refresh() {
         val current = seat ?: return
         try {
@@ -278,18 +302,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             // state the version describes, and a poll that arrives with
             // nothing new to say still carries fresh dots.
             if (!videoEnabled) typingFromPoll = next.typing
-            if (next.stateVersion < version) return
-            version = next.stateVersion
-            state = next
-            noteSweep()
-            noteDiscovery()
-            // The host ended it. Everyone else finds out here, on the next
-            // poll or the next broadcast, rather than staying in a room that
-            // no longer exists.
-            if (next.status == "ended") {
-                error = "The host ended the game."
-                leave(announce = false)
-            }
+            apply(next)
         } catch (failure: Api.Failure) {
             if (failure.isGone) {
                 error = "That room is no longer available."
@@ -886,11 +899,27 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     fun guess(raw: String) {
         stoppedTyping()
         val instanceId = round?.instanceId ?: return
-        act {
-            val result = Api.guess(it, instanceId, raw)
-            lastGuess = result
-            noteRejected(result, raw)
-            showGuessToast(result, raw)
+        val current = seat ?: return
+        error = null
+        viewModelScope.launch {
+            try {
+                val result = Api.guess(current, instanceId, raw)
+                lastGuess = result
+                noteRejected(result, raw)
+                showGuessToast(result, raw)
+                // The chip is drawn from the board, and the board now rides
+                // back on the answer. It used to take a second round trip to
+                // fetch — most of a second, on a phone, of nothing happening
+                // after you hit send, for a board the server had already
+                // built.
+                //
+                // Still a refresh when it is absent, because a phone can be
+                // newer than the server it is talking to.
+                val next = result.state
+                if (next != null) apply(next) else refresh()
+            } catch (e: Exception) {
+                error = e.message
+            }
         }
     }
 

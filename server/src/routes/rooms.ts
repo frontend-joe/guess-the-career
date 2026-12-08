@@ -526,7 +526,34 @@ roomsRouter.post(
       // two slots at once, which steps over the last-slot ping and lands
       // here instead.
       if (result.complete && !result.replayed) notifyIfComplete(room, me)
-      return c.json(result)
+
+      // The board, on the reply that changed it.
+      //
+      // The chip the guesser is watching for is drawn from the board rather
+      // than from this result — deliberately, because there is exactly one
+      // fold from the event log to a board and a client that built its own
+      // would be a second one. But that meant the chip cost TWO round trips:
+      // this one, and the GET /state it triggers afterwards. On a phone that
+      // is most of a second of nothing after you hit send, for a board the
+      // server had already finished building before it answered.
+      //
+      // So the poll's own snapshot rides back here. Same fold, same shape,
+      // same per-participant extras — the client applies it exactly as it
+      // applies a poll, and the extra request disappears. The room row is
+      // re-read because the guess moved the version, and a snapshot stamped
+      // with the version from before it would have every later broadcast
+      // look like old news.
+      const after = roomByCode(room.code) ?? room
+      return c.json({
+        ...result,
+        state: {
+          ...roomState(after),
+          participantId: me.id,
+          role: me.role,
+          typing: typingIn(room.id, me.id),
+          participantToken: await signParticipantToken(room.id, me.id),
+        },
+      })
     } catch (err) {
       return fail(err)
     }

@@ -480,16 +480,7 @@ final class RoomStore {
             // state the version describes, and a poll that arrives with
             // nothing new to say still carries fresh dots.
             if !videoEnabled { typingFromPoll = next.typing ?? [] }
-            guard next.stateVersion >= version else { return }
-            version = next.stateVersion
-            state = next
-            // The host ended it. Everyone else finds out here, on the next
-            // poll or the next broadcast, rather than staying in a room that
-            // no longer exists.
-            if next.status == "ended" {
-                error = "The host ended the game."
-                await exit(announce: false)
-            }
+            await apply(next)
         } catch let failure as API.Failure where failure.isGone {
             error = "That room is no longer available."
             await exit(announce: false)
@@ -501,6 +492,26 @@ final class RoomStore {
             error = "Reconnecting\u{2026}"
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// Take a snapshot the server built and make it the board on screen.
+    ///
+    /// Its own method because a poll is no longer the only thing that brings
+    /// one: a guess now comes back WITH the board it changed, which is the
+    /// round trip the guesser was waiting through. Both paths have to apply
+    /// it identically — the version gate above all, or a snapshot arriving
+    /// out of order would walk the board backwards.
+    private func apply(_ next: RoomState) async {
+        guard next.stateVersion >= version else { return }
+        version = next.stateVersion
+        state = next
+        // The host ended it. Everyone else finds out here, on the next
+        // poll or the next broadcast, rather than staying in a room that
+        // no longer exists.
+        if next.status == "ended" {
+            error = "The host ended the game."
+            await exit(announce: false)
         }
     }
 
@@ -967,14 +978,23 @@ final class RoomStore {
 
     func guess(_ raw: String) async {
         stoppedTyping()
-        guard let instanceId = round?.instanceId else { return }
-        await act { [weak self] seat in
+        guard let instanceId = round?.instanceId, let seat else { return }
+        error = nil
+        do {
             let result = try await API.guess(seat: seat, instanceId: instanceId, raw: raw)
-            await MainActor.run {
-                self?.lastGuess = result
-                self?.noteRejected(result, raw: raw)
-                self?.showGuessToast(result, raw: raw)
-            }
+            lastGuess = result
+            noteRejected(result, raw: raw)
+            showGuessToast(result, raw: raw)
+            // The chip is drawn from the board, and the board now rides back
+            // on the answer. It used to take a second round trip to fetch —
+            // most of a second, on a phone, of nothing happening after you
+            // hit send, for a board the server had already built.
+            //
+            // Still a refresh when it is absent, because a phone can be
+            // newer than the server it is talking to.
+            if let next = result.state { await apply(next) } else { await refresh() }
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

@@ -298,6 +298,10 @@ data class GuessResult(
     val replayed: Boolean = false,
     val stateVersion: Int = 0,
     val complete: Boolean = false,
+    /** The board this guess just changed, as the poll would have returned it
+     *  a round trip later. Defaulted so a phone on an older build than the
+     *  server — and one talking to a server older than this — still decodes. */
+    val state: RoomState? = null,
 )
 
 @Serializable

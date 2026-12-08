@@ -326,6 +326,10 @@ struct GuessResult: Codable {
     let replayed: Bool
     let stateVersion: Int
     let complete: Bool
+    /// The board this guess just changed, as the poll would have returned
+    /// it a round trip later. Optional so a phone on an older build than the
+    /// server — and one talking to a server older than this — still decodes.
+    let state: RoomState?
 }
 
 struct LivekitCredentials: Codable {
