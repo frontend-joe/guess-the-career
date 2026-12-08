@@ -285,3 +285,47 @@ test('the round ending stops everything waiting', () => {
   const s = reduceEvents([...CHECKING, ev(4, 20000, 'round_end', { reason: 'gave_up' })])
   assert.equal(s.guesses[0].checking, false)
 })
+
+// ── Who a near miss was ─────────────────────────────────────────────────────
+//
+// A near miss is the one player a round names out loud who appears nowhere on
+// screen: he is below the board, so there is no row to tap. The chip is the
+// only way to him, and it can only get there if the fold carries his id.
+
+test('a near miss carries the footballer the chip opens', () => {
+  const s = reduceEvents([
+    ev(1, 0, 'round_start', { title: 'Z surnames', target: 10, ordered: true }),
+    ev(2, 1000, 'guess', { raw: 'Zenden', verdict: 'near', matchedRank: 14, footballerId: 820 }, 7),
+  ])
+  assert.equal(s.guesses[0].verdict, 'near')
+  assert.equal(s.guesses[0].footballerId, 820)
+})
+
+test('a miss corrected into a near miss picks up the footballer with the verdict', () => {
+  // The two ways a chip turns orange must leave it in the same state. One is
+  // the guess landing near; the other is placeInTail rewriting the tail
+  // minutes later, and a chip that could be opened only when you happened to
+  // be close in the first place would be the inconsistency nobody reports.
+  const s = reduceEvents([
+    ev(1, 0, 'round_start', { title: 'Serie A, surnames starting I', target: 10, ordered: true }),
+    ev(2, 1000, 'guess', { raw: 'Iling-Junior', verdict: 'miss', matchedRank: null }, 7),
+    ev(3, 9000, 'near_miss', {
+      name: 'Samuel Iling-Junior', rank: 13, value: 66, footballerId: 4211,
+      neared: ['Iling-Junior'],
+    }),
+  ])
+  assert.equal(s.guesses[0].verdict, 'near')
+  assert.equal(s.guesses[0].matchedRank, 13)
+  assert.equal(s.guesses[0].footballerId, 4211)
+})
+
+test('a miss names nobody, and an old log reads back without one', () => {
+  const s = reduceEvents([
+    ev(1, 0, 'round_start', { title: 'Z surnames', target: 10, ordered: true }),
+    ev(2, 1000, 'guess', { raw: 'Nobody', verdict: 'miss', matchedRank: null }, 7),
+    // Logged before the server recorded it: a near miss with no id at all.
+    ev(3, 2000, 'guess', { raw: 'Zenden', verdict: 'near', matchedRank: 14 }, 7),
+  ])
+  assert.equal(s.guesses[0].footballerId, null)
+  assert.equal(s.guesses[1].footballerId, null)
+})

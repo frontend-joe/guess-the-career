@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,15 @@ fun PlayerCardDialog(
     /** Shown while the card loads, so the dialog opens with the name on it
      *  rather than a title that arrives half a second later. */
     name: String,
+    /** Where this player placed on the board that turned them down — "13th
+     *  (4 goals)" — for a card opened from a near-miss chip. Null everywhere
+     *  else: a row on the board is already standing at its own rank, and
+     *  saying it again under the name would be the board reading itself back.
+     *
+     *  Drawn above the career and outside the loaded card, because it is
+     *  known the moment the dialog opens and is still true when nothing
+     *  loads at all. */
+    placing: String? = null,
     onDismiss: () -> Unit,
 ) {
     var card by remember(footballerId) { mutableStateOf<FootballerCard?>(null) }
@@ -94,6 +104,8 @@ fun PlayerCardDialog(
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
 
+                if (!placing.isNullOrEmpty()) NearMissBanner(placing)
+
                 when {
                     card != null -> card?.let { loaded ->
                         BioRow("Full name", loaded.fullName)
@@ -120,6 +132,33 @@ fun PlayerCardDialog(
             }
         }
     }
+}
+
+/**
+ * The one thing the board never says out loud: how close that was.
+ *
+ * Amber, like the chip it was opened from, so the two read as the same fact
+ * seen twice rather than as two different claims about the player.
+ */
+@Composable
+private fun NearMissBanner(placing: String) {
+    val amber = Color(0xFFFBBF24)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(amber.copy(alpha = 0.14f))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "$placing \u2014 just below the board",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = amber,
+        )
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 }
 
 @Composable

@@ -34,22 +34,8 @@ struct GuessFeedView: View {
     /// it is what the typing chip is drawn in.
     private static let waitingColour = Color.white.opacity(0.45)
 
-    /// Fixed, because the tooltip is positioned by its centre and one line of
-    /// text at a known size has a known height. Measuring it would cost a
-    /// frame of the tooltip in the wrong place.
-    private static let tipHeight: CGFloat = 26
-    /// Room for the arrow, and a hair of air above the chip.
-    private static let tipGap: CGFloat = 8
-
-    /// Which chip is showing its placing. The log index, so it stays with the
-    /// guess it was opened on as later ones arrive and push the row along.
-    @State private var tipFor: Int?
-    /// Whose career is open, opened from a chip that scored.
+    /// Whose career is open, opened from a chip the round could name.
     @State private var showingPlayer: PlayerSheet?
-    /// The tooltip's own width, measured so it can be kept on screen. Zero
-    /// until the first layout, which clamps to nothing — right, since a
-    /// tooltip of no width cannot overhang an edge.
-    @State private var tipWidth: CGFloat = 0
 
     /// A guess plus its place in the round's log. The log is append-only, so
     /// the index is a stable identity — which is what lets SwiftUI animate an
@@ -66,6 +52,9 @@ struct GuessFeedView: View {
         let id: Int
         let footballerId: Int?
         let name: String
+        /// Set only for a near miss, where how close it was is the thing the
+        /// board never says. See PlayerCardSheet.placing.
+        var placing: String? = nil
     }
 
     private var items: [Item] {
@@ -100,13 +89,6 @@ struct GuessFeedView: View {
 
                     ForEach(items) { item in
                         pill(item.guess)
-                            // Only a near miss has anything to say: it is the
-                            // one verdict where the board gives no feedback at
-                            // all, and "how close was that?" is the question
-                            // the whole room asks out loud.
-                            .anchorPreference(key: ChipAnchors.self, value: .bounds) {
-                                item.guess.verdict == "near" ? [item.id: $0] : [:]
-                            }
                             .onTapGesture { tap(item) }
                             .transition(
                                 reduceMotion
@@ -137,76 +119,44 @@ struct GuessFeedView: View {
         }
         .frame(height: Self.height)
         .background(BoardStyle.background)
-        // Drawn above the band, over the faces. The feed is 50pt and the
-        // tooltip does not fit inside it — and should not, since a label that
-        // pushed the row around would move the chip it is pointing at.
-        .overlayPreferenceValue(ChipAnchors.self) { anchors in
-            GeometryReader { proxy in
-                if let id = tipFor, let anchor = anchors[id], let guess = guess(at: id) {
-                    let chip = proxy[anchor]
-                    tooltip(placing(guess))
-                        .fixedSize()
-                        .background(
-                            GeometryReader { g in
-                                Color.clear.preference(key: TipWidth.self, value: g.size.width)
-                            }
-                        )
-                        .position(
-                            x: clamped(chip.midX, within: proxy.size.width),
-                            y: -(Self.tipGap + Self.tipHeight / 2)
-                        )
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .scale(scale: 0.85, anchor: .bottom).combined(with: .opacity)
-                        )
-                }
-            }
-            // The chip underneath takes the tap that closes it, and a tooltip
-            // that swallowed touches would sit over a face holding a finger
-            // off the person behind it.
-            .allowsHitTesting(false)
-            .onPreferenceChange(TipWidth.self) { tipWidth = $0 }
-            .animation(
-                reduceMotion ? .easeOut(duration: 0.15)
-                             : .spring(response: 0.28, dampingFraction: 0.78),
-                value: tipFor
-            )
-        }
-        // Long enough to read five characters and a number, and gone before
-        // it can sit over somebody's face for the recording.
-        .task(id: tipFor) {
-            guard tipFor != nil else { return }
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            tipFor = nil
-        }
-        // A new round is a new log, so the index it was anchored to means
-        // something else now.
-        .onChange(of: store.round?.instanceId) { tipFor = nil }
         .sheet(item: $showingPlayer) { player in
-            PlayerCardSheet(footballerId: player.footballerId, name: player.name)
+            PlayerCardSheet(
+                footballerId: player.footballerId,
+                name: player.name,
+                placing: player.placing
+            )
                 .presentationDragIndicator(.visible)
         }
     }
 
     /// What a chip does when it is tapped, which depends on what it was.
     ///
-    /// A near miss shows its placing: that is the one verdict the board gives
-    /// no feedback at all for, and "how close was that?" is the question the
-    /// room asks out loud.
-    ///
     /// A hit opens the career of the player it put on the board — the same
     /// card the row itself opens, reached from the other end. The chip is
     /// where you are already looking when the name lands, and it survives the
     /// row scrolling away under a long round.
+    ///
+    /// A near miss opens the same card, for the player the round had but the
+    /// board did not: he is nowhere on screen, so the chip is the ONLY way to
+    /// find out who you nearly said. The placing rides along on the card,
+    /// where it used to be a tooltip over the faces — one tap, one
+    /// destination, and the number keeps its sentence instead of floating
+    /// unattached above a chip for four seconds.
     ///
     /// Everything else does nothing, because there is nothing to say: a wrong
     /// answer names nobody the board knows.
     private func tap(_ item: Item) {
         switch item.guess.verdict {
         case "near":
-            tipFor = tipFor == item.id ? nil : item.id
+            // The raw is the placeholder, not the answer: the card replaces
+            // it with the recorded name as soon as it loads. The board cannot
+            // supply one — a near miss is below it and has no row.
+            showingPlayer = PlayerSheet(
+                id: item.id,
+                footballerId: item.guess.footballerId,
+                name: item.guess.raw,
+                placing: placing(item.guess)
+            )
         case "hit":
             // Opened even when the board cannot say who was found — an older
             // log with no rank on it, a row with no footballer behind it. The
@@ -236,14 +186,6 @@ struct GuessFeedView: View {
         items.first { $0.id == id }?.guess
     }
 
-    /// Kept clear of both edges, so a chip at the end of the row does not get
-    /// a tooltip hanging half off the screen.
-    private func clamped(_ x: CGFloat, within width: CGFloat) -> CGFloat {
-        let margin = tipWidth / 2 + 10
-        guard width > margin * 2 else { return width / 2 }
-        return min(max(x, margin), width - margin)
-    }
-
     /// "12th (4 goals)", or just the placing when the round was played before
     /// the server logged the number.
     private func placing(_ guess: ReplayGuess) -> String {
@@ -266,23 +208,6 @@ struct GuessFeedView: View {
         let word = unit?.isEmpty == false ? unit! : metric
         let number = String(safeInt(value))
         return word.isEmpty ? number : "\(number) \(word)"
-    }
-
-    private func tooltip(_ text: String) -> some View {
-        VStack(spacing: 0) {
-            Text(text)
-                .font(.body(13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .frame(height: Self.tipHeight)
-                .background(Capsule().fill(Color.orange.opacity(0.92)))
-            // Pointing at the chip it belongs to. Without it the label floats
-            // over the faces attached to nothing.
-            Arrow()
-                .fill(Color.orange.opacity(0.92))
-                .frame(width: 10, height: 5)
-        }
-        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
     }
 
     /// The same pill a guess gets, in the one colour no verdict uses. It has
@@ -351,8 +276,8 @@ struct GuessFeedView: View {
                 .fill(colour.opacity(0.16))
                 .overlay(Capsule().strokeBorder(colour.opacity(0.35), lineWidth: 1))
         )
-        // The placing is read out rather than hidden behind a tap: a tooltip
-        // nobody can see is not a thing VoiceOver should make you hunt for.
+        // The placing is read out rather than left to the card: a number
+        // behind a tap is not a thing VoiceOver should make you hunt for.
         .accessibilityLabel(
             [
                 name,
@@ -364,36 +289,8 @@ struct GuessFeedView: View {
                 .filter { !$0.isEmpty }
                 .joined(separator: ", ")
         )
-        .accessibilityHint(guess.verdict == "hit" ? "Opens their career" : "")
-    }
-}
-
-/// Where each near-miss chip is, in the band's own space, so the tooltip can
-/// be drawn above it wherever the row has been scrolled to.
-private struct ChipAnchors: PreferenceKey {
-    static let defaultValue: [Int: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-private struct TipWidth: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 { value = next }
-    }
-}
-
-/// A downward triangle. Five points tall, which is as much as a 26pt label
-/// can carry without the tail looking like a separate object.
-private struct Arrow: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        p.closeSubpath()
-        return p
+        .accessibilityHint(
+            guess.verdict == "hit" || guess.verdict == "near" ? "Opens their career" : ""
+        )
     }
 }

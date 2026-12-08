@@ -19,6 +19,15 @@ struct PlayerCardSheet: View {
     /// Shown while the card loads, so the sheet opens with the name already
     /// on it rather than a title that arrives half a second later.
     let name: String
+    /// Where this player placed on the board that turned them down — "13th
+    /// (4 goals)" — for a card opened from a near-miss chip. Nil everywhere
+    /// else: a row on the board is already standing at its own rank, and
+    /// saying it again under the name would be the board reading itself back.
+    ///
+    /// Drawn above the career rather than beside the name, and outside the
+    /// loaded card, because it is known the instant the sheet opens and is
+    /// still true when nothing loads at all.
+    var placing: String? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var card: FootballerCard?
@@ -28,6 +37,9 @@ struct PlayerCardSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
+                    if let placing, !placing.isEmpty {
+                        nearMiss(placing)
+                    }
                     if let card {
                         bio(card)
                         // The order a career happened in. Youth only
@@ -77,6 +89,25 @@ struct PlayerCardSheet: View {
     }
 
     // MARK: - Pieces
+
+    /// The one thing the board never says out loud: how close that was.
+    ///
+    /// Orange, like the chip it was opened from, so the two read as the same
+    /// fact seen twice rather than as two different claims about the player.
+    private func nearMiss(_ placing: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.right.circle.fill")
+            Text("\(placing) — just below the board")
+                .font(.body(13, weight: .semibold))
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Color.orange)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.14))
+        .overlay(alignment: .bottom) { Divider() }
+    }
 
     private func message(_ text: String) -> some View {
         Text(text)

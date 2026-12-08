@@ -76,6 +76,11 @@ data class ReplayGuess(
      *  the server logged it has none, and the chip shows the placing alone. */
     val value: Double? = null,
     val unit: String? = null,
+    /** Which footballer a near miss turned out to be, so the chip can open
+     *  his career — the one player in a round who gets named out loud and
+     *  appears nowhere on screen. Null on a miss, which matched nobody, and
+     *  on any round played before the server logged it. */
+    val footballerId: Int? = null,
     /** The server has gone to Wikipedia about this name and has not come
      *  back. Null on a phone older than the server and on a round played
      *  before this existed — both of which mean "not waiting". */

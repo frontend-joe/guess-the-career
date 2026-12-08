@@ -11,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +90,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -107,14 +105,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -126,7 +118,6 @@ import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.sin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Every control in the room is this across, so the row reads as one set of
@@ -918,24 +909,10 @@ private fun GuessFeed(model: RoomViewModel) {
         listState.animateScrollToItem(0)
     }
 
-    // Which chip is showing its placing. The log index, so it stays with the
-    // guess it was opened on as later ones arrive and push the row along.
-    var tipFor by remember { mutableStateOf<Int?>(null) }
-    // Long enough to read five characters and a number, and gone before it
-    // can sit over somebody's face for the recording.
-    LaunchedEffect(tipFor) {
-        if (tipFor != null) {
-            delay(4_000)
-            tipFor = null
-        }
-    }
-    // A new round is a new log, so the index it was anchored to means
-    // something else now.
-    LaunchedEffect(model.round?.instanceId) { tipFor = null }
-
-    // Whose career is open, opened from a chip that scored. The footballer id
-    // may be null — see the tap below — so the name travels with it.
-    var showingPlayer by remember { mutableStateOf<Pair<Int?, String>?>(null) }
+    // Whose career is open, opened from a chip the round could name. The
+    // footballer id may be null — see the tap below — so the name travels
+    // with it, and so does the placing a near miss wants on the card.
+    var showingPlayer by remember { mutableStateOf<ChipCard?>(null) }
 
     LazyRow(
         state = listState,
@@ -970,29 +947,33 @@ private fun GuessFeed(model: RoomViewModel) {
                 GuessPill(
                     model = model,
                     guess = guess,
-                    tipShown = tipFor == feed[i].index,
-                    // A near miss shows its placing: that is the one verdict
-                    // the board gives no feedback at all for. A hit opens the
-                    // career of the player it put on the board — the same
-                    // card the row itself opens, reached from the other end.
-                    // The chip is where you are already looking when the name
-                    // lands, and it outlives the row scrolling away. Anything
-                    // else names nobody the board knows, so it does nothing.
+                    // A hit opens the career of the player it put on the
+                    // board — the same card the row itself opens, reached
+                    // from the other end. A near miss opens the same card for
+                    // the player the round had but the board did not: he is
+                    // nowhere on screen, so the chip is the ONLY way to find
+                    // out who you nearly said, and the placing rides along on
+                    // the card. Anything else names nobody the board knows,
+                    // so it does nothing.
                     tappable = guess.verdict == "near" || guess.verdict == "hit",
                     onTap = {
-                        if (guess.verdict == "hit") {
-                            // Opened even when the board cannot say who was
-                            // found — an older log with no rank on it, a row
-                            // with no footballer behind it. The card says it
-                            // knows nothing, which is worse than the career
-                            // and far better than a tap that does nothing.
-                            // BoardSection takes the same line for the row.
+                        // Opened even when the board cannot say who it was —
+                        // an older log with no footballer on it, a row with
+                        // no footballer behind it. The card says it knows
+                        // nothing, which is worse than the career and far
+                        // better than a tap that does nothing. BoardSection
+                        // takes the same line for the row.
+                        showingPlayer = if (guess.verdict == "hit") {
                             val found = guess.matchedRank?.let { rank ->
                                 model.round?.board?.revealed?.firstOrNull { it.rank == rank }
                             }
-                            showingPlayer = found?.footballerId to (found?.name ?: guess.raw)
+                            ChipCard(found?.footballerId, found?.name ?: guess.raw, null)
                         } else {
-                            tipFor = if (tipFor == feed[i].index) null else feed[i].index
+                            // The raw is the placeholder, not the answer: the
+                            // card replaces it with the recorded name as soon
+                            // as it loads. The board cannot supply one — a
+                            // near miss is below it and has no row.
+                            ChipCard(guess.footballerId, guess.raw, placing(model, guess))
                         }
                     },
                 )
@@ -1000,8 +981,13 @@ private fun GuessFeed(model: RoomViewModel) {
         }
     }
 
-    showingPlayer?.let { (id, name) ->
-        PlayerCardDialog(footballerId = id, name = name, onDismiss = { showingPlayer = null })
+    showingPlayer?.let { card ->
+        PlayerCardDialog(
+            footballerId = card.footballerId,
+            name = card.name,
+            placing = card.placing,
+            onDismiss = { showingPlayer = null },
+        )
     }
 }
 
@@ -1040,7 +1026,6 @@ private fun TypingChip(modifier: Modifier = Modifier) {
 private fun GuessPill(
     model: RoomViewModel,
     guess: ReplayGuess,
-    tipShown: Boolean,
     /** Whether this verdict has anywhere to go. Decided by the caller, which
      *  is also the thing that knows what the tap should do. */
     tappable: Boolean,
@@ -1053,10 +1038,6 @@ private fun GuessPill(
     val waiting = guess.checking == true
     val colour = if (waiting) WAITING_COLOUR else verdictColour(guess.verdict)
     val name = model.displayNameOfParticipant(guess.byParticipantId)
-    // Only a near miss has anything to say: it is the one verdict where the
-    // board gives no feedback at all, and "how close was that?" is the
-    // question the whole room asks out loud.
-    val near = guess.verdict == "near"
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1102,14 +1083,6 @@ private fun GuessPill(
                 strokeWidth = 1.5.dp,
             )
         }
-
-        if (near && tipShown) {
-            // A Popup rather than an overlay inside the row: the band is 50dp
-            // and a LazyRow clips, so anything drawn in place would be cut off
-            // at the top edge. A popup is positioned against the chip's bounds
-            // in window space and escapes both.
-            NearMissTip(placing(model, guess))
-        }
     }
 }
 
@@ -1135,67 +1108,22 @@ private fun stat(model: RoomViewModel, value: Double, unit: String?): String? {
     return if (word.isEmpty()) number else "$number $word"
 }
 
-private val TIP_GAP = 8.dp
-private val TIP_MARGIN = 10.dp
-
-@Composable
-private fun NearMissTip(text: String) {
-    val gap = with(LocalDensity.current) { TIP_GAP.roundToPx() }
-    val margin = with(LocalDensity.current) { TIP_MARGIN.roundToPx() }
-    val colour = Color(0xFFFBBF24)
-
-    Popup(
-        popupPositionProvider = remember(gap, margin) {
-            object : PopupPositionProvider {
-                override fun calculatePosition(
-                    anchorBounds: IntRect,
-                    windowSize: IntSize,
-                    layoutDirection: LayoutDirection,
-                    popupContentSize: IntSize,
-                ): IntOffset {
-                    val centred = anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2
-                    // Kept clear of both edges, so a chip at the end of the
-                    // row does not get a tooltip hanging half off the screen.
-                    val limit = windowSize.width - popupContentSize.width - margin
-                    val x = if (limit < margin) margin else centred.coerceIn(margin, limit)
-                    return IntOffset(x, anchorBounds.top - popupContentSize.height - gap)
-                }
-            }
-        },
-        // Non-focusable: a tooltip that took focus would put the keyboard
-        // away mid-round. It closes on a second tap or on its own.
-        properties = PopupProperties(focusable = false),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                maxLines = 1,
-                modifier = Modifier
-                    .height(26.dp)
-                    .clip(CircleShape)
-                    .background(colour.copy(alpha = 0.92f))
-                    .padding(horizontal = 12.dp)
-                    .wrapContentHeight(),
-            )
-            // Pointing at the chip it belongs to. Without it the label floats
-            // over the faces attached to nothing.
-            Canvas(Modifier.size(width = 10.dp, height = 5.dp)) {
-                drawPath(
-                    Path().apply {
-                        moveTo(0f, 0f)
-                        lineTo(size.width, 0f)
-                        lineTo(size.width / 2f, size.height)
-                        close()
-                    },
-                    colour.copy(alpha = 0.92f),
-                )
-            }
-        }
-    }
-}
+/**
+ * A career the guess feed has opened, and what the card should say about it.
+ *
+ * A triple of nullables was what this used to be, and the one thing a Pair
+ * could not grow was the placing.
+ */
+private data class ChipCard(
+    /** Null when the round can name nobody — an older log, or an answer with
+     *  no footballer behind it. The card opens anyway and says so. */
+    val footballerId: Int?,
+    /** Shown until the card loads. The recorded name where the board has one,
+     *  otherwise the text somebody typed. */
+    val name: String,
+    /** Set only for a near miss. See PlayerCardDialog.placing. */
+    val placing: String?,
+)
 
 /** The colour of no verdict. Deliberately not one of the four — a chip that is
  *  waiting must not look like an answer, and grey is the only thing in this

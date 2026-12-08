@@ -1205,6 +1205,13 @@ export function submitGuess(
       // whole room's, and the recording's.
       value: match?.value ?? null,
       unit: match?.unit ?? null,
+      // Who the guess turned out to be, so a near miss can open his career
+      // from the chip. Logged on every verdict that matched a row rather
+      // than only on 'near', because a verdict can be corrected afterwards —
+      // placeInTail turns misses orange, and a guess that was already near
+      // when it landed must carry the same thing as one that became near a
+      // minute later. See ReplayGuess.footballerId.
+      footballerId: match?.footballer_id ?? null,
       // Only when there was more than one, so an ordinary guess writes the
       // payload it always wrote. Present means "this was a sweep", and the
       // replay does not have to count reveals sharing a timestamp to guess

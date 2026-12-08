@@ -58,6 +58,14 @@ export interface ReplayGuess {
   /// rather than with a wrong one.
   value: number | null
   unit: string | null
+  /// Which footballer a near miss turned out to be, so the chip can open his
+  /// career from the feed — the same card the board row opens, reached from
+  /// the end of the round that did NOT put him up there.
+  ///
+  /// Only a verdict that matched an answer row has one. A miss matched
+  /// nothing, so there is nobody to name, and a hit is already reachable
+  /// through the row it filled.
+  footballerId: number | null
   tMs: number
   byParticipantId: number | null
   /**
@@ -245,11 +253,12 @@ function nearMiss(state: BoardState, p: Record<string, unknown>): void {
   const rank = nullableNum(p.rank)
   const value = nullableNum(p.value)
   const unit = nullableStr(p.unit)
+  const footballerId = nullableNum(p.footballerId)
   state.guesses = state.guesses.map((g) =>
     // A guess already scored higher than this keeps what it had: a hit is not
     // demoted by a fact about somebody else's chip.
     neared.has(g.raw) && g.verdict === 'miss'
-      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, checking: false }
+      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, footballerId, checking: false }
       : g,
   )
 }
@@ -432,6 +441,11 @@ export function reduceEvents(
           matchedRank: nullableNum(p.matchedRank),
           value: nullableNum(p.value),
           unit: typeof p.unit === 'string' && p.unit !== '' ? p.unit : null,
+          // Null on every guess logged before the server recorded it, which
+          // is why the chip decides it is tappable from this rather than from
+          // the verdict: an old near miss reads back without a career to open
+          // rather than with a tap that goes nowhere.
+          footballerId: nullableNum(p.footballerId),
           tMs: e.t_ms,
           byParticipantId: e.actor_participant_id,
           // Set by the lookup event that follows, never by the guess itself:
