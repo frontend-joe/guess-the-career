@@ -65,11 +65,6 @@ struct ReplayGuess: Codable, Equatable {
     /// placing on its own.
     let value: Double?
     let unit: String?
-    /// Which footballer a near miss turned out to be, so the chip can open
-    /// his career — the one player in a round who is named out loud and
-    /// appears nowhere on screen. Nil on a miss, which matched nobody, and
-    /// on any round played before the server logged it.
-    let footballerId: Int?
     /// The server has gone to Wikipedia about this name and has not come
     /// back. Optional so a phone on an older build than the server still
     /// decodes, and because a round played before this existed has none —

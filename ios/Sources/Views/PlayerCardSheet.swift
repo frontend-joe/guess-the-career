@@ -19,32 +19,10 @@ struct PlayerCardSheet: View {
     /// Shown while the card loads, so the sheet opens with the name already
     /// on it rather than a title that arrives half a second later.
     let name: String
-    /// Where this player placed on the board that turned them down — "13th
-    /// (4 goals)" — for a card opened from a near-miss chip. Nil everywhere
-    /// else: a row on the board is already standing at its own rank, and
-    /// saying it again under the name would be the board reading itself back.
-    ///
-    /// Drawn above the career rather than beside the name, and outside the
-    /// loaded card, because it is known the instant the sheet opens and is
-    /// still true when nothing loads at all.
-    var placing: String? = nil
-
-    /// The trailing close button and the margins either side of the header.
-    /// A toolbar will not say how much room it has left, so this is the one
-    /// number the header cannot measure for itself.
-    private static let closeButtonRoom: CGFloat = 76
 
     @Environment(\.dismiss) private var dismiss
     @State private var card: FootballerCard?
     @State private var failed = false
-    /// How wide the sheet is, measured off its own content.
-    ///
-    /// The header needs it because a toolbar item is sized to WHAT IT HOLDS
-    /// and then centred in the space it was given — so a title asking only
-    /// for `.frame(maxWidth: .infinity, alignment: .leading)` is handed
-    /// exactly its own width and sits in the middle regardless. Telling it
-    /// how wide to be is the only way to pin it to the leading edge.
-    @State private var sheetWidth: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -70,53 +48,19 @@ struct PlayerCardSheet: View {
                     }
                 }
             }
-            .background {
-                GeometryReader { g in
-                    Color.clear.preference(key: SheetWidth.self, value: g.size.width)
-                }
-            }
-            .onPreferenceChange(SheetWidth.self) { sheetWidth = $0 }
-            // The player's name, in the bar — but on the LEADING edge rather
-            // than centred, because the placing chip has to sit beside it and
-            // a centred pair drifts off-centre every time the name changes
-            // length. Left-aligned it also matches the Android card, which has
-            // always drawn its header this way.
+            // The player's name, in the bar, exactly as the clue sheet puts
+            // its own title there.
             //
-            // The PRINCIPAL slot, not the leading one. A leading toolbar item
-            // is capped near a third of the bar: the chip fits in that and
-            // the name is handed the eighteen points left over, which draws
-            // as nothing at all — not even an ellipsis. The principal slot
-            // gets everything the close button is not using, which is what a
-            // title needs. It then centres what it is given, so the header is
-            // told its width rather than asked to fill one.
-            //
-            // Still the system bar, placed into rather than replaced. This
-            // card used to draw its header by hand, because an EARLIER version
-            // carried a bar with the default title display mode and that bar
-            // re-laid itself out as the sheet settled — the jiggle on open.
-            // Inline is what the clue sheet uses and what does not move. A
-            // hand-drawn imitation of the bar was the other way out and it was
-            // not close enough: the X took the accent tint, and the disc
-            // behind it sat heavier than the system's.
+            // This card used to draw its header by hand, because an EARLIER
+            // version of it carried a bar with the default title display mode
+            // and that bar re-laid itself out as the sheet settled — the
+            // jiggle on open. Inline is what the clue sheet uses and what
+            // does not move. A hand-drawn imitation of the bar was the other
+            // way out and it was not close enough: the X took the accent
+            // tint, and the disc behind it sat heavier than the system's.
+            .navigationTitle(card?.name ?? name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 8) {
-                        Text(card?.name ?? name)
-                            .font(.body(17, weight: .semibold))
-                            .lineLimit(1)
-                            // A long name gives ground before the chip does:
-                            // the chip is four characters and a bracket, and
-                            // truncating THAT would lose the number the card
-                            // was opened for.
-                            .truncationMode(.tail)
-                        if let placing, !placing.isEmpty {
-                            placingChip(placing)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(width: max(0, sheetWidth - Self.closeButtonRoom), alignment: .leading)
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     SheetCloseButton { dismiss() }
                 }
@@ -133,27 +77,6 @@ struct PlayerCardSheet: View {
     }
 
     // MARK: - Pieces
-
-    /// The one thing the board never says out loud: how close that was.
-    ///
-    /// A chip beside the name rather than a band across the card, and drawn
-    /// the way the guess chip it was opened from is drawn — same orange, same
-    /// tint-and-border rather than a fill — so the two read as one fact seen
-    /// twice. It sits next to the player because that is what it is about:
-    /// where HE finished, not a notice about the card.
-    private func placingChip(_ placing: String) -> some View {
-        Text(placing)
-            .font(.body(12, weight: .bold))
-            .foregroundStyle(Color.orange)
-            .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color.orange.opacity(0.16)))
-            .overlay(Capsule().strokeBorder(Color.orange.opacity(0.35), lineWidth: 1))
-            // Never squeezed by a long name — see the truncation note above.
-            .fixedSize()
-            .accessibilityLabel("\(placing), just below the board")
-    }
 
     private func message(_ text: String) -> some View {
         Text(text)
@@ -274,14 +197,5 @@ struct PlayerCardSheet: View {
         guard let cm, cm > 0 else { return nil }
         let inches = Int((Double(cm) / 2.54).rounded())
         return String(format: "%.2f m (%d ft %d in)", Double(cm) / 100, inches / 12, inches % 12)
-    }
-}
-
-/// The sheet's own width, so the header can be told to fill it.
-private struct SheetWidth: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        let next = nextValue()
-        if next > 0 { value = next }
     }
 }
