@@ -11,7 +11,6 @@ import {
 } from '../services/auth.ts'
 import {
   RoomError,
-  clueAlreadyTaken,
   createRoom,
   endRoom,
   freezeRound,
@@ -45,6 +44,7 @@ import { broadcastState, ejectParticipant, livekitConfig, mintJoinToken } from '
 import {
   recordRegistrationAttempt,
   registerDevice,
+  sendClueFact,
   sendClueTaken,
   sendInitialsTaken,
   sendInvite,
@@ -601,18 +601,24 @@ roomsRouter.post(
     if (!me) return c.json({ error: 'Not in this room' }, 403)
     const { instanceId, rank } = c.req.valid('json')
     try {
-      // Asked before the clue is given, so only the first one in the round
-      // can see a board with no clue on it. See clueAlreadyTaken.
-      const first = !clueAlreadyTaken(instanceId)
       const result = takeHint(instanceId, me, rank)
       if (!result.replayed) announce(room.code, 'hint')
 
-      // Everybody but the host hears that the board gave something away. The
-      // first clue only: the second and third are more of the same, and a
-      // notification per clue is how a useful one gets ignored.
+      // Everybody but the host hears that the board gave something away.
+      //
+      // Every clue, not only the first of the round. The first-only rule read
+      // well — "a notification per clue is how a useful one gets ignored" —
+      // and was wrong about what a clue is: the second one is not more of the
+      // first, it is a different slot being opened up, and a room that heard
+      // about slot 3 and then nothing has been told the host went quiet. The
+      // lock screen is protected by the shared collapse key instead, which
+      // keeps the latest in place of a pile.
+      //
+      // A second tap on a slot whose clue is already up is `replayed` and
+      // sends nothing, so the ping follows the decision rather than the tap.
       //
       // Not awaited, like every other ping in this file.
-      if (first && !result.replayed) {
+      if (!result.replayed) {
         void sendClueTaken(
           { code: room.code, hostName: me.display_name, roomName: room.name },
           room.host_user_id,
@@ -632,9 +638,13 @@ roomsRouter.post(
 // own for the same reason: a separate decision, taken at a separate moment,
 // on a sheet that is already open.
 //
-// No push. The room was already told the board gave something away when the
-// clue was taken, and a notification per fact is how a useful one gets
-// ignored — the same reasoning /hint uses for its second and third clue.
+// Pings, one per fact. The room was once told only that the board had given
+// something away, on the reasoning that a notification per fact is how a
+// useful one gets ignored — but a fact is the whole of what is given here,
+// and the ping names it, so "revealed the club" is worth picking the phone up
+// for in a way that a sixth "revealed a clue" would not be. They share the
+// invite's collapse key, so a whole sheet handed over leaves one line on a
+// lock screen nobody touched, saying the latest thing.
 roomsRouter.post(
   '/:code/clue-field',
   zValidator('json', z.object({
@@ -652,6 +662,15 @@ roomsRouter.post(
     try {
       const result = revealClueField(instanceId, me, rank, key)
       if (!result.replayed) announce(room.code, 'clue-field')
+
+      // Not awaited, like every other ping in this file.
+      if (!result.replayed) {
+        void sendClueFact(
+          { code: room.code, hostName: me.display_name, roomName: room.name },
+          room.host_user_id,
+          key,
+        ).catch((err: unknown) => console.warn('push: clue fact ping failed:', err))
+      }
       return c.json(result)
     } catch (err) {
       return fail(err)

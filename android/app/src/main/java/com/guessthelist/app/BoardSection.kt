@@ -160,7 +160,7 @@ fun BoardSection(model: RoomViewModel) {
                 waveTick = wave,
                 waveDelayMs = ((round.board.target - rank) * 110).toLong(),
                 onClue = {
-                    // The host takes a clue; everyone's screen then opens it.
+                    // The host takes a clue and their own screen opens it.
                     // Anyone may reopen one already taken, after the round has
                     // ended too.
                     when {
@@ -168,8 +168,9 @@ fun BoardSection(model: RoomViewModel) {
                         // see that.
                         hasClue -> showingClue = rank
                         // Not opened here. The clue lands in the event log,
-                        // comes back in the next state, and opens on every
-                        // screen including this one.
+                        // comes back in the next state, and opens from there —
+                        // on this screen only, so a host who resyncs mid-tap
+                        // still ends up looking at it.
                         model.isHost && round.isLive && !answered -> model.takeHint(rank)
                     }
                 },
@@ -188,9 +189,18 @@ fun BoardSection(model: RoomViewModel) {
         }
     }
 
-    // The host spends the clue; everyone reads it. It arrives through the
-    // room state like everything else, so there is no separate message to miss
-    // and a client that resyncs still gets it.
+    // The host spends the clue and their own screen opens it, because they
+    // asked for it and the round is waiting on them to read it out.
+    //
+    // Nobody else's does. A sheet that throws itself over the board takes the
+    // screen away from whatever its owner was doing — reading the board,
+    // halfway through typing a guess — to show them something they did not
+    // ask for and can see anyway: the slot's clue button lights up the moment
+    // the clue lands, and a push says who gave it away. Those two are the
+    // whole of what a guest needs, and they cost nothing to ignore.
+    //
+    // The bookkeeping still runs for everyone, so a guest who opens a clue
+    // later is not told it is new.
     val hintRanks = round.board.hints.map { it.rank }
     LaunchedEffect(hintRanks) {
         val seen = announced
@@ -199,7 +209,7 @@ fun BoardSection(model: RoomViewModel) {
         } else {
             val fresh = hintRanks.filterNot { seen.contains(it) }
             announced = seen + hintRanks
-            fresh.maxOrNull()?.let { showingClue = it }
+            if (model.isHost) fresh.maxOrNull()?.let { showingClue = it }
         }
     }
 

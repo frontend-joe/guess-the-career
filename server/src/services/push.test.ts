@@ -21,6 +21,7 @@ const {
   hostActor,
   inviteText,
   roundText,
+  clueFactText,
   clueText,
   initialsText,
   completeText,
@@ -375,6 +376,47 @@ test('the clue ping is the one line and nothing else', () => {
   assert.deepEqual(
     clueText({ code: 'ABC123', hostName: 'Joe', roomName: 'Thursday night' }),
     { title: 'Joe just revealed a clue', body: '' },
+  )
+})
+
+// ── One fact at a time ──────────────────────────────────────────────────────
+//
+// These come in runs — the host opens a sheet and hands over three or four
+// facts in a minute — so the fact itself has to be in the line. Six pings all
+// reading "revealed a clue" are one ping repeated; "revealed the club" is
+// news each time. See clueFactText.
+
+test('a fact ping names the fact that was given away', () => {
+  assert.deepEqual(
+    clueFactText({ code: 'ABC123', hostName: 'Joe', roomName: 'Thursday night' }, 'club'),
+    { title: 'Joe just revealed the club', body: '' },
+  )
+})
+
+test('a key that is not a sentence is turned into one', () => {
+  // squadNumber is the wire's word, not a word anybody says out loud.
+  assert.equal(
+    clueFactText({ code: 'ABC123', hostName: 'Joe', roomName: null }, 'squadNumber').title,
+    'Joe just revealed the shirt number',
+  )
+  // The two transfer fields are both clubs, and which one is the whole point.
+  assert.equal(
+    clueFactText({ code: 'ABC123', hostName: 'Joe', roomName: null }, 'fromClub').title,
+    'Joe just revealed the club they left',
+  )
+  assert.equal(
+    clueFactText({ code: 'ABC123', hostName: 'Joe', roomName: null }, 'toClub').title,
+    'Joe just revealed the club they joined',
+  )
+})
+
+test('an unknown key still says something true', () => {
+  // A field added to the clue sheet and not to FACT_NAMES reads badly rather
+  // than silently pinging about nothing, which is the failure worth having:
+  // the room hears that a fact was given, and the ugly word is a bug report.
+  assert.equal(
+    clueFactText({ code: 'ABC123', hostName: 'Joe', roomName: null }, 'favouriteBoot').title,
+    'Joe just revealed the favouriteBoot',
   )
 })
 

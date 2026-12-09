@@ -128,14 +128,28 @@ struct BoardView: View {
                         wave += 1
                     }
                 }
-                // The host spends the clue; everyone reads it. It arrives
-                // through /state like everything else, so there is no separate
-                // message to miss and a client that resyncs still gets it.
+                // The host spends the clue and their own screen opens it,
+                // because they asked for it and the round is waiting on them
+                // to read it out.
+                //
+                // Nobody else's does. A sheet that throws itself over the
+                // board takes the screen away from whatever its owner was
+                // doing — reading the board, halfway through typing a guess —
+                // to show them something they did not ask for and can see
+                // anyway: the slot's clue button lights up the moment the clue
+                // lands, and a push says who gave it away. Those two are the
+                // whole of what a guest needs, and they cost nothing to
+                // ignore.
+                //
+                // The bookkeeping still runs for everyone, so a guest who
+                // opens a clue later is not told it is new.
                 .onAppear { announced = Set(round.board.hints.map(\.rank)) }
                 .onChange(of: round.board.hints.map(\.rank)) { _, ranks in
                     let fresh = ranks.filter { !announced.contains($0) }
                     announced.formUnion(ranks)
-                    if let newest = fresh.max() { showingClue = .clue(rank: newest) }
+                    if store.isHost, let newest = fresh.max() {
+                        showingClue = .clue(rank: newest)
+                    }
                 }
                 .sheet(item: $showingClue) { sheet in
                     switch sheet {
@@ -253,7 +267,7 @@ struct BoardView: View {
         showingClue = .player(id: answer.footballerId, name: answer.name)
     }
 
-    /// The host takes a clue; everyone's screen then opens it. Anyone may
+    /// The host takes a clue and their own screen opens it. Anyone may
     /// reopen one already taken, after the round has ended too — it is in the
     /// event log either way.
     private func clue(rank: Int, round: RoomRound) {

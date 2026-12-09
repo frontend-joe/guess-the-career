@@ -413,6 +413,46 @@ export function clueText(invite: Invite): { title: string; body: string } {
 }
 
 /**
+ * What a clue field is called out loud.
+ *
+ * The clients each hold their own copy of this mapping to label the rows of
+ * the sheet, and this is a third — unavoidable, because a notification is
+ * written where the decision is heard about rather than where it is drawn,
+ * and the server is the only place that knows both the key and the room.
+ *
+ * Lower case and read as part of a sentence: "revealed the club", "revealed
+ * the shirt number". A key with no entry falls back to the key itself, which
+ * is ugly but says something true rather than nothing.
+ */
+const FACT_NAMES: Record<string, string> = {
+  fee: 'fee',
+  fromClub: 'club they left',
+  toClub: 'club they joined',
+  nationality: 'nationality',
+  position: 'position',
+  years: 'years',
+  club: 'club',
+  squadNumber: 'shirt number',
+  age: 'age',
+  ageAtDeath: 'age at death',
+}
+
+/**
+ * The host has handed over one more fact on a clue that is already up.
+ *
+ * It names the fact, which the clue ping and the initials ping do not have to:
+ * those are each one decision with one meaning, and these are half a dozen
+ * taken on the same sheet one after another. "Revealed a clue" six times says
+ * nothing the first one did not; "revealed the club" is worth looking up for.
+ *
+ * Same single line and same empty body as clueText, for the same reason — it
+ * is addressed at people already in the game.
+ */
+export function clueFactText(invite: Invite, key: string): { title: string; body: string } {
+  return { title: `${invite.hostName} just revealed the ${FACT_NAMES[key] ?? key}`, body: '' }
+}
+
+/**
  * The host has given away an answer's initials.
  *
  * Its own line rather than a second clueText, because it is its own decision:
@@ -559,6 +599,22 @@ export async function sendClueTaken(invite: Invite, hostUserId: number): Promise
 }
 
 /**
+ * One more fact on a clue already up. See clueFactText.
+ *
+ * Every one of them, like the initials ping and unlike the clue ping's first
+ * draft: each is a different thing being given away, and the host decides on
+ * each separately. They share the invite's collapse key, so a lock screen
+ * left alone through a whole sheet holds the latest fact rather than six.
+ */
+export async function sendClueFact(
+  invite: Invite,
+  hostUserId: number,
+  key: string,
+): Promise<void> {
+  await fanOut(invite.code, hostActor(hostUserId), clueFactText(invite, key), 'clue-fact')
+}
+
+/**
  * The initials of an answer have just gone up. See initialsText.
  *
  * Unlike the clue ping this one is not held to the first of the round, because
@@ -665,7 +721,7 @@ async function fanOut(
   text: { title: string; body: string },
   kind:
     | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
-    | 'clue' | 'initials' | 'sweep' | 'bumped',
+    | 'clue' | 'clue-fact' | 'initials' | 'sweep' | 'bumped',
 ): Promise<void> {
   if (!pushConfigured()) return
   const devices = audienceExcluding(actor)
