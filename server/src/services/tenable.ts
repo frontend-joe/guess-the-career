@@ -2358,6 +2358,52 @@ export function clueFieldsFor(
   });
 }
 
+/**
+ * Round types whose question already names a club.
+ *
+ * They do not imply the club CLUE, which is a different fact: the clue says
+ * the club a player turned out for most, and on "Portuguese Valencia players"
+ * that is Manchester United for Nani and Sporting for Miguel. Dropping it for
+ * the whole board to avoid restating "Valencia" threw away the best clue on
+ * the sheet for everyone it was not true of.
+ */
+const CLUB_ROUND_TYPES = [
+  "club",
+  "two-clubs",
+  "nationality-club",
+  "foreign-club",
+  "club-surname-initial",
+  "continent-club",
+  "club-position",
+  "club-foreign-position",
+];
+
+/** The clubs a round has already named in its question, if any. */
+export function clubsNamedBy(type: string, params?: Record<string, string>): string[] {
+  if (!CLUB_ROUND_TYPES.includes(type)) return [];
+  return [params?.club, params?.clubA, params?.clubB].filter((c): c is string => !!c);
+}
+
+/**
+ * The clue as the board should carry it: the same clue, unless its club is one
+ * the question already named, in which case that fact is empty rather than a
+ * restatement. An empty fact is dropped by clueFieldsFor like any other.
+ *
+ * Compared through normalizeClubAlias so "Man Utd" in a param and "Manchester
+ * United" in a career row are recognised as the one club.
+ */
+export function clueForBoard<T extends { club: string | null; clubWikiUrl: string | null }>(
+  type: string,
+  params: Record<string, string> | undefined,
+  clue: T,
+): T {
+  if (!clue.club) return clue;
+  const key = (c: string) => normalizeClubAlias(c).toLowerCase();
+  const named = clubsNamedBy(type, params).map(key);
+  if (!named.includes(key(clue.club))) return clue;
+  return { ...clue, club: null, clubWikiUrl: null };
+}
+
 // Anything the question already gives away is suppressed — no point "hinting"
 // the nationality on a Norway round.
 export function impliedCluesFor(type: string, params?: Record<string, string>): string[] {
@@ -2369,7 +2415,9 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
     return getListDef(params.listId)?.impliedClues ?? [];
   }
   if (["nationality", "nationality-club", "world-cup-squad", "nationality-position"].includes(type)) implied.push("nationality");
-  if (["club", "two-clubs", "nationality-club", "foreign-club", "club-surname-initial", "continent-club", "club-position", "club-foreign-position"].includes(type)) implied.push("club");
+  // Club is NOT listed here, even though a club round names a club. See
+  // CLUB_ROUND_TYPES: whether the club fact restates the question depends on
+  // the player, not the round, so it is decided per answer instead.
   if (["surname-length", "surname-initial", "surname", "club-surname-initial"].includes(type)) implied.push("surname");
   // "Arsenal goalkeepers" has already said what the position is, and the
   // clue card would spend a clue restating the question.

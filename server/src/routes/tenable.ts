@@ -18,6 +18,7 @@ import {
   titleFor,
   rankOf,
   cluesForFootballers,
+  clueForBoard,
   surnamesForFootballers,
   impliedCluesFor,
   NEAR_MISS_WINDOW,
@@ -701,6 +702,13 @@ tenableRouter.get("/schedule/rounds/:roundId/answers", (c) => {
   // same board — the drift nameMatch.ts warns about at the top.
   const surnames = surnamesForFootballers(ids);
 
+  // The clue a board would carry, which is the career clue without the club
+  // the question already named — see clueForBoard.
+  const clueOf = (id: number | null) => {
+    const clue = id != null ? clues.get(id) : undefined;
+    return clue ? clueForBoard(row.type, params, clue) : null;
+  };
+
   return c.json({
     roundId,
     ordered,
@@ -710,7 +718,7 @@ tenableRouter.get("/schedule/rounds/:roundId/answers", (c) => {
       ...a,
       rank: ordered ? i + 1 : null,
       surname: a.footballer_id != null ? surnames.get(a.footballer_id) ?? null : null,
-      clue: a.footballer_id != null ? clues.get(a.footballer_id) ?? null : null,
+      clue: clueOf(a.footballer_id),
     })),
   });
 });

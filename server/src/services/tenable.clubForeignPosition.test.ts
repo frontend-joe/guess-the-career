@@ -16,7 +16,7 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'clubforeignpos-test
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
 
-const { answersForRound, getType, candidatesForType, impliedCluesFor, ROUND_SIZE } =
+const { answersForRound, getType, candidatesForType, clueForBoard, impliedCluesFor, ROUND_SIZE } =
   await import('./tenable.ts')
 
 /**
@@ -105,12 +105,38 @@ test('the title reads the way the room says it', () => {
   assert.equal(board.title, 'Middlesbrough foreign strikers')
 })
 
-test('the round gives away the club and the position, and not the nationality', () => {
-  // "Middlesbrough foreign strikers" has already said two of the three things
-  // a clue can say, and the clue card must not spend one restating the
-  // question. It has NOT said where they are from — only where they are not —
-  // so the nationality clue is the one still worth buying, and it is the whole
-  // reason this round plays differently from "Brazilians at Middlesbrough".
-  const implied = impliedCluesFor('club-foreign-position')
-  assert.deepEqual(implied.sort(), ['club', 'position'])
+test('the round gives away the position, and the club only where it is true', () => {
+  // "Middlesbrough foreign strikers" has already said what the position is,
+  // and the clue card must not spend one restating the question. It has NOT
+  // said where they are from — only where they are not — so the nationality
+  // clue is the one still worth buying, and it is the whole reason this round
+  // plays differently from "Brazilians at Middlesbrough".
+  //
+  // The club is not suppressed for the whole board, because the club clue
+  // names the club a player turned out for MOST, which on this round is often
+  // somewhere else entirely. It is dropped per answer instead, and only for
+  // the players it would restate the question for.
+  assert.deepEqual(impliedCluesFor('club-foreign-position').sort(), ['position'])
+
+  const params = { club: 'Middlesbrough', position: 'Striker' }
+  const own = clueForBoard('club-foreign-position', params, {
+    club: 'Middlesbrough',
+    clubWikiUrl: 'https://en.wikipedia.org/wiki/Middlesbrough_F.C.',
+  })
+  assert.equal(own.club, null)
+  assert.equal(own.clubWikiUrl, null)
+
+  const elsewhere = clueForBoard('club-foreign-position', params, {
+    club: 'Juventus',
+    clubWikiUrl: 'https://en.wikipedia.org/wiki/Juventus_FC',
+  })
+  assert.equal(elsewhere.club, 'Juventus')
+  assert.equal(elsewhere.clubWikiUrl, 'https://en.wikipedia.org/wiki/Juventus_FC')
+
+  // A round that never named a club keeps every club clue it has.
+  const nationality = clueForBoard('nationality', { country: 'Brazil' }, {
+    club: 'Middlesbrough',
+    clubWikiUrl: null,
+  })
+  assert.equal(nationality.club, 'Middlesbrough')
 })

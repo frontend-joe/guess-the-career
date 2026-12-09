@@ -5,6 +5,7 @@ import {
   authoredOrder,
   categoryOf,
   cluesForFootballers,
+  clueForBoard,
   moveCluesFor,
   impliedCluesFor,
   clueFieldsFor,
@@ -503,9 +504,9 @@ function clueWriter(
   return (a, normalized) => {
     const move = moves?.get(normalized)
     if (move) return JSON.stringify(move)
-    if (a.footballer_id != null && careers.has(a.footballer_id)) {
-      return JSON.stringify(careers.get(a.footballer_id))
-    }
+    const career = a.footballer_id != null ? careers.get(a.footballer_id) : undefined
+    // Frozen without the club the question already named — see clueForBoard.
+    if (career) return JSON.stringify(clueForBoard(type, params, career))
     return null
   }
 }
