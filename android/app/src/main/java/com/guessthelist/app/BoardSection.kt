@@ -220,6 +220,30 @@ fun BoardSection(model: RoomViewModel) {
     }
 }
 
+// One row of a clue, whatever is on the right of it.
+//
+// The height is fixed rather than left to the content because the content
+// changes size: a fact is a line of text and a Reveal is a button half again
+// as tall, so rows sized to fit made the sheet a ladder of uneven rungs —
+// everything already given sitting tight, everything still hidden spaced
+// apart — and gave the whole dialog a jolt every time a fact was handed over.
+//
+// One composable rather than the same modifier written at each of the three
+// call sites, which is how they came to disagree: the revealed rows were
+// written first and plain, and the min height arrived later with the buttons
+// that needed it.
+@Composable
+private fun ClueRow(label: String, value: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Color.Gray, fontSize = 14.sp)
+        value()
+    }
+}
+
 // A clue, laid out as the few facts it actually is. The capsule version ran
 // them together on one line inside a shape that had no room for them, at a
 // size that shrank with the board.
@@ -268,8 +292,7 @@ private fun ClueDialog(
             // nothing left to give except the name.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 rows.forEach { (label, value) ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(label, color = Color.Gray, fontSize = 14.sp)
+                    ClueRow(label) {
                         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
@@ -280,12 +303,7 @@ private fun ClueDialog(
                 // a clue the room cannot tell is there is a clue nobody will
                 // think to ask for.
                 pending.forEach { (key, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(label, color = Color.Gray, fontSize = 14.sp)
+                    ClueRow(label) {
                         if (canReveal) Button(onClick = { onRevealField(key) }) { Text("Reveal") }
                         else Text("Hidden", color = Color.DarkGray, fontSize = 15.sp)
                     }
@@ -294,12 +312,7 @@ private fun ClueDialog(
                 // above it was settled when the round was frozen; this is
                 // spent, so it is a button until somebody presses it and a
                 // fact afterwards.
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Initials", color = Color.Gray, fontSize = 14.sp)
+                ClueRow("Initials") {
                     val initials = hint?.initials
                     when {
                         initials != null ->
