@@ -120,6 +120,22 @@ fi
 # altool prints its failures to stdout and exits 0 anyway, so `set -e` does
 # not catch them: a rejected upload printed a tidy "✓ Uploaded" underneath a
 # screenful of ERROR. The output is the only thing that knows, so read it.
+#
+# Read it for the VERDICT, though, and not for the word ERROR. altool narrates
+# its own housekeeping at that level on a perfectly good upload — "Failed to
+# create URL for 'CDUploaderStateInfoResumeFilePath'. The file doesn't exist."
+# is it looking for a resume file for an upload that never needed resuming,
+# printed moments before UPLOAD SUCCEEDED. Build 202612091212 went to
+# TestFlight and this script called it refused.
+#
+# Which is the worse failure of the two it can have. A missed rejection costs
+# a wait and a second look in App Store Connect; a false one says the release
+# did not happen when it did, and the obvious response to that — run it
+# again — is a second upload of the same work.
+#
+# So the test is altool's own closing statement, and silence is still a
+# failure: an upload that printed neither verdict did not finish, whatever
+# else it had to say on the way.
 echo "▸ Uploading ${IPA}…"
 LOG="$BUILD_DIR/upload.log"
 set +e
@@ -127,9 +143,9 @@ xcrun altool --upload-app -f "$IPA" -t ios \
   --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$LOG"
 STATUS=$?
 set -e
-if [ "$STATUS" -ne 0 ] || grep -q 'ERROR:' "$LOG"; then
+if [ "$STATUS" -ne 0 ] || ! grep -qE 'UPLOAD SUCCEEDED|No errors uploading' "$LOG"; then
   echo ""
-  echo "✗ The upload was refused. The whole exchange is in $LOG."
+  echo "✗ The upload did not finish. The whole exchange is in $LOG."
   exit 1
 fi
 
