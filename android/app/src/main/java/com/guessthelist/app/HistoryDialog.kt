@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 
 // What happened in this game, after it happened.
 //
@@ -64,8 +65,16 @@ fun HistoryDialog(model: RoomViewModel, onDismiss: () -> Unit) {
         // just finished, and scrolling to the bottom to find it is the wrong
         // default for every game longer than three rounds.
         runCatching { Api.history(seat).reversed() }
-            .onSuccess { rounds = it }
-            .onFailure { failure = it.message; rounds = emptyList() }
+            .onSuccess { rounds = it; failure = null }
+            .onFailure {
+                // A cancelled load is not a failure and must not be drawn as
+                // one — runCatching catches the cancellation too, and the
+                // dialog it is leaving would show "cancelled" on its way out.
+                // Rethrowing is how a coroutine says it accepts being stopped.
+                if (it is CancellationException) throw it
+                failure = it.message
+                rounds = emptyList()
+            }
     }
 
     AlertDialog(

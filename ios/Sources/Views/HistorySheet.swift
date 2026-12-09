@@ -82,11 +82,26 @@ struct HistorySheet: View {
             loading = false
             return
         }
+        // Cleared rather than assumed, because this can run twice: SwiftUI
+        // cancels and restarts a .task when the view it is attached to is
+        // re-identified. A failure left over from the first attempt is read
+        // before `rounds` below, so it outlived the second attempt's success
+        // and the sheet sat on an error for a request that had worked.
+        loading = true
+        failure = nil
         do {
             // Newest first. You are nearly always here to look at the round
             // that just finished, and scrolling to the bottom to find it is
             // the wrong default for every game longer than three rounds.
             rounds = try await API.history(seat: seat).reversed()
+        } catch is CancellationError {
+            // Not a failure, and not ours to report: either this view is
+            // going away or the task is about to run again. Saying so put
+            // the word "cancelled" on the sheet, which is a URLSession
+            // status dressed up as something a player did wrong.
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
         } catch {
             failure = error.localizedDescription
         }
