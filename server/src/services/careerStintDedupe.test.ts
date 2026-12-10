@@ -133,3 +133,67 @@ test('two real spells at one club survive the blunter key too', () => {
 
   assert.equal(stintsOf(id).length, 2)
 })
+
+// 0133 is the same sweep along the other axis: one spell stored twice because
+// Wikipedia restated its years between two scrapes.
+const dedupeRestated = readFileSync(
+  new URL('../db/migrations/0133_dedupe_restated_stints.sql', import.meta.url),
+  'utf8',
+)
+
+test('a spell whose years were restated becomes one spell again', () => {
+  const id = player('Luis Suárez')
+  stint(id, 5, '2020–2022', 'Atletico Madrid', 67, 32)
+  stint(id, 6, '2022–2023', 'Nacional', 14, 8)
+  stint(id, 7, '2023–2024', 'Grêmio', 45, 24)
+  // Topped up months later, by which time Wikipedia had tightened both.
+  stint(id, 12, '2022', 'Nacional', 14, 8)
+  stint(id, 13, '2023', 'Grêmio', 45, 24)
+
+  sqlite.exec(dedupeRestated)
+
+  assert.deepEqual(stintsOf(id), [
+    { club: 'Atletico Madrid', years: '2020–2022', apps: 67, goals: 32 },
+    // The row keeps its place in the career and takes the years Wikipedia
+    // prints today.
+    { club: 'Nacional', years: '2022', apps: 14, goals: 8 },
+    { club: 'Grêmio', years: '2023', apps: 45, goals: 24 },
+  ])
+})
+
+// The case that makes the numbers necessary. A spring loan and a loan for the
+// following season are written "2002" and "2002–2003" at the same club, and
+// Wikipedia prints both because they both happened.
+test('two loans at one club in consecutive seasons are both kept', () => {
+  const id = player('Jermaine Pennant')
+  stint(id, 0, '2002', '→ Watford (loan)', 9, 2)
+  stint(id, 1, '2002–2003', '→ Watford (loan)', 12, 0)
+
+  sqlite.exec(dedupeRestated)
+
+  assert.equal(stintsOf(id).length, 2)
+})
+
+// Neville Southall really did play for Shrewsbury twice, and neither row has
+// a number on it. Unknown is not the same as equal.
+test('spells with no appearances recorded are left alone', () => {
+  const id = player('Neville Southall')
+  stint(id, 0, '2001', 'Shrewsbury Town', null, null)
+  stint(id, 1, '2001–2002', 'Shrewsbury Town', null, null)
+
+  sqlite.exec(dedupeRestated)
+
+  assert.equal(stintsOf(id).length, 2)
+})
+
+// The first spell at a club, years apart from the second, is a different
+// spell whatever the numbers say.
+test('a return to a club years later is not a restatement', () => {
+  const id = player('Back At Nacional')
+  stint(id, 0, '2005–2006', 'Nacional', 14, 8)
+  stint(id, 1, '2022', 'Nacional', 14, 8)
+
+  sqlite.exec(dedupeRestated)
+
+  assert.equal(stintsOf(id).length, 2)
+})

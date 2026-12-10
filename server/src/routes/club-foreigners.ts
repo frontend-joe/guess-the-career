@@ -425,8 +425,8 @@ clubForeignersRouter.post(
     async function importSeniorStints(id: number, scraped: Awaited<ReturnType<typeof scrapeWikipedia>>) {
       for (const s of scraped.stints.filter((x) => x.stint_type === "senior")) {
         const exists = sqlite
-          .prepare(`SELECT id FROM career_stints WHERE footballer_id = ? AND years = ? AND club_key(club) = club_key(?) AND stint_type = 'senior' LIMIT 1`)
-          .get(id, s.years, s.club);
+          .prepare(`SELECT id FROM career_stints WHERE footballer_id = ? AND (years = ? OR (spells_overlap(years, ?) AND apps IS ? AND goals IS ?)) AND club_key(club) = club_key(?) AND stint_type = 'senior' LIMIT 1`)
+          .get(id, s.years, s.years, s.apps ?? null, s.goals ?? null, s.club);
         if (!exists) {
           const maxOrder = sqlite
             .prepare(`SELECT COALESCE(MAX(sort_order), -1) + 1 as next FROM career_stints WHERE footballer_id = ?`)

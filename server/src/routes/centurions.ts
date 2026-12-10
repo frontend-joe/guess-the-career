@@ -356,8 +356,8 @@ function insertStints(footballerId: number, stints: Awaited<ReturnType<typeof sc
   for (const s of stints) {
     if (s.stint_type !== stintType) continue
     const existing = sqlite.prepare(
-      `SELECT id FROM career_stints WHERE footballer_id = ? AND years = ? AND club_key(club) = club_key(?) AND stint_type = ? LIMIT 1`
-    ).get(footballerId, s.years, s.club, stintType)
+      `SELECT id FROM career_stints WHERE footballer_id = ? AND (years = ? OR (spells_overlap(years, ?) AND apps IS ? AND goals IS ?)) AND club_key(club) = club_key(?) AND stint_type = ? LIMIT 1`
+    ).get(footballerId, s.years, s.years, s.apps ?? null, s.goals ?? null, s.club, stintType)
     if (!existing) {
       const maxOrder = sqlite.prepare(
         `SELECT COALESCE(MAX(sort_order), -1) + 1 as next FROM career_stints WHERE footballer_id = ?`

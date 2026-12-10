@@ -470,9 +470,9 @@ transfersRouter.post(
         for (const s of seniors) {
           const exists = sqlite
             .prepare(
-              `SELECT id FROM career_stints WHERE footballer_id = ? AND years = ? AND club_key(club) = club_key(?) AND stint_type = 'senior' LIMIT 1`,
+              `SELECT id FROM career_stints WHERE footballer_id = ? AND (years = ? OR (spells_overlap(years, ?) AND apps IS ? AND goals IS ?)) AND club_key(club) = club_key(?) AND stint_type = 'senior' LIMIT 1`,
             )
-            .get(cand.id, s.years, s.club);
+            .get(cand.id, s.years, s.years, s.apps ?? null, s.goals ?? null, s.club);
           if (!exists) {
             const maxOrder = sqlite
               .prepare(
@@ -611,9 +611,9 @@ transfersRouter.post(
           for (const s of seniors) {
             const exists = sqlite
               .prepare(
-                `SELECT id FROM career_stints WHERE footballer_id = ? AND years = ? AND club_key(club) = club_key(?) AND stint_type = 'senior' LIMIT 1`,
+                `SELECT id FROM career_stints WHERE footballer_id = ? AND (years = ? OR (spells_overlap(years, ?) AND apps IS ? AND goals IS ?)) AND club_key(club) = club_key(?) AND stint_type = 'senior' LIMIT 1`,
               )
-              .get(byUrl.id, s.years, s.club);
+              .get(byUrl.id, s.years, s.years, s.apps ?? null, s.goals ?? null, s.club);
             if (!exists) {
               const maxOrder = sqlite
                 .prepare(

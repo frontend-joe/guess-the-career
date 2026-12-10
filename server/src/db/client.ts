@@ -112,6 +112,57 @@ sqlite.function('club_key', (s: unknown) => {
   return clubKey(s)
 })
 
+/**
+ * The seasons a spell covers, as a half-open range of years.
+ *
+ * Half-open because a season is written by the year it starts in: "2013–2014"
+ * and "2014–2015" are two consecutive spells, not two overlapping ones, and a
+ * bare "2022" is the 2022-23 season rather than an instant. So the end is the
+ * year AFTER the last one played, and a single year runs to the next.
+ *
+ * An open spell ("2024–") runs forever, and one with no beginning ("–2005")
+ * has always been going; both are what Wikipedia prints when only one end of
+ * it was recorded. Null is a years string with no year in it at all, which
+ * nothing can be compared against.
+ */
+export function spellYears(years: string): { from: number; to: number } | null {
+  const found = years.match(/\d{4}/g)
+  if (!found) return null
+  const nums = found.map(Number)
+  const openEnd = /[–-]\s*$/.test(years.trim())
+  const openStart = /^\s*[–-]/.test(years.trim())
+  if (nums.length === 1) {
+    if (openEnd) return { from: nums[0], to: Number.POSITIVE_INFINITY }
+    if (openStart) return { from: Number.NEGATIVE_INFINITY, to: nums[0] }
+    return { from: nums[0], to: nums[0] + 1 }
+  }
+  return { from: nums[0], to: Math.max(nums[1], nums[0] + 1) }
+}
+
+/**
+ * Whether two years strings describe the same spell.
+ *
+ * The question the duplicate checks in the routes ask is "have we already got
+ * this", and they asked it by comparing the years letter for letter. Wikipedia
+ * rewrites those: Luis Suárez's second spell at Nacional was "2022–2023" when
+ * it was first scraped and is "2022" now, so the next game to top him up added
+ * it a second time and his card listed Nacional three times.
+ *
+ * Years that cannot be read fall back to being equal or not, which is where
+ * this started.
+ */
+export function spellsOverlap(a: string, b: string): boolean {
+  const x = spellYears(a)
+  const y = spellYears(b)
+  if (!x || !y) return a === b
+  return x.from < y.to && y.from < x.to
+}
+
+sqlite.function('spells_overlap', (a: unknown, b: unknown) => {
+  if (typeof a !== 'string' || typeof b !== 'string') return a === b ? 1 : 0
+  return spellsOverlap(a, b) ? 1 : 0
+})
+
 // Which of the four jobs on a pitch a player did, as something SQL can ask
 // about: '|defender|midfielder|' for somebody who was both. See
 // services/positions.ts for why the answer is a set rather than one word, and
