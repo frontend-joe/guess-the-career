@@ -307,17 +307,14 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             if (failure.isGone) {
                 error = "That room is no longer available."
                 leave(announce = false)
-            } else if (!failure.fromServer) {
-                // Something in front of the server answered for it, which in
-                // practice means a deploy is in progress. The game is fine and
-                // the next poll will pick it up, so say that rather than
-                // printing a status code at four people mid-round.
-                error = "Reconnecting…"
             } else {
-                error = failure.message
+                // Everything else, the edge answering for the server mid-deploy
+                // included, is phrased by humanMessage — the only thing allowed
+                // to put words on that line.
+                error = Api.humanMessage(failure)
             }
         } catch (e: Exception) {
-            error = e.message
+            error = Api.humanMessage(e)
         }
     }
 
@@ -353,7 +350,8 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         val credentials = try {
             Api.livekitCredentials(current)
         } catch (e: Exception) {
-            videoNote = "No video: ${e.message}"
+            android.util.Log.w("Room", "livekit credentials failed", e)
+            videoNote = "Video isn't available right now."
             return false
         }
 
@@ -406,7 +404,8 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             // here, and it said so at the time.
             room = null
             runCatching { newRoom.disconnect() }
-            videoNote = "Video failed: ${e.message}"
+            android.util.Log.w("Room", "livekit connect failed", e)
+            videoNote = "Couldn't connect the video call."
             refreshTiles()
             return false
         }
@@ -473,7 +472,10 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             if (!ensureMediaConnected()) return
             publishing { it.setCameraEnabled(on) }
                 .onSuccess { if (on) videoNote = null }
-                .onFailure { videoNote = "Could not start your camera: ${it.message}" }
+                .onFailure {
+                    android.util.Log.w("Room", "camera publish failed", it)
+                    videoNote = "Could not ${if (on) "start" else "stop"} your camera."
+                }
             cameraOn = room?.localParticipant?.isCameraEnabled ?: false
             refreshTiles()
         } finally {
@@ -492,7 +494,10 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             if (!ensureMediaConnected()) return
             publishing { it.setMicrophoneEnabled(on) }
                 .onSuccess { if (on) videoNote = null }
-                .onFailure { videoNote = "Could not unmute: ${it.message}" }
+                .onFailure {
+                    android.util.Log.w("Room", "mic publish failed", it)
+                    videoNote = "Could not ${if (on) "unmute" else "mute"}."
+                }
             micOn = room?.localParticipant?.isMicrophoneEnabled ?: false
             // Follows what the microphone is actually doing, not what was
             // asked for: a publish that failed leaves the mic off, and a
@@ -641,7 +646,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         val id = tile.participantId ?: return
         runCatching { Api.report(current, id, reason) }
             .onSuccess { videoNote = "Reported. Block them too if you don't want to see or hear them." }
-            .onFailure { error = it.message }
+            .onFailure { error = Api.humanMessage(it) }
     }
 
     suspend fun removePlayer(tile: Tile) {
@@ -659,7 +664,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         val current = seat ?: return
         runCatching { Api.removePlayer(current, id) }
             .onSuccess { refresh() }
-            .onFailure { error = it.message }
+            .onFailure { error = Api.humanMessage(it) }
     }
 
     private fun handleBroadcast(text: String) {
@@ -918,7 +923,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 val next = result.state
                 if (next != null) apply(next) else refresh()
             } catch (e: Exception) {
-                error = e.message
+                error = Api.humanMessage(e)
             }
         }
     }
@@ -1088,7 +1093,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 body(current)
                 refresh()
             } catch (e: Exception) {
-                error = e.message
+                error = Api.humanMessage(e)
             }
         }
     }

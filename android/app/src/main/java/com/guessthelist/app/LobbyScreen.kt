@@ -86,7 +86,7 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
         busy = true
         model.error = null
         scope.launch {
-            try { body() } catch (e: Exception) { model.error = e.message }
+            try { body() } catch (e: Exception) { model.error = Api.humanMessage(e) }
             busy = false
         }
     }
@@ -124,7 +124,7 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
             if (known.isEmpty() || busy) return@LaunchedEffect
             displayName = known
             busy = true
-            try { joinNow(known) } catch (e: Exception) { model.error = e.message }
+            try { joinNow(known) } catch (e: Exception) { model.error = Api.humanMessage(e) }
             busy = false
         }
 

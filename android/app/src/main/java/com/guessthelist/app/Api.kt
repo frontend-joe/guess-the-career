@@ -11,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -33,6 +34,11 @@ object Api {
         /** Whether this answer came from our own server, rather than from
          *  something sitting in front of it. See [isGone]. */
         val fromServer: Boolean = false,
+        /** Whether [message] is the server's own sentence, written to be read
+         *  by a person ("That room is full"), rather than this class making
+         *  something up out of a status code. Only the former is fit to put
+         *  on screen — see [humanMessage]. */
+        val explained: Boolean = false,
     ) : Exception(message) {
         /** A seat that no longer exists, rather than a bad network moment.
          *
@@ -49,6 +55,43 @@ object Api {
          *  actually reached. */
         val isGone: Boolean get() = fromServer && (status == 403 || status == 404)
     }
+
+    /**
+     * What a failed call is allowed to say to the room.
+     *
+     * Never the exception's own words. A phone with no DNS printed "Unable to
+     * resolve host \"server-production-2e32.up.railway.app\": No address
+     * associated with hostname" across the bottom of a live game — which names
+     * our server, blames the person's phone in a sentence written for a
+     * logcat, and tells four people in a party game nothing they can act on.
+     *
+     * Three things can go wrong and only three are worth telling apart: the
+     * server answered and had something to say, nothing answered at all, or
+     * something else entirely. Anything the server did not write for a person
+     * is replaced here.
+     */
+    fun humanMessage(e: Throwable): String {
+        // Kept, but in logcat where it belongs rather than under the board.
+        android.util.Log.w("Api", "call failed", e)
+        return phrase(e)
+    }
+
+    private fun phrase(e: Throwable): String = when {
+        e is Failure && e.explained -> e.message ?: SOMETHING_WRONG
+        // Something in front of the server answered for it, which in practice
+        // means a deploy is in progress. The game is fine and the next poll
+        // will pick it up.
+        e is Failure && !e.fromServer -> RECONNECTING
+        // Every network fault Android has — no DNS, no route, a timeout, a
+        // dropped socket — arrives as one of these, and from where the person
+        // is sitting they are all the same fact.
+        e is IOException -> UNREACHABLE
+        else -> SOMETHING_WRONG
+    }
+
+    const val RECONNECTING = "Reconnecting…"
+    const val UNREACHABLE = "Can't reach the game. Check your connection."
+    const val SOMETHING_WRONG = "Something went wrong."
 
     private suspend fun call(
         method: String,
@@ -71,8 +114,13 @@ object Api {
                 val message = runCatching {
                     (json.parseToJsonElement(text) as JsonObject)["error"]
                         ?.let { (it as JsonPrimitive).content }
-                }.getOrNull() ?: "Request failed (${response.code})"
-                throw Failure(response.code, message, response.header("x-gtl-server") != null)
+                }.getOrNull()
+                throw Failure(
+                    response.code,
+                    message ?: "Request failed (${response.code})",
+                    response.header("x-gtl-server") != null,
+                    explained = message != null,
+                )
             }
             text
         }

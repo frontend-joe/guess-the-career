@@ -72,7 +72,7 @@ fun HistoryDialog(model: RoomViewModel, onDismiss: () -> Unit) {
                 // dialog it is leaving would show "cancelled" on its way out.
                 // Rethrowing is how a coroutine says it accepts being stopped.
                 if (it is CancellationException) throw it
-                failure = it.message
+                failure = Api.humanMessage(it)
                 rounds = emptyList()
             }
     }
