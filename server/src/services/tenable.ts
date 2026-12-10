@@ -2389,6 +2389,12 @@ export function clubsNamedBy(type: string, params?: Record<string, string>): str
  * the question already named, in which case that fact is empty rather than a
  * restatement. An empty fact is dropped by clueFieldsFor like any other.
  *
+ * A round that names TWO clubs is the exception, and keeps the clue. "Leeds
+ * United and Newcastle United players" is answered only by men who turned out
+ * for both, so the club they turned out for MOST is not a restatement of the
+ * question — it is the half of the question the asker still has to choose
+ * between, and the best clue on that sheet.
+ *
  * Compared through normalizeClubAlias so "Man Utd" in a param and "Manchester
  * United" in a career row are recognised as the one club.
  */
@@ -2400,6 +2406,7 @@ export function clueForBoard<T extends { club: string | null; clubWikiUrl: strin
   if (!clue.club) return clue;
   const key = (c: string) => normalizeClubAlias(c).toLowerCase();
   const named = clubsNamedBy(type, params).map(key);
+  if (named.length > 1) return clue;
   if (!named.includes(key(clue.club))) return clue;
   return { ...clue, club: null, clubWikiUrl: null };
 }
