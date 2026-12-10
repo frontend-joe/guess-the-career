@@ -73,7 +73,7 @@ function round() {
   const host = rooms.participantsOf(room.id)[0]
   const inst = rooms.freezeRound(room.id, roundId)
   rooms.startRound(room.id, inst.id)
-  return { host, inst }
+  return { host, inst, room }
 }
 
 function foundNames(instanceId: number): string[] {
@@ -159,4 +159,32 @@ test('ten different countries finishes it', () => {
   for (const [i, name] of ten.entries()) last = rooms.submitGuess(inst.id, host, `g${i}`, name)
   assert.equal(last?.complete, true)
   assert.equal(foundNames(inst.id).length, 10)
+})
+
+test('the reveal lists countries, not every man who could have named one', () => {
+  // The pool is every Arsenal player on file, three of them English. A
+  // reveal that lists all three is answering a question the round never
+  // asked — "who did I miss?" on this board means a COUNTRY.
+  const { host, inst, room } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  // A review is only of a round that is over.
+  rooms.endRoom(room.id)
+  const [past] = rooms.roomHistory(room.id)
+  assert.equal(past.instanceId, inst.id)
+
+  const names = past.answers.map((a) => a.name)
+  // England is up there, so no Englishman is a missed answer — not even the
+  // two the board never saw.
+  assert.ok(names.includes('Tony Adams'))
+  assert.ok(!names.includes('Bukayo Saka'))
+  assert.ok(!names.includes('Ashley Cole'))
+
+  // And one man per country everywhere else.
+  const nations = past.answers.map((a) => a.nationality)
+  assert.equal(new Set(nations).size, nations.length)
+  // Every country still going begging is offered, rather than the cap
+  // spending its forty rows on Englishmen.
+  assert.ok(names.includes('Dennis Bergkamp'))
+  assert.ok(names.includes('Player Egypt'))
+  assert.equal(past.more, 0)
 })

@@ -3464,7 +3464,15 @@ export function roomHistory(roomId: number): HistoryRound[] {
       if (g.participant_id != null && !nears.has(g.rank)) nears.set(g.rank, g.participant_id)
     }
 
-    const rows = sqlite
+    // A board of ten countries is read back as ten countries. Its pool holds
+    // every Parma player with a nationality on file, which is eleven Italians
+    // — and a reveal that lists all eleven is answering a question the round
+    // never asked. Collapsed below, so the cap has to come off here or the
+    // forty rows it reads could be forty Italians and lose a country that
+    // nobody named. See the filter.
+    const perNation = uniqueNationality(inst.type)
+
+    const pool = sqlite
       .prepare(
         `SELECT rank, on_board, name, value, unit, display, nationality, photo_url, footballer_id,
                 found_at_ms, found_by_participant_id
@@ -3473,7 +3481,7 @@ export function roomHistory(roomId: number): HistoryRound[] {
           ORDER BY CASE WHEN found_at_ms IS NULL THEN 1 ELSE 0 END, rank
           LIMIT ?`,
       )
-      .all(inst.id, depth, depth) as {
+      .all(inst.id, depth, perNation ? -1 : depth) as {
         rank: number
         on_board: number
         name: string
@@ -3486,6 +3494,30 @@ export function roomHistory(roomId: number): HistoryRound[] {
         found_at_ms: number | null
         found_by_participant_id: number | null
       }[]
+
+    // One name per country, and only for the countries still going begging.
+    //
+    // Every name found stays — somebody said it, and the screen says who. The
+    // rest are the answer to "what could I have said?", which on this board
+    // means a country rather than a man: Hernán Crespo is not a missed answer
+    // when Argentina is already up there, and ten Italians are not ten missed
+    // answers, they are one. The first by rank stands for the country, which
+    // is the pool's own order — the most capped, the most goals, whichever
+    // number the round was built on.
+    //
+    // The query above already puts the found rows first, so a country is
+    // claimed before any row that would have to stand for it is reached.
+    let thinned = pool
+    if (perNation) {
+      const taken = new Set<string>()
+      thinned = []
+      for (const r of pool) {
+        if (r.found_at_ms == null && (!r.nationality || taken.has(r.nationality))) continue
+        if (r.nationality) taken.add(r.nationality)
+        thinned.push(r)
+      }
+    }
+    const rows = perNation ? thinned.slice(0, depth) : pool
 
     return {
       instanceId: inst.id,
@@ -3504,7 +3536,10 @@ export function roomHistory(roomId: number): HistoryRound[] {
       // else was shown. The eleventh name is still in `answers` below,
       // marked found, which is where it belongs.
       found: Math.min(rows.filter((r) => r.found_at_ms != null).length, inst.target),
-      more: Math.max(0, total - rows.length),
+      // On a board of countries `total` counts players, so the pool thinned
+      // to one per country is the whole of what is left to show, not a page
+      // of it. Anything it still hides is a country the cap cut off.
+      more: Math.max(0, (perNation ? thinned.length : total) - rows.length),
       answers: rows
         .slice()
         .sort((a, b) => a.rank - b.rank)
