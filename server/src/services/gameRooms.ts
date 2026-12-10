@@ -2756,6 +2756,35 @@ export function reshuffleForPlayer(
       }
     })
 
+    // Every guess already made points at a rank, and the ranks have just
+    // moved. A guess records WHICH ANSWER it was — "near, 12th", "hit, 5th" —
+    // by the slot that answer was in, so importing one player pushed everyone
+    // below him down and left every one of those numbers describing somebody
+    // else. The history screen reads them back to say who nearly had what,
+    // and credited the near misses to the wrong names.
+    //
+    // The same correction the clues get, and for the same reason: a guess is
+    // about a PLAYER, not about a row of the pyramid, so it follows him.
+    // Anybody pushed out of the pool altogether loses the rank rather than
+    // keeping one that now belongs to a stranger.
+    const reranked: [number, number | null][] = []
+    for (const [was, who] of wasAt) {
+      const now = who == null ? null : nowAt.get(who) ?? null
+      if (now !== was) reranked.push([was, now])
+    }
+    // By id, in one pass over the rows as they stand. Updating rank by rank
+    // would re-read rows an earlier statement had just moved — 11 becomes 12,
+    // and the statement for 12 then picks it up again.
+    if (reranked.length) {
+      const moved = new Map(reranked)
+      const setRank = sqlite.prepare('UPDATE game_guesses SET matched_rank = ? WHERE id = ?')
+      for (const g of sqlite
+        .prepare('SELECT id, matched_rank FROM game_guesses WHERE instance_id = ? AND matched_rank IS NOT NULL')
+        .all(instanceId) as { id: number; matched_rank: number }[]) {
+        if (moved.has(g.matched_rank)) setRank.run(moved.get(g.matched_rank) ?? null, g.id)
+      }
+    }
+
     sqlite
       .prepare(
         "UPDATE game_guesses SET verdict = 'hit', matched_rank = ? WHERE instance_id = ? AND raw_norm = ?",
@@ -2769,6 +2798,11 @@ export function reshuffleForPlayer(
       vindicated: vindicated.map((v) => v.raw),
       matchedRank: newIndex + 1,
       hints: correctedHints,
+      // The same move, for the feed. A guess chip reads its rank back as
+      // "12th (4 goals)" and opens the card of whoever is in that slot, so
+      // the fold has to follow the players too or the recording disagrees
+      // with the screen the room was looking at.
+      reranked,
       discovered,
     })
 

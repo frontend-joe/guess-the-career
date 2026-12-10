@@ -387,6 +387,28 @@ export function reduceEvents(
             })
           }
         }
+        // The guesses already in the feed point at ranks that have just
+        // moved. Each chip reads its rank back — "12th (4 goals)" — and
+        // opens the card of whoever is in that slot, so without this a near
+        // miss would be read out against the player who took its place.
+        //
+        // One lookup per guess off the map the server sent, never pair by
+        // pair: applying 11→12 and then 12→13 in turn would carry the same
+        // guess down twice.
+        if (Array.isArray(p.reranked)) {
+          const moved = new Map<number, number | null>()
+          for (const pair of p.reranked) {
+            if (!Array.isArray(pair) || typeof pair[0] !== 'number') continue
+            moved.set(pair[0], typeof pair[1] === 'number' ? pair[1] : null)
+          }
+          if (moved.size) {
+            state.guesses = state.guesses.map((g) =>
+              g.matchedRank != null && moved.has(g.matchedRank)
+                ? { ...g, matchedRank: moved.get(g.matchedRank) ?? null }
+                : g,
+            )
+          }
+        }
         vindicate(state, p)
         // A name the database did not have before this round. The flag is on
         // the event rather than inferred here, because only the lookup that

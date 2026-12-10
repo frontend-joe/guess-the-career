@@ -489,3 +489,49 @@ test('an arrival below the board bumps nobody', () => {
     assert.equal(heard.length, 0)
   })
 })
+
+// A guess is about a player too, and for the same reason. Importing one name
+// pushes everyone below him down a slot, and a guess records WHICH ANSWER it
+// was by the rank that answer was in — so every near miss already made ended
+// up describing the man who moved into its place. The history screen reads
+// those ranks back to say who nearly had what, and credited them to the
+// wrong names on camera.
+test('a near miss follows its own player when the board is rewritten under it', () => {
+  const user = sqlite
+    .prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'x', 'Host') RETURNING id")
+    .get('reshuffle-host-near-rank@example.com') as { id: number }
+  const room = rooms.createRoom({ id: user.id, displayName: 'Host' }, 'Test')
+  const host = rooms.participantsOf(room.id)[0]
+
+  // Frozen with a man in the pool and nowhere near the board.
+  striker('Just Outside', 5)
+  const inst = rooms.freezeRound(room.id, roundId)
+  rooms.startRound(room.id, inst.id)
+
+  const near = rooms.submitGuess(inst.id, host, 'n1', 'Just Outside')
+  assert.equal(near.verdict, 'near')
+  const saidAt = near.rank
+  assert.ok(saidAt != null)
+
+  // A latecomer good enough to land near the top, so everyone below him —
+  // the whole board and the whole tail — moves down one.
+  rooms.reshuffleForPlayer(inst.id, striker('Barged In', 95), norm('Barged In'))
+
+  const nowAt = (sqlite
+    .prepare('SELECT rank FROM game_round_answers WHERE instance_id = ? AND name = ?')
+    .get(inst.id, 'Just Outside') as { rank: number }).rank
+  assert.equal(nowAt, saidAt + 1, 'he has indeed been pushed down a slot')
+
+  // The stored rank, which is what the history screen reads to say who
+  // nearly had what.
+  const stored = (sqlite
+    .prepare('SELECT matched_rank AS rank FROM game_guesses WHERE instance_id = ? AND client_guess_id = ?')
+    .get(inst.id, 'n1') as { rank: number }).rank
+  assert.equal(stored, nowAt)
+
+  // And the fold, which is what the live feed and the recording draw from.
+  // The two have to agree: the chip reads its rank back as "12th (4 goals)"
+  // and opens the card of whoever is in that slot.
+  const guesses = rooms.roomState(rooms.roomByCode(room.code)!).round!.board.guesses
+  assert.equal(guesses.find((g) => g.raw === 'Just Outside')!.matchedRank, nowAt)
+})
