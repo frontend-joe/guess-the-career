@@ -60,9 +60,16 @@ function hasParticleBeforeSurname(normalized: string): boolean {
 // True when either side has no first name to compare, the first names match,
 // or one is the other's initial ("l baines" and "leighton baines"). In step
 // with nameMatch.ts.
+// The first name in a name, or '' when there isn't one. Not simply the first
+// word: a tussenvoegsel belongs to the surname, so "van Bronckhorst" carries
+// no first name at all and "van" must not be read as one that contradicts
+// Giovanni. In step with nameMatch.ts.
+function forenameOf(normalized: string): string {
+  return normalized.split(' ').slice(0, -1).find(w => !SURNAME_PARTICLES.has(w)) ?? ''
+}
 function firstNamesAgree(g: string, p: string): boolean {
-  const gf = g.split(' ')[0], pf = p.split(' ')[0]
-  if (g.split(' ').length < 2 || p.split(' ').length < 2) return true
+  const gf = forenameOf(g), pf = forenameOf(p)
+  if (!gf || !pf) return true
   if (gf === pf) return true
   return (gf.length === 1 && pf.startsWith(gf)) || (pf.length === 1 && gf.startsWith(pf))
 }
@@ -102,13 +109,23 @@ function matches(
   // not of what anybody says, and the man is still a Kelly. In step with
   // nameMatch.ts, which explains why this is its own rule.
   if (GENERATIONAL.test(pl) && g === pl.replace(GENERATIONAL, '')) return true
-  if (pl.length < 4) return false
-  if (g === pl) return true
+  // The surname's own last word, which IS the surname unless a particle makes
+  // it multi-part: "van Bronckhorst" → "bronckhorst". Everything below
+  // compares the guess's last word against this rather than the recorded
+  // surname in full, because the guess's last word is one word and "van
+  // Bronckhorst" is two — which is why "Basten" was a miss on Marco van
+  // Basten and why a tussenvoegsel name was forgiven no typo at all. The
+  // short-fragment worry ("Sar", "Gea") is answered by the length guard
+  // below, which does not care what put the fragment there. In step with
+  // nameMatch.ts.
+  const core = pl.split(' ').at(-1) ?? ''
+  if (core.length < 4) return false
+  if (g === core) return true
   // A guess carrying its own first name may CONTRADICT the board: "Marcus
   // Thuram" is not Lilian Thuram, and used to come back as already found.
   // Same check as the typo rule below, which needed it for the same reason.
   // In step with nameMatch.ts.
-  if (gl === pl) return firstNamesAgree(g, p)
+  if (gl === core) return firstNamesAgree(g, p)
   // A forename on its own is not accepted. The rule that used to accept any
   // whole word of the name fit every row of a board built on a shared first
   // name — "La Liga players named Fernando" could be solved by typing
@@ -118,7 +135,7 @@ function matches(
   // One typo in the surname is forgiven, but NOT when both names carry a
   // first name and the two disagree — "Leighton Baines" was being credited
   // to John Barnes, whose surname is one edit away.
-  if (allowTypo && gl.length >= 4 && damerau(gl, pl) === 1) return firstNamesAgree(g, p)
+  if (allowTypo && gl.length >= 4 && damerau(gl, core) === 1) return firstNamesAgree(g, p)
   return false
 }
 

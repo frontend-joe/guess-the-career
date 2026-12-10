@@ -103,8 +103,25 @@ export function matchesName(
   // That rule is gone, so the case it was quietly covering is handled here,
   // where it is actually about surnames.
   if (GENERATIONAL.test(pl) && g === withoutSuffix(pl)) return true
-  if (pl.length < 4) return false
-  if (g === pl) return true
+  // The surname's own last word, which IS the surname unless a particle makes
+  // it multi-part: "van Bronckhorst" → "bronckhorst".
+  //
+  // Everything below compares the guess's last word against this rather than
+  // against the recorded surname in full, because the guess's last word is
+  // one word and "van Bronckhorst" is two. Comparing the two directly is why
+  // "Basten" — which the comment on SURNAME_PARTICLES says has always been
+  // accepted — was in fact a miss the moment the importer started recording
+  // "van Basten" as the surname, and why one slip in a tussenvoegsel name
+  // ("Van bronkhorst") was forgiven nothing at all: damerau was measuring
+  // "bronkhorst" against "van bronckhorst" and finding five edits.
+  //
+  // The fragment worry the particle rule above is about — "Sar", "Gea" —
+  // is still answered, by the length guard on the next line. A bare fragment
+  // of three characters is too little to go on whether or not a particle put
+  // it there; six characters of Persie or Basten is not a fragment.
+  const core = surnameOf(pl)
+  if (core.length < 4) return false
+  if (g === core) return true
   // The guess carries a surname of its own, which means it may carry a first
   // name that CONTRADICTS the board. "Marcus Thuram" is not Lilian Thuram,
   // and saying so came back as "already found" — the worst possible answer,
@@ -113,7 +130,7 @@ export function matchesName(
   // The same check already guarded the typo rule below, for exactly the same
   // reason (Leighton Baines and John Barnes). It belonged here too: an exact
   // surname is no more proof of identity than a surname one letter out.
-  if (gl === pl) return firstNamesAgree(g, p, allowTypo)
+  if (gl === core) return firstNamesAgree(g, p, allowTypo)
   // A forename on its own is NOT accepted, and the rule that used to accept it
   // is gone. It read any whole word of the name, so that players known by one
   // name — Raúl González, Ronaldinho Gaúcho — could be typed the way people
@@ -139,7 +156,7 @@ export function matchesName(
   // This is the one place the server knowingly differs from the solo game's
   // matches(), which has no second name to compare because it is matching
   // against a board the browser already holds.
-  if (allowTypo && gl.length >= 4 && damerau(gl, pl) === 1) return firstNamesAgree(g, p, true)
+  if (allowTypo && gl.length >= 4 && damerau(gl, core) === 1) return firstNamesAgree(g, p, true)
   return false
 }
 
@@ -162,6 +179,20 @@ const GENERATIONAL = /\s+(?:jr|snr|sr|ii|iii|iv)\.?$/
 
 function withoutSuffix(surname: string): string {
   return surname.replace(GENERATIONAL, '')
+}
+
+/**
+ * The first name in a name, or '' when there isn't one.
+ *
+ * Not simply the first word: a tussenvoegsel is part of the surname, so "van
+ * Bronckhorst" carries no first name at all. Read as one, "van" contradicts
+ * "Giovanni" and the typo in "Van bronkhorst" was refused for naming a
+ * different man — the opposite of what this check is for, which is catching
+ * Marcus Thuram being credited to Lilian.
+ */
+function forenameOf(normalized: string): string {
+  const words = normalized.split(' ')
+  return words.slice(0, -1).find((w) => !SURNAME_PARTICLES.has(w)) ?? ''
 }
 
 function hasParticleBeforeSurname(normalized: string): boolean {
@@ -188,9 +219,9 @@ function hasParticleBeforeSurname(normalized: string): boolean {
 /// answers a guess reaches ONLY by forgiveness, and then refuses to spend that
 /// forgiveness on a guess that is exactly some other player's name.
 function firstNamesAgree(g: string, p: string, allowTypo: boolean): boolean {
-  const gf = g.split(' ')[0]
-  const pf = p.split(' ')[0]
-  if (g.split(' ').length < 2 || p.split(' ').length < 2) return true
+  const gf = forenameOf(g)
+  const pf = forenameOf(p)
+  if (!gf || !pf) return true
   if (gf === pf) return true
   if ((gf.length === 1 && pf.startsWith(gf)) || (pf.length === 1 && gf.startsWith(pf))) return true
   return allowTypo && gf.length >= 4 && pf.length >= 4 && damerau(gf, pf) === 1

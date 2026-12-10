@@ -182,3 +182,45 @@ test('the strict reading still refuses a misspelled first name', () => {
   assert.equal(matchesName('Dimitr Berbatov', 'Dimitar Berbatov', 'Berbatov', false), false)
   assert.equal(matchesName('Dimitar Berbatov', 'Dimitar Berbatov', 'Berbatov', false), true)
 })
+
+test('a tussenvoegsel is part of the surname, not a first name', () => {
+  // "Van bronkhorst" — one letter short of Bronckhorst — was a miss on a
+  // board Giovanni van Bronckhorst was sitting on, and it took two separate
+  // wrong readings of the particle to get there.
+  //
+  // One: the typo allowance measured the guess's last word against the
+  // RECORDED surname, which here is two words. "bronkhorst" against "van
+  // bronckhorst" is five edits, not one, so nothing was ever forgiven in a
+  // tussenvoegsel name.
+  assert.ok(matchesName('Van bronkhorst', 'Giovanni van Bronckhorst', 'van Bronckhorst'))
+  assert.ok(matchesName('van Persi', 'Robin van Persie', 'van Persie'))
+  // Two: "van" was then read as the guess's first name and found to
+  // contradict "Giovanni" — the man named by his own surname being refused
+  // for naming somebody else.
+  assert.ok(matchesName('van Bronckhorst', 'Giovanni van Bronckhorst', 'van Bronckhorst'))
+  assert.ok(matchesName('G van Bronckhorst', 'Giovanni van Bronckhorst', 'van Bronckhorst'))
+})
+
+test('the surname without its particle is the surname', () => {
+  // What SURNAME_PARTICLES' comment has always claimed — "Basten has always
+  // been accepted for Marco van Basten" — and what stopped being true the
+  // moment the importer began recording "van Basten" as the surname, because
+  // every rule below that point compares one word against two.
+  assert.ok(matchesName('Basten', 'Marco van Basten', 'van Basten'))
+  assert.ok(matchesName('Persie', 'Robin van Persie', 'van Persie'))
+  assert.ok(matchesName('Bronckhorst', 'Giovanni van Bronckhorst', 'van Bronckhorst'))
+  assert.ok(matchesName('Bruyne', 'Kevin De Bruyne', 'De Bruyne'))
+  // And the fragment that is too short to mean anything is STILL too short.
+  // Three characters is too little to go on whether a particle put it there
+  // or not; six characters of Persie is not a fragment of anything.
+  assert.ok(!matchesName('Sar', 'Edwin van der Sar', 'van der Sar'))
+  assert.ok(!matchesName('Gea', 'David de Gea', 'de Gea'))
+})
+
+test('two men of one surname are still two men', () => {
+  // The particle must not take the first-name check down with it: that check
+  // is the only thing standing between the de Boer twins.
+  assert.ok(!matchesName('Frank de Boer', 'Ronald de Boer', 'de Boer'))
+  assert.ok(!matchesName('Frank Boer', 'Ronald de Boer', 'de Boer'))
+  assert.ok(matchesName('Ronald de Boer', 'Ronald de Boer', 'de Boer'))
+})
