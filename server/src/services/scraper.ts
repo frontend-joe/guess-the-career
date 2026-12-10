@@ -905,6 +905,18 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
       return;
     }
 
+    // A career section runs until the next header — but Wikipedia ends one
+    // with a sub-infobox instead, whose own title is a subheader rather than
+    // a header. Richard Rufus's page follows his international career with a
+    // "Criminal information" module, and its Status / Convictions / Criminal
+    // charges / Penalty rows have exactly the shape of a career row: a label
+    // and a data cell. They were read as England caps. A module of any kind
+    // ends the section it follows.
+    if ($(row).children(".infobox-subheader, .infobox-full-data, .infobox-above").length) {
+      currentSection = null;
+      return;
+    }
+
     if (!currentSection) return;
 
     const yearsEl = $(row).children("th.infobox-label");
