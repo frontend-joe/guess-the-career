@@ -224,3 +224,22 @@ test('two men of one surname are still two men', () => {
   assert.ok(!matchesName('Frank Boer', 'Ronald de Boer', 'de Boer'))
   assert.ok(matchesName('Ronald de Boer', 'Ronald de Boer', 'de Boer'))
 })
+
+test('a man known by one name is reached by it, and still by his surname', () => {
+  // Gabriel Magalhães is Gabriel on the shirt, in the commentary and in the
+  // room, and the room shouting it got a red chip because Wikipedia titles
+  // him the way an encyclopedia has to. Renamed and pinned in 0134.
+  assert.ok(matchesName('Gabriel', 'Gabriel', 'Magalhães'))
+  // The surname is left alone by that rename, and goes on scoring. Shortening
+  // it to match the display name is the Alisson mistake: it would take
+  // "Becker" off the board to put "Alisson" on it.
+  assert.ok(matchesName('Magalhaes', 'Gabriel', 'Magalhães'))
+  assert.ok(matchesName('Gabriel Magalhaes', 'Gabriel', 'Magalhães'))
+  // And the one word is HIS, not every Gabriel's. A player genuinely known by
+  // one name has that word as his whole name, which the exact match at the
+  // top takes; Gabriel Jesus's whole name is two words and his surname is
+  // Jesus, so neither rule reaches him.
+  assert.ok(!matchesName('Gabriel', 'Gabriel Jesus', 'Jesus'))
+  assert.ok(!matchesName('Gabriel', 'Gabriel Martinelli', 'Martinelli'))
+  assert.ok(!matchesName('Gabriel Jesus', 'Gabriel', 'Magalhães'))
+})
