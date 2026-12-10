@@ -484,14 +484,11 @@ final class RoomStore {
         } catch let failure as API.Failure where failure.isGone {
             error = "That room is no longer available."
             await exit(announce: false)
-        } catch let failure as API.Failure where !failure.fromServer {
-            // Something in front of the server answered for it, which in
-            // practice means a deploy is in progress. The game is fine and the
-            // next poll will pick it up, so say that rather than printing a
-            // status code at four people mid-round.
-            error = "Reconnecting\u{2026}"
         } catch {
-            self.error = error.localizedDescription
+            // Everything else, the edge answering for the server mid-deploy
+            // included, is phrased by humanMessage — the only thing allowed to
+            // put words on that line.
+            self.error = API.humanMessage(error)
         }
     }
 
@@ -553,7 +550,8 @@ final class RoomStore {
         do {
             credentials = try await API.livekitCredentials(seat: seat)
         } catch {
-            videoNote = "No video: \(error.localizedDescription)"
+            print("[Room] livekit credentials failed: \(error)")
+            videoNote = "Video isn't available right now."
             return false
         }
 
@@ -572,7 +570,8 @@ final class RoomStore {
             // real fault was here, several minutes earlier.
             self.room = nil
             await room.disconnect()
-            videoNote = "Video failed: \(error.localizedDescription)"
+            print("[Room] livekit connect failed: \(error)")
+            videoNote = "Couldn't connect the video call."
             refreshTiles()
             return false
         }
@@ -703,7 +702,8 @@ final class RoomStore {
             try await publishing { try await $0.setCamera(enabled: on) }
             if on { videoNote = nil }
         } catch {
-            videoNote = "Could not \(on ? "start" : "stop") your camera: \(error.localizedDescription)"
+            print("[Room] camera publish failed: \(error)")
+            videoNote = "Could not \(on ? "start" : "stop") your camera."
         }
         syncMediaState()
         refreshTiles()
@@ -733,7 +733,8 @@ final class RoomStore {
             try await publishing { try await $0.setMicrophone(enabled: on) }
             if on { videoNote = nil }
         } catch {
-            videoNote = "Could not \(on ? "unmute" : "mute"): \(error.localizedDescription)"
+            print("[Room] mic publish failed: \(error)")
+            videoNote = "Could not \(on ? "unmute" : "mute")."
         }
         syncMediaState()
         refreshTiles()
@@ -764,7 +765,7 @@ final class RoomStore {
             try await API.report(seat: seat, participantId: id, reason: reason)
             videoNote = "Reported. Block them too if you don't want to see or hear them."
         } catch {
-            self.error = error.localizedDescription
+            self.error = API.humanMessage(error)
         }
     }
 
@@ -785,7 +786,7 @@ final class RoomStore {
             try await API.removePlayer(seat: seat, participantId: id)
             await refresh()
         } catch {
-            self.error = error.localizedDescription
+            self.error = API.humanMessage(error)
         }
     }
 
@@ -994,7 +995,7 @@ final class RoomStore {
             // newer than the server it is talking to.
             if let next = result.state { await apply(next) } else { await refresh() }
         } catch {
-            self.error = error.localizedDescription
+            self.error = API.humanMessage(error)
         }
     }
 
@@ -1176,7 +1177,7 @@ final class RoomStore {
             try await body(seat)
             await refresh()
         } catch {
-            self.error = error.localizedDescription
+            self.error = API.humanMessage(error)
         }
     }
 }
