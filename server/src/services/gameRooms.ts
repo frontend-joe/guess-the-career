@@ -3396,6 +3396,13 @@ export interface HistoryRound {
   found: number
   /// Whether the pool this round drew from is longer than what is listed.
   more: number
+  /// A board whose ten slots are ten COUNTRIES, named by naming a player.
+  ///
+  /// Told to the apps because it changes what the list of answers is: a
+  /// review of this round is a review of countries, so the two apps group it
+  /// by whether the country was named and order it by the country's name,
+  /// rather than by a rank the round never had.
+  perNation: boolean
   answers: HistoryAnswer[]
 }
 
@@ -3540,6 +3547,7 @@ export function roomHistory(roomId: number): HistoryRound[] {
       // to one per country is the whole of what is left to show, not a page
       // of it. Anything it still hides is a country the cap cut off.
       more: Math.max(0, (perNation ? thinned.length : total) - rows.length),
+      perNation,
       answers: rows
         .slice()
         .sort((a, b) => a.rank - b.rank)

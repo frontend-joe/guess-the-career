@@ -115,6 +115,86 @@ fun HistoryDialog(model: RoomViewModel, onDismiss: () -> Unit) {
     }
 }
 
+/** One answer of the board: the name, who said it, and the number or
+ *  country beside it. Shared by the two groups a nationality board is read
+ *  in, which is why it is a function rather than rows written out twice. */
+@Composable
+private fun BoardRow(round: HistoryRound, answer: HistoryAnswer, onOpen: (HistoryAnswer) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // Any row opens, found or not: "who on earth is Ryan Donk"
+            // is exactly the question this screen exists to answer,
+            // and refusing the tap on a missed name answers it for
+            // nobody.
+            .clickable { onOpen(answer) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Only where a rank is a real thing. On an unordered round it
+        // is the order the pool happened to be frozen in and means
+        // nothing — printing it would invent a ranking the game never
+        // had.
+        if (round.ordered) {
+            Text(
+                "${answer.rank}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = DIM,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(22.dp),
+            )
+        }
+        // The name, and against it whoever said it. Beside rather
+        // than across the row: the pair is one fact — this answer,
+        // this player — and reading it meant crossing the gap to the
+        // far edge and back on every row.
+        Row(
+            Modifier.weight(1f).padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                answer.name,
+                fontSize = 14.sp,
+                fontWeight = if (answer.found) FontWeight.SemiBold else FontWeight.Normal,
+                // Dimmed rather than coloured. A missed answer is not
+                // an error and should not read as one; it is simply a
+                // name that did not get said.
+                color = if (answer.found) Color.Unspecified else DIM,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // The answer outranks the badge for room. A truncated
+                // player name is the one thing on this screen nobody
+                // can reconstruct; a truncated "Blessing Ka…" is
+                // still obviously Blessing.
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            // The heading already says it when the board is
+            // grouped, and a column of "Missed" under a heading that
+            // reads Missed is the word twice.
+            if (answer.found) WhoBadge(answer.foundBy ?: "", FOUND)
+            else if (!round.perNation) WhoBadge("Missed", DIM)
+        }
+        // Just the number out here now. One column of digits down the
+        // edge, which is what makes it scannable.
+        badgeText(answer.value, answer.unit, answer.display)?.let {
+            Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DIM)
+        }
+    }
+}
+
+/// The heading over a group of rows. Only a board of countries has groups.
+@Composable
+private fun GroupHeading(text: String) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = DIM,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+    )
+}
+
 /** Who said it, or that nobody did. */
 @Composable
 private fun WhoBadge(text: String, tint: Color) {
@@ -169,65 +249,25 @@ private fun AnswerList(round: HistoryRound, onOpen: (HistoryAnswer) -> Unit) {
     // an unordered round, where every frozen name was on the board.
     val tail = round.answers.filterNot { it.onBoard }
 
+    // A board of ten countries, reviewed as countries. Which ones the room
+    // got and which ones got away is the only reading of this round there is,
+    // and running the two together in pool order buried it — the order the
+    // pool happened to be frozen in is not an order at all here. So: the
+    // countries named, then the countries missed, each A to Z by country.
+    val named = if (round.perNation) board.filter { it.found }.sortedBy { it.nation } else board
+    val missed = if (round.perNation) board.filterNot { it.found }.sortedBy { it.nation } else emptyList()
+
     LazyColumn(Modifier.fillMaxHeight(0.7f)) {
-        items(board, key = { it.rank }) { answer ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // Any row opens, found or not: "who on earth is Ryan Donk"
-                    // is exactly the question this screen exists to answer,
-                    // and refusing the tap on a missed name answers it for
-                    // nobody.
-                    .clickable { onOpen(answer) }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Only where a rank is a real thing. On an unordered round it
-                // is the order the pool happened to be frozen in and means
-                // nothing — printing it would invent a ranking the game never
-                // had.
-                if (round.ordered) {
-                    Text(
-                        "${answer.rank}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DIM,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(22.dp),
-                    )
-                }
-                // The name, and against it whoever said it. Beside rather
-                // than across the row: the pair is one fact — this answer,
-                // this player — and reading it meant crossing the gap to the
-                // far edge and back on every row.
-                Row(
-                    Modifier.weight(1f).padding(start = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        answer.name,
-                        fontSize = 14.sp,
-                        fontWeight = if (answer.found) FontWeight.SemiBold else FontWeight.Normal,
-                        // Dimmed rather than coloured. A missed answer is not
-                        // an error and should not read as one; it is simply a
-                        // name that did not get said.
-                        color = if (answer.found) Color.Unspecified else DIM,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        // The answer outranks the badge for room. A truncated
-                        // player name is the one thing on this screen nobody
-                        // can reconstruct; a truncated "Blessing Ka…" is
-                        // still obviously Blessing.
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    WhoBadge(answer.foundBy ?: "Missed", if (answer.found) FOUND else DIM)
-                }
-                // Just the number out here now. One column of digits down the
-                // edge, which is what makes it scannable.
-                badgeText(answer.value, answer.unit, answer.display)?.let {
-                    Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DIM)
-                }
-            }
+        if (round.perNation) item { GroupHeading("Named") }
+        items(named, key = { it.rank }) { answer ->
+            BoardRow(round, answer, onOpen)
+        }
+        // The countries that got away, under their own heading. Not a tail —
+        // every one of these was a slot the room could have taken — so it is
+        // the same row in the same order, said plainly.
+        if (round.perNation && missed.isNotEmpty()) {
+            item { GroupHeading("Missed") }
+            items(missed, key = { it.rank }) { answer -> BoardRow(round, answer, onOpen) }
         }
         // The rest of the frozen list, on a ranked round. Under its own
         // heading rather than running on from the tenth, because these names

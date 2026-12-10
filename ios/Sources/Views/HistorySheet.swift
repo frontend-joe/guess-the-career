@@ -122,6 +122,21 @@ private struct HistoryRoundView: View {
     /// The ten the board was asking for.
     private var board: [HistoryAnswer] { round.answers.filter(\.onBoard) }
 
+    /// On a board of countries, the countries the room named — A to Z by
+    /// country rather than in the order the pool happened to be frozen in,
+    /// which is not an order at all here. Every other board is left exactly
+    /// as the server sent it, in its rank.
+    private var named: [HistoryAnswer] {
+        round.perNation ? board.filter(\.found).sorted { $0.nation < $1.nation } : board
+    }
+
+    /// And the ones that got away. Not a tail: every one of these was a slot
+    /// the room could have taken, which is why they are the same rows under
+    /// a plain heading rather than the near-miss section below.
+    private var missed: [HistoryAnswer] {
+        round.perNation ? board.filter { !$0.found }.sorted { $0.nation < $1.nation } : []
+    }
+
     /// Everything the round froze below them, on a ranked board. Empty on an
     /// unordered one, where every frozen name was on the board.
     private var tail: [HistoryAnswer] { round.answers.filter { !$0.onBoard } }
@@ -129,7 +144,7 @@ private struct HistoryRoundView: View {
     var body: some View {
         List {
             Section {
-                ForEach(board) { answer in
+                ForEach(named) { answer in
                     Button { showing = answer } label: { row(answer) }
                         .buttonStyle(.plain)
                 }
@@ -147,7 +162,7 @@ private struct HistoryRoundView: View {
                         .font(.display(16))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(round.score)
+                    Text(round.perNation ? "\(round.score) · Named" : round.score)
                         .font(.body(12))
                         .foregroundStyle(.secondary)
                 }
@@ -161,6 +176,20 @@ private struct HistoryRoundView: View {
                 // not listed is more honest than a list that simply stops.
                 if round.more > 0 {
                     Text("\(round.more) more would also have counted.")
+                }
+            }
+
+            // The countries that got away, kept apart from the ones that
+            // did not. Which is which is the only reading of this round
+            // there is, and the two running together buried it.
+            if !missed.isEmpty {
+                Section {
+                    ForEach(missed) { answer in
+                        Button { showing = answer } label: { row(answer) }
+                            .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Missed").textCase(nil)
                 }
             }
 
@@ -233,7 +262,9 @@ private struct HistoryRoundView: View {
                     // it saw, and green here would be telling somebody they
                     // got a name that scored them nothing.
                     badge(who, tint: verdictColour("near"))
-                } else if answer.onBoard {
+                } else if answer.onBoard && !round.perNation {
+                    // Under a heading that reads Missed, a column of
+                    // "Missed" badges is the word twice.
                     badge("Missed", tint: .secondary)
                 }
                 // And still no badge on a tail row nobody said. "Missed"

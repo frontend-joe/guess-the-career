@@ -171,6 +171,10 @@ test('the reveal lists countries, not every man who could have named one', () =>
   rooms.endRoom(room.id)
   const [past] = rooms.roomHistory(room.id)
   assert.equal(past.instanceId, inst.id)
+  // Said out loud to the apps, which group the review by whether the country
+  // was named and order it by the country's name. Nothing else on this
+  // screen can tell them a rank means nothing here.
+  assert.equal(past.perNation, true)
 
   const names = past.answers.map((a) => a.name)
   // England is up there, so no Englishman is a missed answer — not even the

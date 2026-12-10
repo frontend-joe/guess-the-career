@@ -556,6 +556,10 @@ struct HistoryAnswer: Decodable, Identifiable {
     var id: Int { rank }
     var found: Bool { foundBy != nil }
 
+    /// The country this answer stands for on a board of countries, and "" on
+    /// every other board. The sort key of the review screen there.
+    var nation: String { nationality ?? display ?? "" }
+
 }
 
 struct HistoryRound: Decodable, Identifiable {
@@ -570,6 +574,12 @@ struct HistoryRound: Decodable, Identifiable {
     let found: Int
     /// How much of an unordered pool is not listed, because it was capped.
     let more: Int
+    /// A board whose ten slots are ten COUNTRIES, named by naming a player.
+    ///
+    /// The review of one is a review of countries: the countries named and
+    /// the countries missed, each A to Z by country, rather than one run in
+    /// an order the round never had.
+    let perNation: Bool
     let answers: [HistoryAnswer]
 
     var id: Int { instanceId }

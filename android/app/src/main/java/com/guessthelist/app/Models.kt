@@ -530,6 +530,10 @@ data class HistoryAnswer(
 ) {
     val found: Boolean get() = foundBy != null
 
+    /** The country this answer stands for, on a board of countries, and ""
+     *  on every other board. The sort key of the review screen there. */
+    val nation: String get() = nationality ?: display ?: ""
+
 }
 
 @Serializable
@@ -545,6 +549,11 @@ data class HistoryRound(
     val found: Int = 0,
     /** How much of an unordered pool is not listed, because it was capped. */
     val more: Int = 0,
+    /** A board whose ten slots are ten COUNTRIES, named by naming a player.
+     *  The review of one is a review of countries: grouped by whether the
+     *  country was named, and in alphabetical order of the country, rather
+     *  than in a rank the round never had. */
+    val perNation: Boolean = false,
     val answers: List<HistoryAnswer> = emptyList(),
 ) {
     val score: String get() = "$found of $target"
