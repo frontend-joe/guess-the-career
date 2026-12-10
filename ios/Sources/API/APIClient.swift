@@ -15,11 +15,6 @@ enum API {
         /// Whether this answer came from our own server, rather than from
         /// something in front of it. See `isGone`.
         let fromServer: Bool
-        /// Whether `message` is the server's own sentence, written to be read
-        /// by a person ("That room is full"), rather than this type making
-        /// something up out of a status code. Only the former is fit to put on
-        /// screen — see `humanMessage`.
-        let explained: Bool
         var errorDescription: String? { message }
 
         /// A seat that no longer exists, as opposed to a bad network moment.
@@ -36,39 +31,6 @@ enum API {
         /// apart is the header, which can only be set by a process the
         /// request actually reached.
         var isGone: Bool { fromServer && (status == 403 || status == 404) }
-    }
-
-    /// Something in front of the server answered for it, which in practice
-    /// means a deploy is in progress. The game is fine and the next poll will
-    /// pick it up.
-    static let reconnecting = "Reconnecting\u{2026}"
-    static let unreachable = "Can't reach the game. Check your connection."
-    static let somethingWrong = "Something went wrong."
-
-    /// What a failed call is allowed to say to the room.
-    ///
-    /// Never the error's own words. A phone with no DNS printed `Unable to
-    /// resolve host "server-production-2e32.up.railway.app": No address
-    /// associated with hostname` across the bottom of a live game — which
-    /// names our server, blames the person's phone in a sentence written for
-    /// a log, and tells four people in a party game nothing they can act on.
-    ///
-    /// Three things can go wrong and only three are worth telling apart: the
-    /// server answered and had something to say, nothing answered at all, or
-    /// something else entirely. Anything the server did not write for a person
-    /// is replaced here.
-    static func humanMessage(_ error: any Error) -> String {
-        // Kept, but in the log where it belongs rather than under the board.
-        print("[API] call failed: \(error)")
-        if let failure = error as? Failure {
-            if failure.explained { return failure.message }
-            return failure.fromServer ? somethingWrong : reconnecting
-        }
-        // Every network fault URLSession has — no DNS, no route, a timeout, a
-        // dropped connection — arrives as one of these, and from where the
-        // person is sitting they are all the same fact.
-        if error is URLError { return unreachable }
-        return somethingWrong
     }
 
     private static let decoder: JSONDecoder = JSONDecoder()
@@ -98,12 +60,12 @@ enum API {
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let written = (try? decoder.decode(ServerError.self, from: data))?.error
+            let message = (try? decoder.decode(ServerError.self, from: data))?.error
+                ?? "Request failed (\(status))"
             throw Failure(
-                message: written ?? "Request failed (\(status))",
+                message: message,
                 status: status,
                 fromServer: http?.value(forHTTPHeaderField: "x-gtl-server") != nil,
-                explained: written != nil,
             )
         }
         return data

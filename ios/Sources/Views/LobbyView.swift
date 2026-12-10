@@ -209,7 +209,7 @@ struct LobbyView: View {
         busy = true
         store.error = nil
         Task {
-            do { try await body() } catch { store.error = API.humanMessage(error) }
+            do { try await body() } catch { store.error = error.localizedDescription }
             busy = false
         }
     }

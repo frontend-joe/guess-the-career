@@ -103,7 +103,7 @@ struct HistorySheet: View {
         } catch let error as URLError where error.code == .cancelled {
             return
         } catch {
-            failure = API.humanMessage(error)
+            failure = error.localizedDescription
         }
         loading = false
     }
