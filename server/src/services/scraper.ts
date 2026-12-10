@@ -3973,6 +3973,42 @@ export type ClubCountry = 'england' | 'germany' | null
 // was founded in 2008. A bare "1" on a page covering the 1950s means Oberliga,
 // and mapping it to Bundesliga would invent appearances in a competition that
 // did not exist.
+// English seasons pages do the same thing, and nothing here read it either.
+// "List of Coventry City F.C. seasons" has a Tier column — a bare 1, 2, 3 or
+// 4 — so every one of its 108 seasons was stored under a league called "1" or
+// "2", which no round has ever heard of.
+//
+// What it cost, the same way the German gap cost Oude Kamphuis: Youssef Chippo
+// has no career-statistics table, only an infobox, so his two Premier League
+// seasons at Coventry rested entirely on reading that column. They resolved to
+// nothing, and he had no Premier League record at all — not a near miss on
+// "Moroccan Premier League players", simply absent.
+//
+// Year-gated throughout, because a tier is not a competition and English
+// football renamed all four of them. Tier 1 was the First Division until the
+// Premier League broke away in 1992-93, which moved every tier below it down a
+// name; the second tier was then called the First Division until 2004-05, and
+// this codebase stores that competition as EFL Championship — the same rule
+// the "Div 1" branch below already applies, and the one migration 0082 used.
+//
+// Tiers 3 and 4 are mapped from 1958 only. Before that the third tier was two
+// regional divisions, Third Division North and South, and there was no fourth
+// at all; a bare "3" on a 1930s row cannot be turned into a competition and is
+// left as it is. Neither tier is a league we build rounds from — they are
+// mapped so the row says something true, not because a round reads it.
+const ENGLISH_TIER_CANON: { tier: string; name: string; from: number; to: number }[] = [
+  { tier: '1', name: 'First Division', from: 0, to: 1991 },
+  { tier: '1', name: 'Premier League', from: 1992, to: 9999 },
+  { tier: '2', name: 'Second Division', from: 0, to: 1991 },
+  { tier: '2', name: 'EFL Championship', from: 1992, to: 9999 },
+  { tier: '3', name: 'Third Division', from: 1958, to: 1991 },
+  { tier: '3', name: 'Second Division', from: 1992, to: 2003 },
+  { tier: '3', name: 'League One', from: 2004, to: 9999 },
+  { tier: '4', name: 'Fourth Division', from: 1958, to: 1991 },
+  { tier: '4', name: 'Third Division', from: 1992, to: 2003 },
+  { tier: '4', name: 'League Two', from: 2004, to: 9999 },
+]
+
 const GERMAN_DIVISION_CANON: { re: RegExp; name: string; from: number }[] = [
   // "BL", "1.BL", "1. BL" — and the bare tier number, which is what a column
   // headed "Tier" holds.
@@ -4037,6 +4073,11 @@ export function seasonLeague(divisionRaw: string, year: number, country: ClubCou
   // once the Premier League broke away. Resolve it the same way migration
   // 0082 resolves the career-statistics rows.
   if (isEnglish) {
+    const tier = ENGLISH_TIER_CANON.find(
+      (t) => t.tier === divisionRaw.trim() && year >= t.from && year <= t.to,
+    )
+    if (tier) return tier.name
+
     const english = /^div(ision)?\s*1$/i.test(divisionRaw)
       ? year <= 1991
         ? 'First Division'

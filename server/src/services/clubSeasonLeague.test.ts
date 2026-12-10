@@ -75,11 +75,12 @@ test('a bare tier number is a competition only for a German club', () => {
   assert.equal(league('1', 2015, 'germany'), 'Bundesliga')
   assert.equal(league('2', 2008, 'germany'), '2. Bundesliga')
   assert.equal(league('3', 2010, 'germany'), '3. Liga')
-  // A tier means nothing without a country to read it in. An English club's
-  // "1" is the First Division or the Championship depending on the year, and
-  // every other country has its own answer, so it stays raw.
+  // A tier means nothing without a country to read it in: every country has
+  // its own answer, so without one it stays raw.
   assert.equal(league('1', 2015), '1')
-  assert.equal(league('1', 2015, 'england'), '1')
+  // England has an answer of its own, and it is not Germany's — see the
+  // English tier tests at the bottom of this file.
+  assert.equal(league('1', 2015, 'england'), 'Premier League')
 })
 
 test('a German tier is not mapped to a competition that did not exist yet', () => {
@@ -102,4 +103,62 @@ test('a German club still reads the names that were already understood', () => {
   assert.equal(league('Bundesliga (I)', 1995, 'germany'), 'Bundesliga')
   // A German club's unrecognised division keeps its own name, as ever.
   assert.equal(league('Regionalliga Süd', 1998, 'germany'), 'Regionalliga Süd')
+})
+
+test('an English tier number is the competition that tier was that year', () => {
+  // Coventry's seasons page has a Tier column, so every season of it was
+  // stored under a league called "1" or "2". Youssef Chippo has no career
+  // statistics table, so his two Premier League seasons there rested entirely
+  // on this column: they resolved to nothing and he had no Premier League
+  // record at all.
+  assert.equal(league('1', 1999, 'england'), 'Premier League')
+  assert.equal(league('1', 2000, 'england'), 'Premier League')
+  assert.equal(league('2', 2001, 'england'), 'EFL Championship')
+  assert.equal(league('2', 2002, 'england'), 'EFL Championship')
+
+  // The break is 1992-93, when the Premier League took the top tier's name and
+  // moved every name below it down one.
+  assert.equal(league('1', 1991, 'england'), 'First Division')
+  assert.equal(league('1', 1992, 'england'), 'Premier League')
+  assert.equal(league('2', 1991, 'england'), 'Second Division')
+  assert.equal(league('2', 1992, 'england'), 'EFL Championship')
+  assert.equal(league('3', 1991, 'england'), 'Third Division')
+  assert.equal(league('3', 1992, 'england'), 'Second Division')
+  assert.equal(league('3', 2004, 'england'), 'League One')
+  assert.equal(league('4', 1992, 'england'), 'Third Division')
+  assert.equal(league('4', 2004, 'england'), 'League Two')
+})
+
+test('an English tier is not mapped to a competition that did not exist yet', () => {
+  // The third tier was two regional divisions until 1958 and there was no
+  // fourth at all, so a bare number on a 1930s row names nothing and must be
+  // left as it is rather than invented into a competition.
+  assert.equal(league('3', 1930, 'england'), '3')
+  assert.equal(league('4', 1930, 'england'), '4')
+  // The top two have been one competition each throughout, so they resolve
+  // however far back the page goes.
+  assert.equal(league('1', 1930, 'england'), 'First Division')
+  assert.equal(league('2', 1930, 'england'), 'Second Division')
+})
+
+test('a bare tier number is a competition only for a club we can place', () => {
+  // The same digit is a tier on every country's seasons page. Without a
+  // country to vouch for the club it stays what it was.
+  assert.equal(league('1', 1999), '1')
+  assert.equal(league('2', 1999), '2')
+  // And a German club still reads it as German football's tiers, not
+  // England's — the branch above this one is untouched.
+  assert.equal(league('1', 1999, 'germany'), 'Bundesliga')
+  assert.equal(league('2', 1999, 'germany'), '2. Bundesliga')
+})
+
+test('the names already understood are not shadowed by the tier rules', () => {
+  // A tier rule only ever sees a bare digit, so every spelling that worked
+  // before still reaches the branch that handled it.
+  assert.equal(league('Div 1', 1985, 'england'), 'First Division')
+  assert.equal(league('Premier League', 2005, 'england'), 'Premier League')
+  assert.equal(league('Championship', 2010, 'england'), 'EFL Championship')
+  // Including a cell whose tier was written in brackets and stripped: what is
+  // left is the competition's name, not the number.
+  assert.equal(league('Premier League (1)', 2005, 'england'), 'Premier League')
 })
