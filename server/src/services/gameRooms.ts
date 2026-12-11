@@ -1347,6 +1347,31 @@ export function submitGuess(
         }
       }
 
+      // In the round, and the board has already spent his country. Told the
+      // same way a second Englishman shouted at the frozen board is: the name
+      // handed back is the COUNTRY, so the toast reads "England · already up
+      // there" rather than claiming a man who is nowhere near the board is on
+      // it. Without this the guesser is the only person in the room being
+      // told they were wrong about a player the game agrees is an answer.
+      if (outcome.spent) {
+        sqlite
+          .prepare("UPDATE game_guesses SET verdict = 'duplicate' WHERE instance_id = ? AND client_guess_id = ?")
+          .run(instanceId, clientGuessId)
+        return {
+          verdict: 'duplicate',
+          known: null,
+          checking: false,
+          rank: null,
+          value: null,
+          unit: null,
+          name: outcome.spent,
+          replayed: false,
+          swept: [],
+          stateVersion: roomByCode(room.code)?.state_version ?? stateVersion,
+          complete: false,
+        }
+      }
+
       // The man we settled on is not an answer to this round AT ALL, so the
       // name is still unaccounted for and nobody has gone looking.
       //
@@ -2343,6 +2368,15 @@ interface ReshuffleOutcome {
    */
   neared?: NearMiss | null
   /**
+   * The country this board had already spent, when that is the only reason a
+   * correct answer was turned away.
+   *
+   * Carries the COUNTRY rather than the player, for the same reason the
+   * duplicate verdict does: "England · already up there" is the true thing to
+   * say, and "Freddie Woodman is already up there" is not.
+   */
+  spent?: string | null
+  /**
    * Who the arrival pushed off the board, if anybody.
    *
    * Only names the room had already FOUND. The board is ten rows, so a late
@@ -2375,6 +2409,28 @@ function placeOnUnorderedBoard(
     .prepare('SELECT 1 FROM game_round_answers WHERE instance_id = ? AND footballer_id = ?')
     .get(instanceId, answer.footballer_id)
   if (already) return { belongs: true, inRound: true, placed: null }
+
+  // A board of ten countries can only take one of each, and a player who
+  // arrives mid-round came in by a door that never asked.
+  //
+  // The guess engine refuses a second Englishman shouted at the frozen board
+  // — see the `spent` block in submitGuess — but that rule is read off the
+  // answers the freeze dealt, and a name LEARNED from Wikipedia while the
+  // round is live is appended straight to the pool and marked found. So
+  // Freddie Woodman went up on a Liverpool board that already had Trent
+  // Alexander-Arnold on it, and the round was about to end one country short
+  // of the ten it asked for.
+  //
+  // He is still an answer to the round, so `belongs` stays true and the
+  // scrape is kept: this says nothing about the player and everything about
+  // the board he was shouted at. The country he came for is simply gone.
+  if (
+    uniqueNationality(inst.type) &&
+    answer.nationality &&
+    claimedNations(instanceId).has(answer.nationality)
+  ) {
+    return { belongs: true, inRound: true, placed: null, spent: answer.nationality }
+  }
 
   const tMs = Date.now() - (inst.started_at_ms ?? Date.now())
   const guesser = sqlite

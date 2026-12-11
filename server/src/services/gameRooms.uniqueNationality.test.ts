@@ -192,3 +192,33 @@ test('the reveal lists countries, not every man who could have named one', () =>
   assert.ok(names.includes('Player Egypt'))
   assert.equal(past.more, 0)
 })
+
+// A player the game learns while the round is live comes in by another door.
+//
+// Reported from a real board: Freddie Woodman was scraped into a Liverpool
+// round that already had Trent Alexander-Arnold on it, and went straight up
+// as a second Englishman. The rule above is read off the frozen answers, and
+// he was not among them — he did not exist yet.
+
+test('a late arrival cannot take a country the board has spent', () => {
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  // Learned after the freeze, exactly as a scrape leaves him.
+  gunner('Freddie Woodman', 'England', 120)
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Freddie Woodman')
+  assert.equal(r.verdict, 'duplicate')
+  // The country, for the same reason the frozen board says the country.
+  assert.equal(r.name, 'England')
+  assert.deepEqual(foundNames(inst.id), ['Tony Adams'])
+})
+
+test('a late arrival with a country going begging still goes up', () => {
+  // The guard must only bite on the spent country. A player learned
+  // mid-round is still the best thing that happens in a round.
+  const { host, inst } = round()
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  gunner('Paolo Guerrero', 'Peru', 118)
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Paolo Guerrero')
+  assert.equal(r.verdict, 'hit')
+  assert.deepEqual(foundNames(inst.id), ['Tony Adams', 'Paolo Guerrero'])
+})
