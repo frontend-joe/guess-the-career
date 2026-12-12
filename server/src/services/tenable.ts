@@ -1638,6 +1638,153 @@ const clubForeignPosition: TenableType = {
   },
 };
 
+// ── 8d. The academy ──────────────────────────────────────────────────────────
+//
+// Who was on a club's books as a boy. Wikipedia's infobox keeps a "Youth
+// career" section of its own, separate from the senior one, and the scrape
+// now stores it — so for the first time the database can answer a question
+// the senior tables never could: not who played for Arsenal, but who was
+// AT Arsenal before anybody had heard of them.
+//
+// It is a different memory from a club round and a better one for a room.
+// Half the names are men who never played a senior minute there — the boy
+// who was let go at fifteen and made his career two divisions down — and
+// the other half are the graduates everybody knows. A club round rewards
+// knowing who was good; this one rewards knowing where they came from.
+//
+// A player who came through the academy AND played for the first team is in,
+// which is the whole point: Bukayo Saka is an Arsenal youth player. That is
+// the one place this differs from YOUTH_ONLY_CLUB, which exists to answer
+// the opposite question — whether a senior appearance row is really an
+// academy season in disguise.
+
+// A youth stint's club, under the name the rest of the database uses for it.
+//
+// The same chain as the senior stints next door, with one difference that
+// matters: a youth row's link often points at the ACADEMY's article rather
+// than the club's ("AS Roma Youth Sector"), which `clubs` has never heard
+// of. So the link is tried and the aliased text is the fallback, rather than
+// the other way round — and because the infobox writes a youth row's club
+// under its ordinary name ("Arsenal", "Leeds United"), the fallback is
+// nearly always right on its own.
+const YS_CLUB_RAW = `normalize_club_alias(REPLACE(REPLACE(y.club, '→ ', ''), ' (loan)', ''))`;
+const YS_CLUB = `COALESCE(ycbu.club, ${YS_CLUB_RAW})`;
+const YS_CLUB_URL = `COALESCE(y.club_wikipedia_url, ycn.wikipedia_url)`;
+const YS_CLUB_JOINS = `
+  LEFT JOIN clubs ycn ON ycn.name = ${YS_CLUB_RAW}
+  LEFT JOIN (${CLUB_BY_URL}) ycbu ON ycbu.url = ${YS_CLUB_URL}
+`;
+
+// One row per player per academy.
+//
+// DISTINCT because a boy can have two dated rows at the same club, and
+// restricted to ALLOWED_CLUBS for the reason every club round is: a round
+// is only offered for a club the rest of the database can talk about.
+const PLAYER_YOUTH_CLUB = `
+  SELECT DISTINCT y.footballer_id AS fid, ${YS_CLUB} AS club
+  FROM career_stints y
+  ${YS_CLUB_JOINS}
+  WHERE y.stint_type = 'youth'
+    AND y.club IS NOT NULL AND y.club <> ''
+    AND ${NOT_RESERVE(YS_CLUB)}
+    AND ${YS_CLUB} IN (${ALLOWED_CLUBS})
+`;
+
+const clubYouth: TenableType = {
+  slug: "club-youth",
+  minAnswers: POSITION_MIN,
+  label: "Youth at a club",
+  description: "Name any 10 players who were on a club's books as a boy.",
+  example: "Name 10 Arsenal youth players",
+  ordered: false,
+  metricless: true,
+  title: (p) => `${p.club} youth players`,
+  candidates() {
+    const rows = sqlite.prepare(
+      `WITH yc AS (${PLAYER_YOUTH_CLUB})
+       SELECT yc.club AS club, COUNT(*) AS n
+       FROM yc
+       JOIN footballers f ON f.id = yc.fid
+       GROUP BY yc.club
+       HAVING n >= ${POSITION_MIN}
+       ORDER BY n DESC`,
+    ).all() as { club: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { club: r.club },
+      metric: "apps" as Metric,
+      title: this.title({ club: r.club }, "apps"),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    // No badge. The question is whether they were there, and an appearance
+    // count answers something else — often with a nought, because the boy
+    // who was let go is exactly the answer this round is proudest of.
+    //
+    // Career appearances still ORDER the pool, so the snapshot's first two
+    // hundred are the names a room has a chance of reaching.
+    return sqlite.prepare(
+      `WITH yc AS (${PLAYER_YOUTH_CLUB}), tot AS (${CAREER_TOTAL_ANY})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}
+       FROM yc
+       JOIN footballers f ON f.id = yc.fid
+       LEFT JOIN tot ON tot.fid = yc.fid
+       WHERE yc.club = ?
+       ORDER BY COALESCE(tot.apps, 0) DESC, f.name ASC`,
+    ).all(p.club) as TenableAnswer[];
+  },
+};
+
+// Two academies, one boy.
+//
+// The senior two-clubs round asks who turned out for both; this asks who was
+// on both clubs' books before either had played him. A much smaller world —
+// a player has one or two youth clubs where he has five or six senior ones —
+// so most pairs will never reach a board, and the few that do are the ones
+// worth asking about: the local rivals who shared a catchment, the big club
+// that hoovered up the small one's boys.
+const twoClubsYouth: TenableType = {
+  slug: "two-clubs-youth",
+  minAnswers: POSITION_MIN,
+  label: "Two academies",
+  description: "Name any 10 players who were on the books of both clubs as boys.",
+  example: "Name 10 players who were in both Arsenal's and Chelsea's academies",
+  ordered: false,
+  metricless: true,
+  title: (p) => `${p.clubA} and ${p.clubB} youth players`,
+  candidates() {
+    const rows = sqlite.prepare(
+      `WITH yc AS (${PLAYER_YOUTH_CLUB})
+       SELECT a.club AS clubA, b.club AS clubB, COUNT(*) AS n
+       FROM yc a
+       JOIN yc b ON a.fid = b.fid AND a.club < b.club
+       GROUP BY a.club, b.club
+       HAVING n >= ${POSITION_MIN}
+       ORDER BY n DESC`,
+    ).all() as { clubA: string; clubB: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { clubA: r.clubA, clubB: r.clubB },
+      metric: "apps" as Metric,
+      title: this.title({ clubA: r.clubA, clubB: r.clubB }, "apps"),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    return sqlite.prepare(
+      `WITH yc AS (${PLAYER_YOUTH_CLUB}), tot AS (${CAREER_TOTAL_ANY})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}
+       FROM yc a
+       JOIN yc b ON b.fid = a.fid AND b.club = ?
+       JOIN footballers f ON f.id = a.fid
+       LEFT JOIN tot ON tot.fid = a.fid
+       WHERE a.club = ?
+       ORDER BY COALESCE(tot.apps, 0) DESC, f.name ASC`,
+    ).all(p.clubB, p.clubA) as TenableAnswer[];
+  },
+};
+
 // ── 9. Transfer window ───────────────────────────────────────────────────────
 // Naturally ranked by fee, so the metric is ignored.
 const transferWindow: TenableType = {
@@ -1990,6 +2137,8 @@ export const TENABLE_TYPES: TenableType[] = [
   continentClub,
   foreignClub,
   clubForeignPosition,
+  clubYouth,
+  twoClubsYouth,
   transferWindow,
   ballonDor,
   worldCupSquad,
