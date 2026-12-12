@@ -101,3 +101,41 @@ test('a page with no youth section is unchanged', async () => {
   assert.deepEqual(stints.map((s) => s.stint_type), ['senior'])
   assert.equal(stints[0].apps, 43)
 })
+
+// An academy with no dates against it.
+//
+// Pedro Contreras's infobox has a Youth career section whose only row is an
+// empty years cell and the words "Real Madrid" — nobody wrote down when he
+// was there, and the row says the thing that matters anyway. Requiring a
+// year threw it away, and with it every academy whose editors gave the club
+// and no dates, which is a great many of them.
+const UNDATED_YOUTH = `
+  <tr><th colspan="4" class="infobox-header">Youth career</th></tr>
+  <tr>
+    <th class="infobox-label"><span style="font-weight:normal"></span></th>
+    <td colspan="3" class="infobox-data">Real Madrid</td>
+  </tr>`
+
+test('an undated youth row is still a youth row', async () => {
+  page(UNDATED_YOUTH + SENIOR)
+  const { stints } = await scrapeWikipedia('https://en.wikipedia.org/wiki/Test_Player')
+  assert.deepEqual(
+    stints.filter((s) => s.stint_type === 'youth').map((s) => [s.years, s.club]),
+    [['', 'Real Madrid']],
+  )
+})
+
+test('an undated SENIOR row is still thrown away', async () => {
+  // A senior row with no years has lost something, and the appearances
+  // beside it would be attached to nothing.
+  page(`
+    <tr><th colspan="4" class="infobox-header">Senior career*</th></tr>
+    <tr>
+      <th class="infobox-label"><span></span></th>
+      <td class="infobox-data infobox-data-a">Derby County</td>
+      <td class="infobox-data infobox-data-b">43</td>
+      <td class="infobox-data infobox-data-c">(5)</td>
+    </tr>`)
+  const { stints } = await scrapeWikipedia('https://en.wikipedia.org/wiki/Test_Player')
+  assert.deepEqual(stints, [])
+})

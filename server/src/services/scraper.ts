@@ -950,7 +950,19 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
     const yearsCell = yearsEl.clone();
     yearsCell.find('[aria-hidden="true"]').remove();
     const yearsText = yearsCell.text().trim();
-    if (!yearsText || yearsText.toLowerCase() === "years") return;
+    if (yearsText.toLowerCase() === "years") return;
+    // An undated youth row is still a youth row.
+    //
+    // Wikipedia dates a senior spell always and a youth one when somebody
+    // bothered: Pedro Contreras's infobox has a Youth career section whose
+    // single row is an empty years cell and the word "Real Madrid". Requiring
+    // a year threw that away, and with it every academy whose editors wrote
+    // the club and no dates — which is a great many of them, and reliably the
+    // ones furthest back.
+    //
+    // Only for youth. A senior row with no years is a row that has lost
+    // something, and the apps beside it would be attached to nothing.
+    if (!yearsText && currentSection !== "youth") return;
 
     const club = cellText(clubEl);
     if (!club || club.toLowerCase() === "team") return;
