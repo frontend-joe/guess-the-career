@@ -118,9 +118,21 @@ test('the other club keeps its own boys', () => {
 })
 
 test('a thin academy is not offered as a round', () => {
-  // Four boys is not a board. The bar is twice the ten slots, like every
-  // other round that asks for any ten of a pool.
+  // Four boys is not a board.
   assert.deepEqual(candidatesForType('club-youth'), [])
+})
+
+test('ten is the bar, because nobody can name ten of these anyway', () => {
+  // The one place the "twice the board" rule comes out backwards. A pool of
+  // ten Arsenal goalkeepers is every answer there is and no question at all;
+  // a pool of ten from an academy is ten more than a room will reach.
+  for (let i = 0; i < 9; i++) stint(player(`Test Nine ${i}`), 'Testford', 'youth')
+  assert.ok(!candidatesForType('club-youth').some((c) => c.params.club === 'Testford'))
+
+  stint(player('Test Nine Plus One'), 'Testford', 'youth')
+  const offered = candidatesForType('club-youth').find((c) => c.params.club === 'Testford')
+  assert.ok(offered, 'the tenth boy makes it a round')
+  assert.equal(offered.answer_count, 10)
 })
 
 test('a deep enough academy is', () => {

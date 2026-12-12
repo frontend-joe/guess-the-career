@@ -1701,9 +1701,20 @@ const PLAYER_YOUTH_CLUB = `
     AND ${NOT_RESERVE(YS_CLUB)}
 `;
 
+// Ten, not twenty.
+//
+// Every other "name any ten" round wants twice the board, because a pool of
+// ten is not a question about what you know — it is every single answer there
+// is, with no margin to forget anybody. An academy is the one place that
+// argument comes out backwards: nobody can name ten Clairefontaine boys at
+// all, and the thirteen we hold are thirteen more than a room will get to.
+// The scarcity IS the round. Twenty would have thrown away the best academy
+// board in the database to protect a margin nobody was going to use.
+const ACADEMY_MIN = MIN_ANSWERS;
+
 const clubYouth: TenableType = {
   slug: "club-youth",
-  minAnswers: POSITION_MIN,
+  minAnswers: ACADEMY_MIN,
   label: "Youth at a club",
   description: "Name any 10 players who were on a club's books as a boy.",
   example: "Name 10 Arsenal youth players",
@@ -1717,7 +1728,7 @@ const clubYouth: TenableType = {
        FROM yc
        JOIN footballers f ON f.id = yc.fid
        GROUP BY yc.club
-       HAVING n >= ${POSITION_MIN}
+       HAVING n >= ${ACADEMY_MIN}
        ORDER BY n DESC`,
     ).all() as { club: string; n: number }[];
     return rows.map((r) => ({
