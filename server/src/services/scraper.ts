@@ -93,6 +93,13 @@ export const CLUB_ALIASES: Record<string, string> = {
   "Deportivo la Coruña": "Deportivo La Coruña",
   "RC Deportivo": "Deportivo La Coruña",
   "RC Deportivo de La Coruña": "Deportivo La Coruña",
+  // INF Clairefontaine. France's national academy, written both ways by the
+  // infoboxes that bother to name it at all — Henry's says "INF
+  // Clairefontaine", Anelka's says "Clairefontaine" — and nothing else in the
+  // data is called either, so folding them is safe and splitting them loses
+  // the round.
+  "INF Clairefontaine": "Clairefontaine",
+  "Clairefontaine (INF)": "Clairefontaine",
   // AC Milan
   "A.C. Milan": "AC Milan",
   Milan: "AC Milan",

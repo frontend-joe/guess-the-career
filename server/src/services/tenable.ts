@@ -1677,9 +1677,21 @@ const YS_CLUB_JOINS = `
 
 // One row per player per academy.
 //
-// DISTINCT because a boy can have two dated rows at the same club, and
-// restricted to ALLOWED_CLUBS for the reason every club round is: a round
-// is only offered for a club the rest of the database can talk about.
+// DISTINCT because a boy can have two dated rows at the same club.
+//
+// And NO allow-list, which is the one place this parts company with every
+// other club round in the game. ALLOWED_CLUBS asks whether a club has played
+// in one of the leagues the boards are built from, and an academy has not
+// played anywhere: INF Clairefontaine never entered a league in its life and
+// it produced Henry, Anelka and half of France. A feeder club is not a lesser
+// league club, it is a different kind of thing, and the question "who came
+// through there" is a good one precisely where the senior answer is nobody.
+//
+// What keeps the rubbish out is the depth bar rather than a list. Infoboxes
+// name hundreds of village sides once each — Stone Dominoes, Smith's Dock,
+// Fos-sur-Mer — and one boy is not a round. Twenty of them at the same place
+// is not an accident; it is a club that is actually feeding the game, which
+// is the whole thing this round is looking for.
 const PLAYER_YOUTH_CLUB = `
   SELECT DISTINCT y.footballer_id AS fid, ${YS_CLUB} AS club
   FROM career_stints y
@@ -1687,7 +1699,6 @@ const PLAYER_YOUTH_CLUB = `
   WHERE y.stint_type = 'youth'
     AND y.club IS NOT NULL AND y.club <> ''
     AND ${NOT_RESERVE(YS_CLUB)}
-    AND ${YS_CLUB} IN (${ALLOWED_CLUBS})
 `;
 
 const clubYouth: TenableType = {

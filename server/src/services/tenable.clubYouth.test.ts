@@ -139,3 +139,31 @@ test('a deep enough academy is', () => {
   assert.equal(arsenal.title, 'Arsenal youth players')
   assert.equal(arsenal.answer_count, 24)
 })
+
+// An academy is not a lesser league club. It is a different kind of thing:
+// INF Clairefontaine never entered a league in its life and it produced
+// Henry and Anelka, so the allow-list every other club round is drawn from
+// would throw away the best academy board there is.
+test('a club that never played a league game can still have an academy round', () => {
+  for (let i = 0; i < 20; i++) {
+    const id = player(`Test Cadet ${i}`)
+    // Both spellings the infoboxes use. The alias map folds them, and without
+    // that the pool is two halves of ten and neither is a round.
+    stint(id, i % 2 ? 'INF Clairefontaine' : 'Clairefontaine', 'youth')
+  }
+  const names = answersForRound('club-youth', { club: 'Clairefontaine' }, 'apps', 500).map((a) => a.name)
+  assert.equal(names.length, 20)
+
+  const offered = candidatesForType('club-youth').find((c) => c.params.club === 'Clairefontaine')
+  assert.ok(offered, 'Clairefontaine is offered')
+  assert.equal(offered.title, 'Clairefontaine youth players')
+})
+
+test('a village side one boy passed through is still not a round', () => {
+  // The depth bar is what keeps the rubbish out now that the allow-list is
+  // gone. Infoboxes name hundreds of these once each.
+  const id = player('Test Villager')
+  stint(id, 'Stone Dominoes', 'youth')
+  assert.equal(answersForRound('club-youth', { club: 'Stone Dominoes' }, 'apps', 500).length, 1)
+  assert.ok(!candidatesForType('club-youth').some((c) => c.params.club === 'Stone Dominoes'))
+})
