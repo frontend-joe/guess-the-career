@@ -74,7 +74,7 @@ stat(letGo, 'Chelsea', 40)
 stint(letGo, 'Arsenal', 'youth')
 stint(letGo, 'Chelsea', 'senior')
 
-// On both clubs' books as a boy.
+// On both clubs' books as a boy — Chelsea's, and not Arsenal's alone.
 const both = player('Test Both Academies')
 stint(both, 'Arsenal', 'youth')
 stint(both, 'Chelsea', 'youth')
@@ -115,12 +115,6 @@ test('the other club keeps its own boys', () => {
   const chelsea = names('Chelsea')
   assert.ok(chelsea.includes('Test Both Academies'))
   assert.ok(!chelsea.includes('Test Graduate'))
-})
-
-test('two academies holds only the boy on both books', () => {
-  const pair = answersForRound('two-clubs-youth', { clubA: 'Arsenal', clubB: 'Chelsea' }, 'apps', 500)
-    .map((a) => a.name)
-  assert.deepEqual(pair, ['Test Both Academies'])
 })
 
 test('a thin academy is not offered as a round', () => {

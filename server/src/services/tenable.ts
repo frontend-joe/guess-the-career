@@ -1747,55 +1747,6 @@ const clubYouth: TenableType = {
   },
 };
 
-// Two academies, one boy.
-//
-// The senior two-clubs round asks who turned out for both; this asks who was
-// on both clubs' books before either had played him. A much smaller world —
-// a player has one or two youth clubs where he has five or six senior ones —
-// so most pairs will never reach a board, and the few that do are the ones
-// worth asking about: the local rivals who shared a catchment, the big club
-// that hoovered up the small one's boys.
-const twoClubsYouth: TenableType = {
-  slug: "two-clubs-youth",
-  minAnswers: POSITION_MIN,
-  label: "Two academies",
-  description: "Name any 10 players who were on the books of both clubs as boys.",
-  example: "Name 10 players who were in both Arsenal's and Chelsea's academies",
-  ordered: false,
-  metricless: true,
-  title: (p) => `${p.clubA} and ${p.clubB} youth players`,
-  candidates() {
-    const rows = sqlite.prepare(
-      `WITH yc AS (${PLAYER_YOUTH_CLUB})
-       SELECT a.club AS clubA, b.club AS clubB, COUNT(*) AS n
-       FROM yc a
-       JOIN yc b ON a.fid = b.fid AND a.club < b.club
-       GROUP BY a.club, b.club
-       HAVING n >= ${POSITION_MIN}
-       ORDER BY n DESC`,
-    ).all() as { clubA: string; clubB: string; n: number }[];
-    return rows.map((r) => ({
-      type: this.slug,
-      params: { clubA: r.clubA, clubB: r.clubB },
-      metric: "apps" as Metric,
-      title: this.title({ clubA: r.clubA, clubB: r.clubB }, "apps"),
-      answer_count: r.n,
-    }));
-  },
-  answers(p, _metric, _limit = ROUND_SIZE) {
-    return sqlite.prepare(
-      `WITH yc AS (${PLAYER_YOUTH_CLUB}), tot AS (${CAREER_TOTAL_ANY})
-       SELECT ${ANSWER_COLS}, ${NO_BADGE}
-       FROM yc a
-       JOIN yc b ON b.fid = a.fid AND b.club = ?
-       JOIN footballers f ON f.id = a.fid
-       LEFT JOIN tot ON tot.fid = a.fid
-       WHERE a.club = ?
-       ORDER BY COALESCE(tot.apps, 0) DESC, f.name ASC`,
-    ).all(p.clubB, p.clubA) as TenableAnswer[];
-  },
-};
-
 // ── 9. Transfer window ───────────────────────────────────────────────────────
 // Naturally ranked by fee, so the metric is ignored.
 const transferWindow: TenableType = {
@@ -2149,7 +2100,6 @@ export const TENABLE_TYPES: TenableType[] = [
   foreignClub,
   clubForeignPosition,
   clubYouth,
-  twoClubsYouth,
   transferWindow,
   ballonDor,
   worldCupSquad,
