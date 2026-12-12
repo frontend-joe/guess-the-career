@@ -661,9 +661,14 @@ transfersRouter.post(
     await replaceCareerStatistics(created.id, scraped.league_stats ?? []);
     await applyNameSplit(created.id, scraped.name, scraped.nationality);
 
-        if (seniors.length > 0) {
+        // Every section of the career, not just the senior one. `seniors`
+        // decides whether the player QUALIFIES for this tool, which is a
+        // senior question; what gets written down is the whole article.
+        // Keeping only seniors here is how a player imported by an admin
+        // tool ended up unable to answer an academy round.
+        if (scraped.stints.length > 0) {
           await db.insert(career_stints).values(
-            seniors.map((s, i) => ({
+            scraped.stints.map((s, i) => ({
               footballer_id: created.id,
               sort_order: i,
               years: s.years,
@@ -671,7 +676,7 @@ transfersRouter.post(
               club_wikipedia_url: s.club_wikipedia_url ?? null,
               apps: s.apps ?? null,
               goals: s.goals ?? null,
-              stint_type: "senior" as const,
+              stint_type: s.stint_type,
             })),
           );
         }

@@ -235,10 +235,12 @@ async function insertScrapedFootballer(wikiUrl: string): Promise<number | null> 
     await replaceCareerStatistics(created.id, scraped.league_stats ?? []);
     await applyNameSplit(created.id, scraped.name, scraped.nationality);
 
-  const seniors = scraped.stints.filter((s) => s.stint_type === 'senior')
-  if (seniors.length > 0) {
+  // The whole article's career, every section of it. See the note in the
+  // league importers: keeping only seniors here is how a player imported by
+  // an admin tool ended up unable to answer an academy round.
+  if (scraped.stints.length > 0) {
     await db.insert(career_stints).values(
-      seniors.map((s, i) => ({
+      scraped.stints.map((s, i) => ({
         footballer_id: created.id,
         sort_order: i,
         years: s.years,
@@ -246,7 +248,7 @@ async function insertScrapedFootballer(wikiUrl: string): Promise<number | null> 
         club_wikipedia_url: s.club_wikipedia_url ?? null,
         apps: s.apps ?? null,
         goals: s.goals ?? null,
-        stint_type: 'senior' as const,
+        stint_type: s.stint_type,
       })),
     )
   }
