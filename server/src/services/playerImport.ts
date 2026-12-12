@@ -235,19 +235,27 @@ export async function insertScrapedFootballer(wikiUrl: string): Promise<number |
   // Onana, 53 caps for Cameroon, showed four club rows and nothing else —
   // while a player added by hand showed his.
   //
-  // Youth is still dropped, deliberately. A youth stint is the ONLY thing
-  // PLAYER_CLUB's youth-only exclusion reads, so storing one would quietly
-  // take a player off a club board they are currently on. That is a change to
-  // the game, not to the card.
+  // Youth too, now that it is an answer rather than only a correction.
   //
-  // Caps cannot reach a board either way: a stint's club has to be in
+  // It was dropped here deliberately, and the reason was sound while it
+  // lasted: a youth stint is the only thing PLAYER_CLUB's youth-only
+  // exclusion reads, so storing one could take a player off a club board
+  // they were on — a change to the game rather than to the card.
+  //
+  // The academy rounds turned that trade round. Dropping youth now means a
+  // player the game learns mid-round can never be an answer to "Manchester
+  // United youth players", however plainly his infobox says he was one:
+  // Adnan Januzaj was scraped into the database during a game and came back
+  // wrong on a United academy board for the rest of his existence. And the
+  // exclusion firing is not a cost at all — it is the rule working, and the
+  // rule every player added by hand has always obeyed. Two import paths
+  // disagreeing about what a youth row means was the real bug.
+  //
+  // Caps still cannot reach a board: a stint's club has to be in
   // ALLOWED_CLUBS to count, and no country is.
-  const kept = scraped.stints.filter(
-    (s) => s.stint_type === 'senior' || s.stint_type === 'international',
-  )
-  if (kept.length > 0) {
+  if (scraped.stints.length > 0) {
     await db.insert(career_stints).values(
-      kept.map((s, i) => ({
+      scraped.stints.map((s, i) => ({
         footballer_id: created.id,
         sort_order: i,
         years: s.years,

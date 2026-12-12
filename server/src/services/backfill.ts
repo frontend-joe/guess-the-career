@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { db, sqlite } from "../db/client.ts";
-import { footballers, career_statistics } from "../db/schema.ts";
+import { footballers, career_statistics, career_stints } from "../db/schema.ts";
 import { scrapeWikipedia } from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
@@ -14,7 +14,8 @@ import { setAppMeta } from "./appMeta.ts";
 // browser tab closes, and long runtimes. The client starts a job with a short
 // POST and polls a short GET for progress.
 
-export type BackfillType = "photos" | "career-stats" | "repair" | "club-seasons" | "positions";
+export type BackfillType =
+  | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth";
 
 // A `position` this long is never a real position — it's the whole nested
 // infobox splatted in by the pre-fix descendant-scoped row parser. Real
@@ -109,6 +110,31 @@ async function selectTargets(
             AND position_buckets(custom_position, position, prose_position) = ''`
       : sql`${footballers.wikipedia_url} IS NOT NULL
             AND position_buckets(custom_position, position, prose_position) = ''`;
+    return db
+      .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
+      .from(footballers)
+      .where(where)
+      .orderBy(footballers.id) as Promise<{ id: number; name: string; url: string }[]>;
+  }
+
+  if (type === "youth") {
+    // Players whose record holds no youth career at all.
+    //
+    // Two ways to be one. Most were scraped before the youth section was
+    // stored; the rest were learned mid-game, where the import dropped youth
+    // on purpose until the academy rounds made it an answer. Either way the
+    // article has a "Youth career" the database does not.
+    //
+    // A player whose article genuinely has no youth section is read again on
+    // every run, because nothing distinguishes "never looked" from "looked
+    // and there was nothing". That is the same bargain the positions job
+    // makes, and for the same reason: articles get edited.
+    const where = onlyMissing
+      ? sql`${footballers.wikipedia_url} IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM career_stints st
+              WHERE st.footballer_id = ${footballers.id} AND st.stint_type = 'youth')`
+      : isNotNull(footballers.wikipedia_url);
     return db
       .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
       .from(footballers)
@@ -248,6 +274,19 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
               .limit(1);
             await applyScrapeResult(player.id, result, existing?.photo_url ?? null);
             job.updated += 1;
+          } else if (type === "youth") {
+            // The youth rows and nothing else. A full re-import would answer
+            // a question nobody asked — this job exists to fill a silence,
+            // not to rewrite a player who is otherwise fine — and the rows
+            // it adds cannot collide, because a player who had any was never
+            // a target.
+            const youth = result.stints.filter((st) => st.stint_type === "youth");
+            if (youth.length > 0) {
+              await db.insert(career_stints).values(
+                youth.map((st, i) => ({ ...st, sort_order: i, footballer_id: player.id })),
+              );
+              job.updated += 1;
+            }
           } else if (type === "positions") {
             // The one field, and only when the article gave one. Everything
             // else on the row is left exactly as it was: this job exists to

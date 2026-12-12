@@ -13,10 +13,12 @@ import { join } from 'node:path'
 // rest away, so their card had no such section and no explanation for why.
 // André Onana: four club rows, and 53 Cameroon caps nowhere on the page.
 //
-// Caps are stored now. Youth is still dropped on purpose, and that is tested
-// here too, because it is the kind of omission a later reader would "fix":
-// a youth stint is the only thing PLAYER_CLUB's youth-only exclusion reads,
-// so writing one would change which boards the player appears on.
+// Caps are stored now, and so is youth. Youth was dropped on purpose for as
+// long as it could only subtract — a youth stint is the only thing
+// PLAYER_CLUB's youth-only exclusion reads — and the academy rounds turned
+// that round: dropped, it means a player the game learns mid-round can never
+// be an answer to "Manchester United youth players" however plainly his
+// infobox says he was one.
 
 process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'stints-test-')), 'db.sqlite')
 
@@ -72,7 +74,7 @@ const ARTICLE = `
     </tbody></table>
   </body></html>`
 
-test('a player the game learns keeps their caps, and not their youth clubs', async () => {
+test('a player the game learns keeps every section of their career', async () => {
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input)
     if (url.includes('list=search')) {
@@ -105,7 +107,10 @@ test('a player the game learns keeps their caps, and not their youth clubs', asy
     ['Ajax', 'Manchester United'],
   )
 
-  // And nothing from the youth section, which is a board question rather
-  // than a card one.
-  assert.equal(stints.filter((s) => s.stint_type === 'youth').length, 0)
+  // And the youth section, which is an answer in its own right now. Without
+  // it this player is wrong on every academy board he belongs to.
+  assert.deepEqual(
+    stints.filter((s) => s.stint_type === 'youth').map((s) => s.club),
+    ['Barcelona'],
+  )
 })

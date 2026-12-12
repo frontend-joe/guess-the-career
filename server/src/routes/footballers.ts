@@ -107,7 +107,12 @@ const stintSchema = z.object({
   club_wikipedia_url: z.string().nullable().optional(),
   apps: z.number().int().nullable(),
   goals: z.number().int().nullable(),
-  stint_type: z.enum(['senior', 'international']).default('senior'),
+  // Youth included. The enum is what a caller is ALLOWED to send, and a
+  // youth row is now an answer in its own right — see the academy rounds —
+  // so an importer that strips it is handing over a player who can never be
+  // one. Rejecting it also silently dropped the row rather than failing, so
+  // nothing ever said this was happening.
+  stint_type: z.enum(['senior', 'international', 'youth']).default('senior'),
 })
 
 // GET /api/footballers/lookup?q=
@@ -707,13 +712,13 @@ footballersRouter.get('/:id/derived-spells', (c) => {
 
 // The client starts a job with a short POST and polls GET /backfill/status.
 //   POST /api/footballers/backfill/:type/start
-//        (type = photos | career-stats | repair | club-seasons | positions)
+//        (type = photos | career-stats | repair | club-seasons | positions | youth)
 //   GET  /api/footballers/backfill/status
 //   POST /api/footballers/backfill/stop
 footballersRouter.post('/backfill/:type/start', (c) => {
   const type = c.req.param('type')
   if (type !== 'photos' && type !== 'career-stats' && type !== 'repair'
-      && type !== 'club-seasons' && type !== 'positions') {
+      && type !== 'club-seasons' && type !== 'positions' && type !== 'youth') {
     return c.json({ error: 'Unknown backfill type' }, 400)
   }
   // onlyMissing (default true) resumes where a previous run left off.
