@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
 import { sqlite, normalizeName } from '../db/client.ts'
-import { scrapeWikipedia } from '../services/scraper.ts'
+import { scrapeWikipedia, WIKI_USER_AGENT } from '../services/scraper.ts'
 
 export const centurionsRouter = new Hono()
 
@@ -426,7 +426,7 @@ centurionsRouter.post(
 
     // Step 3: search Wikipedia, scrape, insert
     try {
-      const wikiHeaders = { 'User-Agent': 'GuessTheCareer-Admin/1.0' }
+      const wikiHeaders = { 'User-Agent': WIKI_USER_AGENT }
       const nameParts = normalizeName(name).split(/\s+/).filter(p => p.length > 2)
       function titleMatchesName(title: string) {
         return nameParts.some(p => normalizeName(title).includes(p))

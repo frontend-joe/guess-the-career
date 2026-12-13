@@ -792,6 +792,8 @@ export const game_guess_reviews = sqliteTable('game_guess_reviews', {
   raw: text('raw').notNull(),
   raw_norm: text('raw_norm').notNull(),
   status: text('status').notNull().default('pending'),
+  /// Why the lookup ended as it did. Null when nothing went wrong. See 0135.
+  reason: text('reason'),
   resolved_footballer_id: integer('resolved_footballer_id').references(() => footballers.id, { onDelete: 'set null' }),
   created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
 })

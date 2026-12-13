@@ -4,7 +4,7 @@ import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { db, sqlite } from "../db/client.ts";
 import { footballers, career_stints } from "../db/schema.ts";
-import { scrapeWikipedia } from "../services/scraper.ts";
+import { scrapeWikipedia, WIKI_USER_AGENT } from "../services/scraper.ts";
 import { replaceCareerStatistics, applyNameSplit } from '../services/footballers.ts'
 
 export const positionKnowledgeRouter = new Hono();
@@ -293,7 +293,7 @@ positionKnowledgeRouter.post(
     try {
       const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(playerName + " footballer")}&format=json&srlimit=1`;
       const searchRes = await fetch(searchUrl, {
-        headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+        headers: { "User-Agent": WIKI_USER_AGENT },
       });
       if (!searchRes.ok) throw new Error("Wikipedia search failed");
       const searchData = (await searchRes.json()) as {

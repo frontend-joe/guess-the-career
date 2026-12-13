@@ -10,6 +10,7 @@ import {
 import {
   scrapeCompetitionPage, scrapeWikipedia, scrapeManagerWikipedia,
   deriveCompetition,
+  WIKI_USER_AGENT,
 } from '../services/scraper.ts'
 import { replaceCareerStatistics, applyNameSplit } from '../services/footballers.ts'
 
@@ -559,7 +560,7 @@ competitionsRouter.delete('/:id', async (c) => {
 async function searchWikipedia(name: string): Promise<string | null> {
   try {
     const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(name + ' footballer')}&format=json&srlimit=1`
-    const res = await fetch(url, { headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' } })
+    const res = await fetch(url, { headers: { 'User-Agent': WIKI_USER_AGENT } })
     if (!res.ok) return null
     const data = await res.json() as { query?: { search?: { title: string }[] } }
     const first = data.query?.search?.[0]

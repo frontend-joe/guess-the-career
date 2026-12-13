@@ -21,6 +21,7 @@ import { isPlaceExactly, matchesName, matchesPlace, norm, surnameOf } from './na
 import { parseAliases } from './general.ts'
 import { reduceEvents, type BoardState, type ReplayEvent, type TakenHint } from './boardReplay.ts'
 import { resolveOrCreateFootballer, careerMatchesHint, rejectArticle } from './playerImport.ts'
+import { WIKI_HEADERS } from './scraper.ts'
 import { moderateMessage } from './moderation.ts'
 
 // Private multiplayer rooms. See migrations 0087-0089 for the data model and
@@ -1810,6 +1811,31 @@ function knownPlayersNamed(raw: string): Candidate[] {
 
 // ── Unknown names ───────────────────────────────────────────────────────────
 
+/**
+ * Say why a lookup ended as it did, on the row that records it.
+ *
+ * `unresolved` has always covered four entirely different histories — the
+ * search found nobody, the article was judged not to be a man who played
+ * association football, the article could not be judged at all, or the round
+ * that asked declined the player — and `pending` covers a fifth, which is
+ * that no lookup ever ran. From outside they are one word, and in one evening
+ * that cost two correct answers: Charly Musonda on a Chelsea youth board and
+ * Neco Williams on a Welsh Nottingham Forest board, both of whom resolve
+ * perfectly on replay, both red, with nothing on file to say which door they
+ * went out of.
+ *
+ * Scoped to the round that asked, because the skip guards below are: a name
+ * can be refused here and queued somewhere else in the same breath.
+ */
+function noteReason(normalized: string, instanceId: number, reason: string): void {
+  sqlite
+    .prepare(
+      `UPDATE game_guess_reviews SET reason = ?
+       WHERE raw_norm = ? AND instance_id = ? AND status = 'pending'`,
+    )
+    .run(reason, normalized, instanceId)
+}
+
 // Look a name up in the background, and never make anyone wait.
 //
 // This fires AFTER the guess has been answered, so nothing in the round waits
@@ -1837,13 +1863,19 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
   const normalized = norm(raw)
   // Not worth a network round trip: a couple of characters cannot identify
   // anybody, and the resolver would only guess.
-  if (normalized.length < 4) return false
+  if (normalized.length < 4) {
+    noteReason(normalized, instanceId, 'name_too_short')
+    return false
+  }
 
   // Already queued, or being looked up as we speak. This is the burst the
   // dedup was really written for — four people shouting the same name at one
   // board — and it is the only guard that has to be exact, because the row
   // below is still `pending` while the lookup runs.
-  if (inFlight.has(normalized)) return false
+  if (inFlight.has(normalized)) {
+    noteReason(normalized, instanceId, 'already_looking')
+    return false
+  }
 
   // This round has already had its look. Asking twice cannot help: the
   // answers were frozen at kickoff, and the one thing a second lookup could
@@ -1855,7 +1887,10 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
        WHERE raw_norm = ? AND instance_id = ? AND status <> 'pending' LIMIT 1`,
     )
     .get(normalized, instanceId)
-  if (triedHere) return false
+  if (triedHere) {
+    noteReason(normalized, instanceId, 'asked_this_round')
+    return false
+  }
 
   // Another round asking the SAME QUESTION, recently enough that the answer
   // cannot have changed. The question is the name plus the hint the round
@@ -1874,7 +1909,10 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
          AND created_at > datetime('now', ?)`,
     )
     .all(normalized, `-${LOOKUP_COOLDOWN_MINUTES} minutes`) as { id: number }[]
-  if (recent.some((r) => hintForInstance(r.id) === hint)) return false
+  if (recent.some((r) => hintForInstance(r.id) === hint)) {
+    noteReason(normalized, instanceId, 'asked_recently')
+    return false
+  }
 
   // Queued, not fired. Four people guessing wildly used to start four
   // scrapes at once, each one a run of Wikipedia fetches and a parse, on a
@@ -1935,7 +1973,7 @@ export async function isMensFootballer(wikipediaUrl: string): Promise<Footballer
   let cats: string[]
   try {
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'guess-the-list/1.0 (tenable round data)' },
+      headers: WIKI_HEADERS,
       signal: AbortSignal.timeout(15000),
     })
     // A 503 or a rate limit is Wikipedia having a moment, not an answer.
@@ -2076,12 +2114,21 @@ async function drainLearnQueue(): Promise<void> {
       try {
         let id: number | null = null
         let created = false
+        // Which door this went out of, for the row that records it. Null all
+        // the way through means nothing went wrong, which is what a resolved
+        // row has to say. See noteReason.
+        let reason: string | null = null
         try {
           ;({ id, created } = await resolveOrCreateFootballer(next.raw, hintFor(next.normalized)))
         } catch (err) {
           console.warn(`[reviews] could not resolve "${next.raw}":`, err)
           id = null
+          // The resolver threw, which is Wikipedia or the parse falling over
+          // — a different thing entirely from the search answering and
+          // naming nobody, and the two used to be indistinguishable.
+          reason = 'lookup_failed'
         }
+        if (id == null && reason == null) reason = 'no_match'
 
         // What the search found is not necessarily anybody who could be on a
         // Tenable board. Checked only for rows this scrape CREATED: somebody
@@ -2093,6 +2140,10 @@ async function drainLearnQueue(): Promise<void> {
             .get(id) as { wikipedia_url: string | null } | undefined)?.wikipedia_url
           const verdict = wiki ? await isMensFootballer(wiki) : 'no'
           if (verdict !== 'yes') {
+            // 'no' is a judgement about the person; 'unknown' is Wikipedia
+            // not answering. They discard the same row and they are not the
+            // same event, so they do not get the same word.
+            reason = verdict === 'no' ? 'not_a_mens_footballer' : 'identity_unchecked'
             discardScrapedFootballer(
               id,
               verdict === 'no' ? 'not a male association footballer' : 'could not check who they are',
@@ -2116,10 +2167,10 @@ async function drainLearnQueue(): Promise<void> {
             }
             sqlite
               .prepare(
-                `UPDATE game_guess_reviews SET status = 'unresolved'
+                `UPDATE game_guess_reviews SET status = 'unresolved', reason = ?
                  WHERE raw_norm = ? AND status = 'pending'`,
               )
-              .run(next.normalized)
+              .run(reason, next.normalized)
             continue
           }
         }
@@ -2140,19 +2191,25 @@ async function drainLearnQueue(): Promise<void> {
         sqlite
           .prepare(
             `UPDATE game_guess_reviews
-             SET status = ?, resolved_footballer_id = ?
+             SET status = ?, reason = ?, resolved_footballer_id = ?
              WHERE raw_norm = ? AND status = 'pending'`,
           )
-          .run(id == null ? 'unresolved' : 'resolved', id, next.normalized)
+          .run(id == null ? 'unresolved' : 'resolved', reason, id, next.normalized)
         if (id != null) {
           console.log(`[reviews] learned "${next.raw}" -> footballer ${id}`)
           // If they belong on a board being played right now, put them there.
           let belongs = false
+          // A throw in here looks exactly like a player who did not belong —
+          // same discard, same `unresolved` — and it is the opposite: the
+          // board failed to answer, not the player. Remembered so the row
+          // can tell them apart.
+          let threw = false
           for (const row of asked) {
             try {
               const outcome = reshuffleForPlayer(row.instance_id, id, next.normalized, created)
               if (outcome.belongs || outcome.inRound) belongs = true
             } catch (err) {
+              threw = true
               console.error(`[reviews] reshuffle failed for instance ${row.instance_id}:`, err)
             }
           }
@@ -2189,10 +2246,10 @@ async function drainLearnQueue(): Promise<void> {
             // footballer attached, which is what unresolved means.
             sqlite
               .prepare(
-                `UPDATE game_guess_reviews SET status = 'unresolved', resolved_footballer_id = NULL
+                `UPDATE game_guess_reviews SET status = 'unresolved', reason = ?, resolved_footballer_id = NULL
                  WHERE raw_norm = ? AND status = 'resolved'`,
               )
-              .run(next.normalized)
+              .run(threw ? 'reshuffle_failed' : 'not_in_round', next.normalized)
           }
         }
       } catch (err) {

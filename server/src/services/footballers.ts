@@ -3,6 +3,7 @@ import { db, sqlite } from "../db/client.ts";
 import { footballers, career_stints, career_statistics } from "../db/schema.ts";
 import type { ScrapeResult, LeagueStatRow } from "./scraper.ts";
 import { splitName } from "./nameSplit.ts";
+import { WIKI_USER_AGENT } from "./scraper.ts"
 
 // Recompute first_name/surname for one player from their display name.
 //
@@ -151,7 +152,7 @@ export async function fetchSportsDbPhoto(name: string): Promise<string | null> {
   try {
     const res = await fetch(
       `https://www.thesportsdb.com/api/v1/json/3/searchplayers.php?p=${encodeURIComponent(name)}`,
-      { headers: { "User-Agent": "GuessTheCareer-Admin/1.0" } },
+      { headers: { "User-Agent": WIKI_USER_AGENT } },
     );
     const data = (await res.json()) as { player?: { strThumb?: string }[] };
     return data?.player?.[0]?.strThumb ?? null;

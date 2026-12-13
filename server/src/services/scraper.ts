@@ -3,6 +3,33 @@ import type { CheerioAPI } from "cheerio";
 import type { AnyNode } from "domhandler";
 
 /**
+ * Who we are, every time we ask Wikipedia for anything.
+ *
+ * Wikimedia's User-Agent policy asks for a tool name, a version and a way to
+ * reach a human, and clients that give a bare token are the first to be
+ * throttled or refused. Ours was `GuessTheCareer-Admin/1.0` — no contact at
+ * all — written out by hand in twenty-two files, which also meant a lookup
+ * fired from the game and a lookup fired from the admin introduced
+ * themselves as different programs.
+ *
+ * Why it matters beyond manners: the article fetch and the search endpoint
+ * have very different limits, and a game generating a burst of lookups
+ * leans on the one that is throttled hardest. Two correct answers were lost
+ * in an evening to lookups that failed silently while the same articles
+ * scraped on demand without complaint — exactly the shape a throttled search
+ * takes. A compliant agent is not a proof against that, but an
+ * unidentifiable one is an invitation to it.
+ *
+ * The URL is the project's public web client, which is a place a Wikimedia
+ * admin can look us up. Never a personal address.
+ */
+export const WIKI_USER_AGENT =
+  "GuessTheCareer/1.0 (https://guess-the-career.netlify.app)";
+
+/** The same thing, ready to hand to fetch(). */
+export const WIKI_HEADERS = { "User-Agent": WIKI_USER_AGENT };
+
+/**
  * The article a link points at, as an absolute en.wikipedia.org URL.
  *
  * Every caller used to test `href.startsWith("/wiki/")` inline, which was the
@@ -539,7 +566,7 @@ export async function scrapeFamilyLinks(url: string): Promise<FamilyLink[]> {
     throw new Error("URL must be a Wikipedia article URL");
   }
   const res = await fetch(url, {
-    headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+    headers: { "User-Agent": WIKI_USER_AGENT },
   });
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`);
   const $ = cheerio.load(await res.text());
@@ -709,7 +736,7 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
   let res: Response;
   for (let attempt = 0; ; attempt++) {
     res = await fetch(url, {
-      headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+      headers: { "User-Agent": WIKI_USER_AGENT },
       signal: AbortSignal.timeout(15000), // never hang forever on a slow page
     });
     if (res.ok) break;
@@ -1118,7 +1145,7 @@ export async function scrapeManagerWikipedia(
   }
 
   const res = await fetch(url, {
-    headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+    headers: { "User-Agent": WIKI_USER_AGENT },
   });
   if (!res.ok) {
     throw new Error(`Wikipedia returned ${res.status}`);
@@ -1245,7 +1272,7 @@ function bbcPosition(index: number): "GK" | "DF" | "MF" | "FW" {
 
 async function scrapeBbcMatchLineups(url: string): Promise<MatchScrapeResult> {
   const res = await fetch(url, {
-    headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+    headers: { "User-Agent": WIKI_USER_AGENT },
   });
   if (!res.ok) throw new Error(`BBC fetch failed: ${res.status}`);
   const html = await res.text();
@@ -1335,7 +1362,7 @@ export async function scrapeMatchLineups(
   }
 
   const res = await fetch(url, {
-    headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+    headers: { "User-Agent": WIKI_USER_AGENT },
   });
   if (!res.ok) {
     throw new Error(`Wikipedia returned ${res.status}`);
@@ -1883,7 +1910,7 @@ export async function scrapeCompetitionPage(
   }
 
   const res = await fetch(url, {
-    headers: { "User-Agent": "GuessTheCareer-Admin/1.0" },
+    headers: { "User-Agent": WIKI_USER_AGENT },
   });
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`);
 
@@ -3182,7 +3209,7 @@ async function fetchPatternPng(
   try {
     const apiRes = await fetch(
       `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent('File:' + fileName)}&prop=imageinfo&iiprop=url&format=json`,
-      { headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' } }
+      { headers: { 'User-Agent': WIKI_USER_AGENT } }
     )
     if (apiRes.ok) {
       const apiData = await apiRes.json() as { query?: { pages?: Record<string, { imageinfo?: { url: string }[] }> } }
@@ -3197,7 +3224,7 @@ async function fetchPatternPng(
   // ── 2. Fetch the PNG binary ────────────────────────────────────────────────
   let buf: Buffer
   try {
-    const pngRes = await fetch(pngUrl, { headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' } })
+    const pngRes = await fetch(pngUrl, { headers: { 'User-Agent': WIKI_USER_AGENT } })
     if (!pngRes.ok) return { pattern: null, secondary: null }
     buf = Buffer.from(await pngRes.arrayBuffer())
   } catch {
@@ -3365,7 +3392,7 @@ export async function scrapeClubKitColours(wikiUrl: string): Promise<ClubKitColo
   if (!title) throw new Error(`Invalid Wikipedia URL: ${wikiUrl}`)
 
   const apiUrl = `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(decodeURIComponent(title))}&prop=wikitext&format=json`
-  const res = await fetch(apiUrl, { headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' } })
+  const res = await fetch(apiUrl, { headers: { 'User-Agent': WIKI_USER_AGENT } })
   if (!res.ok) throw new Error(`Wikipedia API error: ${res.status}`)
 
   const data = await res.json() as { parse?: { wikitext?: { '*': string } } }
@@ -3441,7 +3468,7 @@ export async function scrapeBallonDorPage(url: string): Promise<BallonDorScrapeR
   }
 
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' },
+    headers: { 'User-Agent': WIKI_USER_AGENT },
   })
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`)
 
@@ -3591,7 +3618,7 @@ export async function scrapeWorldCupSquadsPage(url: string): Promise<WorldCupSqu
   }
 
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' },
+    headers: { 'User-Agent': WIKI_USER_AGENT },
   })
   if (!res.ok) throw new Error(`Wikipedia returned ${res.status}`)
 
@@ -4162,7 +4189,7 @@ export async function scrapeClubSeasons(
   if (!title) throw new Error(`Invalid Wikipedia URL: ${wikiUrl}`)
 
   const pageUrl = `https://en.wikipedia.org/wiki/List_of_${decodeURIComponent(title)}_seasons`
-  const res = await fetch(pageUrl, { headers: { 'User-Agent': 'GuessTheCareer-Admin/1.0' } })
+  const res = await fetch(pageUrl, { headers: { 'User-Agent': WIKI_USER_AGENT } })
   // Plenty of clubs simply have no seasons article — that's not an error.
   if (res.status === 404) return []
   if (!res.ok) throw new Error(`Wikipedia error ${res.status} for ${pageUrl}`)

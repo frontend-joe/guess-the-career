@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db, sqlite, normalizeName } from '../db/client.ts'
 import { footballers, career_stints } from '../db/schema.ts'
-import { scrapeWikipedia, normalizeClubAlias, type ScrapeResult } from './scraper.ts'
+import { scrapeWikipedia, normalizeClubAlias, type ScrapeResult, WIKI_HEADERS } from './scraper.ts'
 import { clubWikiUrl } from './clubs.ts'
 import { replaceCareerStatistics, applyNameSplit } from './footballers.ts'
 import { hasClub } from './football.ts'
@@ -12,7 +12,6 @@ import { hasClub } from './football.ts'
 // search Wikipedia, scrape, and create one. Also translate long Transfermarkt club
 // names to the short DB names.
 
-const WIKI_HEADERS = { 'User-Agent': 'GuessTheCareer-Admin/1.0' }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export function stripDiacritics(s: string): string {

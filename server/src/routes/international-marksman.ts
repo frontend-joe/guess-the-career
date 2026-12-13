@@ -4,7 +4,7 @@ import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { db, sqlite, normalizeName } from "../db/client.ts";
 import { footballers, career_stints } from "../db/schema.ts";
-import { normalizeClubAlias, scrapeWikipedia } from "../services/scraper.ts";
+import { normalizeClubAlias, scrapeWikipedia, WIKI_USER_AGENT } from "../services/scraper.ts";
 import {
   isSeniorNationalTeam,
   canonicalNationality,
@@ -441,7 +441,7 @@ internationalMarksmanRouter.post(
       const titleMatches = (t: string) => nameParts.length > 0 && nameParts.every((p) => strip(t).includes(p));
       const wikiSearch = async (query: string): Promise<string[]> => {
         const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&srlimit=5`;
-        const res = await fetch(url, { headers: { "User-Agent": "GuessTheCareer-Admin/1.0" } });
+        const res = await fetch(url, { headers: { "User-Agent": WIKI_USER_AGENT } });
         if (!res.ok) return [];
         const data = (await res.json()) as { query?: { search?: { title: string }[] } };
         return (data.query?.search ?? []).map((s) => s.title);

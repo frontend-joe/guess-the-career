@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { eq, sql } from 'drizzle-orm'
 import { db, sqlite, normalizeName } from '../db/client.ts'
 import { footballers, career_stints } from '../db/schema.ts'
-import { CLUB_ALIASES, normalizeClubAlias, scrapeWikipedia } from '../services/scraper.ts'
+import { CLUB_ALIASES, normalizeClubAlias, scrapeWikipedia, WIKI_USER_AGENT } from '../services/scraper.ts'
 import { CAREER_SPAN_SELECT, formatCareerYears } from '../services/football.ts'
 import { replaceCareerStatistics, applyNameSplit } from '../services/footballers.ts'
 
@@ -396,7 +396,7 @@ twoClubsRouter.post(
 
     // Step 3: footballer not in DB at all â try Wikipedia name search
     try {
-      const wikiHeaders = { 'User-Agent': 'GuessTheCareer-Admin/1.0' }
+      const wikiHeaders = { 'User-Agent': WIKI_USER_AGENT }
       const nameParts = normalizeName(footballerName).split(/\s+/).filter(p => p.length > 2)
       function titleMatchesName(title: string) {
         const t = normalizeName(title)

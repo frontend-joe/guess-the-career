@@ -15,13 +15,13 @@ import {
   scrapeWikipedia,
   normalizeClubAlias,
   wikiUrlVariants,
+  WIKI_HEADERS,
 } from '../services/scraper.ts'
 import { clubWikiUrl } from "../services/clubs.ts";
 import { replaceCareerStatistics, applyNameSplit } from '../services/footballers.ts'
 
 export const transferHistoryRouter = new Hono()
 
-const WIKI_HEADERS = { 'User-Agent': 'GuessTheCareer-Admin/1.0' }
 
 function stripDiacritics(s: string): string {
   return normalizeName(s)

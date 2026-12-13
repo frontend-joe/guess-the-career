@@ -7,6 +7,7 @@ import { footballers, career_stints } from "../db/schema.ts";
 import {
   normalizeClubAlias,
   scrapeWikipedia,
+  WIKI_USER_AGENT,
 } from "../services/scraper.ts";
 import { clubWikiUrl } from "../services/clubs.ts";
 import { replaceCareerStatistics, applyNameSplit } from '../services/footballers.ts'
@@ -523,7 +524,7 @@ transfersRouter.post(
 
     // Step 3: not resolvable from DB — Wikipedia name search (multi-candidate).
     try {
-      const wikiHeaders = { "User-Agent": "GuessTheCareer-Admin/1.0" };
+      const wikiHeaders = { "User-Agent": WIKI_USER_AGENT };
       const stripDiacritics = (s: string) =>
         s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
       const nameParts = stripDiacritics(footballerName)

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { eq, sql } from 'drizzle-orm'
 import { db, sqlite, normalizeName } from '../db/client.ts'
 import { footballers, career_stints } from '../db/schema.ts'
-import { scrapeWikipedia, normalizeClubAlias } from '../services/scraper.ts'
+import { scrapeWikipedia, normalizeClubAlias, WIKI_USER_AGENT } from '../services/scraper.ts'
 import {
   nationalitiesMatch,
   isSpanishClub,
@@ -331,7 +331,7 @@ laLigaRouter.post(
 
     // Step 3: Wikipedia name search → import
     try {
-      const wikiHeaders = { 'User-Agent': 'GuessTheCareer-Admin/1.0' }
+      const wikiHeaders = { 'User-Agent': WIKI_USER_AGENT }
       const strip = normalizeName
       const nameParts = strip(footballerName).split(/\s+/).filter((p) => p.length > 2)
       const titleMatches = (title: string) => nameParts.length > 0 && nameParts.every((p) => strip(title).includes(p))

@@ -1,0 +1,15 @@
+-- Why a lookup ended the way it did.
+--
+-- A review row has only ever recorded its STATUS, and `unresolved` covers
+-- four entirely different histories: the search found nobody, the article
+-- was judged not to be a man who played association football, the article
+-- could not be judged at all, or the round that asked declined the player.
+-- Two correct answers were lost in one evening — Charly Musonda on a Chelsea
+-- youth board, Neco Williams on a Welsh Nottingham Forest board, both of
+-- whom resolve perfectly on replay — and there was no way to tell from the
+-- outside which of the four had happened, or even whether a lookup had run.
+--
+-- Nullable, and null means nothing went wrong: a resolved row has no reason
+-- to give. Everything else says what it was, in one word, so the next red
+-- chip that should have been green answers for itself.
+ALTER TABLE game_guess_reviews ADD COLUMN reason TEXT;

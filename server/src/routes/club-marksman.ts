@@ -8,6 +8,7 @@ import {
   CLUB_ALIASES,
   normalizeClubAlias,
   scrapeWikipedia,
+  WIKI_USER_AGENT,
 } from "../services/scraper.ts";
 import { clubWikiUrl } from "../services/clubs.ts";
 import { replaceCareerStatistics, applyNameSplit } from '../services/footballers.ts'
@@ -502,7 +503,7 @@ clubMarksmanRouter.post(
 
     // Step 3: not in DB — try Wikipedia name search
     try {
-      const wikiHeaders = { "User-Agent": "GuessTheCareer-Admin/1.0" };
+      const wikiHeaders = { "User-Agent": WIKI_USER_AGENT };
       const stripDiacritics = normalizeName;
       const nameParts = stripDiacritics(footballerName)
         .split(/\s+/)

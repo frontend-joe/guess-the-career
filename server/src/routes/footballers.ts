@@ -443,6 +443,10 @@ footballersRouter.post(
 // League players and every one of those stories fitted the evidence equally
 // well, because the evidence was "he is not in the database".
 //
+// `reason` is what closes that gap: one word per row saying which of those
+// stories actually happened. Null means the lookup resolved and nothing went
+// wrong. See migration 0135.
+//
 // Both tables, because the pair is the answer. The review says what this
 // round asked and what came back; the rejection says whether the article was
 // written off for good, which is the one verdict that outlives the round.
@@ -451,7 +455,7 @@ footballersRouter.get('/lookups', (c) => {
   const limit = Math.min(200, Math.max(1, parseInt(c.req.query('limit') ?? '50', 10) || 50))
 
   const reviews = sqlite.prepare(
-    `SELECT r.raw, r.raw_norm, r.status, r.instance_id, r.created_at,
+    `SELECT r.raw, r.raw_norm, r.status, r.reason, r.instance_id, r.created_at,
             r.resolved_footballer_id, f.name AS resolved_name, i.title AS round
        FROM game_guess_reviews r
        LEFT JOIN footballers f ON f.id = r.resolved_footballer_id

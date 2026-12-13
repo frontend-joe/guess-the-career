@@ -4,7 +4,7 @@ import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 import { db, sqlite, normalizeName } from "../db/client.ts";
 import { footballers } from "../db/schema.ts";
-import { scrapeWikipedia } from "../services/scraper.ts";
+import { scrapeWikipedia, WIKI_USER_AGENT } from "../services/scraper.ts";
 import { applyScrapeResult } from "../services/footballers.ts";
 import {
   deriveList,
@@ -230,7 +230,7 @@ randomListsRouter.post(
 
     // Step 2 — not in DB: search Wikipedia, scrape candidates, import if they qualify.
     try {
-      const wikiHeaders = { "User-Agent": "GuessTheCareer-Admin/1.0" };
+      const wikiHeaders = { "User-Agent": WIKI_USER_AGENT };
       const nameParts = normalizeName(name).split(/\s+/).filter((p) => p.length > 2);
       const titleMatches = (title: string) => {
         const t = normalizeName(title);
