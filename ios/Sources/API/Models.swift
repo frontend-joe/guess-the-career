@@ -552,6 +552,13 @@ struct HistoryAnswer: Decodable, Identifiable {
     /// for the hit, orange for the near miss. One field in one colour would
     /// tell somebody they got a name that scored them nothing.
     let nearedBy: String?
+    /// Nobody had ever recorded this man until somebody in this round said
+    /// his name, and the game went and looked him up.
+    ///
+    /// A fact about the round rather than about the player: the next time he
+    /// comes up he is in the database like everybody else. Defaulted so a
+    /// round reviewed against an older server still decodes.
+    let discovered: Bool?
 
     var id: Int { rank }
     var found: Bool { foundBy != nil }

@@ -771,6 +771,8 @@ export const game_round_answers = sqliteTable('game_round_answers', {
   clue_json: text('clue_json'),
   found_at_ms: integer('found_at_ms'),
   found_by_participant_id: integer('found_by_participant_id').references(() => game_participants.id, { onDelete: 'set null' }),
+  /// This name was not in the database until somebody said it. See 0136.
+  discovered: integer('discovered').notNull().default(0),
 })
 
 export const game_guesses = sqliteTable('game_guesses', {

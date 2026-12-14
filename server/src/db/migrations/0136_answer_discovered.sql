@@ -1,0 +1,17 @@
+-- The answer nobody had ever recorded.
+--
+-- A board freezes ten names out of what the database already knows. When
+-- somebody shouts a name it has never heard of, the game goes and looks it
+-- up, and now and then the stranger turns out to belong on the board — Neco
+-- Williams, second on the Welsh Nottingham Forest round, who did not exist
+-- here until he was named. That is the best thing that happens in a round and
+-- the review screen afterwards showed it as an answer like any other.
+--
+-- The event already carried `discovered` to the live feed, and the feed is
+-- gone by the time anyone reads the round back. This is the same fact, kept.
+--
+-- It rides on the ANSWER rather than on the footballer, because it is a fact
+-- about this round and not about the player: the second time Neco Williams
+-- comes up he is no longer a discovery, he is in the database like everybody
+-- else. Carried across the rewrites a reshuffle does, the way found_at_ms is.
+ALTER TABLE game_round_answers ADD COLUMN discovered INTEGER NOT NULL DEFAULT 0;

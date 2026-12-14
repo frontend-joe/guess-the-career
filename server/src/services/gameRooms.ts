@@ -2516,8 +2516,8 @@ function placeOnUnorderedBoard(
         `INSERT INTO game_round_answers
            (instance_id, rank, on_board, footballer_id, name, name_norm, surname_norm,
             nationality, photo_url, value, unit, display, aliases, clue_json,
-            found_at_ms, found_by_participant_id)
-         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            found_at_ms, found_by_participant_id, discovered)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         instanceId, next, answer.footballer_id, answer.name, normalized,
@@ -2525,7 +2525,7 @@ function placeOnUnorderedBoard(
         answer.nationality, answer.photo_url, answer.value, answer.unit ?? null,
         answer.display ?? null, answer.aliases?.length ? JSON.stringify(answer.aliases) : null,
         clueFor(answer, normalized),
-        tMs, guesser?.participant_id ?? null,
+        tMs, guesser?.participant_id ?? null, discovered ? 1 : 0,
       )
 
     sqlite
@@ -2599,6 +2599,10 @@ function placeInTail(
   answer: TenableAnswer,
   rank: number,
   rawNorm: string,
+  /// Nobody had ever recorded this man until the guess that brought him here.
+  /// True of a near miss as often as of a hit, and the review says so either
+  /// way — he is still a name the room gave the database. See migration 0136.
+  discovered = false,
 ): NearMiss | null {
   // An unordered board has no tail to be in: every frozen answer is on it, so
   // a player who is not on it is not in the round either.
@@ -2639,8 +2643,8 @@ function placeInTail(
       .prepare(
         `INSERT INTO game_round_answers
            (instance_id, rank, on_board, footballer_id, name, name_norm, surname_norm,
-            nationality, photo_url, value, unit, display, aliases, clue_json)
-         VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            nationality, photo_url, value, unit, display, aliases, clue_json, discovered)
+         VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         inst.id, rank, answer.footballer_id, answer.name, normalized,
@@ -2649,6 +2653,7 @@ function placeInTail(
         answer.display ?? null,
         answer.aliases?.length ? JSON.stringify(answer.aliases) : null,
         clueFor(answer, normalized),
+        discovered ? 1 : 0,
       )
 
     // Only the misses. A guess already sitting at some other verdict was
@@ -2725,7 +2730,7 @@ export function reshuffleForPlayer(
   // let the caller keep the scrape.
   if (!belongs) {
     if (newIndex < 0) return NOT_THIS_ROUND
-    const neared = placeInTail(inst, fresh[newIndex], newIndex + 1, rawNorm)
+    const neared = placeInTail(inst, fresh[newIndex], newIndex + 1, rawNorm, discovered)
     return { belongs: false, inRound: true, placed: null, neared }
   }
 
@@ -2828,6 +2833,17 @@ export function reshuffleForPlayer(
   )
 
   const foundBefore = new Map(current.map((c) => [c.footballer_id, c]))
+  // Discoveries already on this board, read before the rewrite wipes them.
+  // A reshuffle deletes every row and writes the pool back out, so anything
+  // not carried across is lost — the same reason found_at_ms is carried.
+  // Each reshuffle discovers at most one man, and the round may have several.
+  const discoveredBefore = new Set(
+    (
+      sqlite
+        .prepare('SELECT footballer_id FROM game_round_answers WHERE instance_id = ? AND discovered = 1')
+        .all(instanceId) as { footballer_id: number | null }[]
+    ).map((r) => r.footballer_id).filter((x): x is number => x != null),
+  )
   const ids = fresh.slice(0, ROUND_SIZE).map((a) => a.footballer_id).filter((x): x is number => x != null)
   const clueFor = clueWriter(inst.type, params, ids)
   const surnames = surnamesForFootballers(
@@ -2841,8 +2857,8 @@ export function reshuffleForPlayer(
       `INSERT INTO game_round_answers
          (instance_id, rank, on_board, footballer_id, name, name_norm, surname_norm,
           nationality, photo_url, value, unit, display, aliases, clue_json,
-          found_at_ms, found_by_participant_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          found_at_ms, found_by_participant_id, discovered)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
 
     const revealed: Record<string, unknown>[] = []
@@ -2853,6 +2869,12 @@ export function reshuffleForPlayer(
       const isTheNewOne = a.footballer_id === footballerId
       const foundAt = prior?.found_at_ms ?? (isTheNewOne ? tMs : null)
       const foundBy = prior?.found_by_participant_id ?? (isTheNewOne ? guesser?.participant_id ?? null : null)
+      // The man this reshuffle brought in, when the lookup had to go and find
+      // out who he was — and everyone the earlier reshuffles of this round
+      // found the same way.
+      const wasDiscovered =
+        (isTheNewOne && discovered) ||
+        (a.footballer_id != null && discoveredBefore.has(a.footballer_id))
 
       insert.run(
         instanceId, rank, rank <= ROUND_SIZE ? 1 : 0, a.footballer_id, a.name, normalized,
@@ -2860,7 +2882,7 @@ export function reshuffleForPlayer(
         a.nationality, a.photo_url, a.value, a.unit ?? null,
         a.display ?? null, a.aliases?.length ? JSON.stringify(a.aliases) : null,
         clueFor(a, normalized),
-        foundAt, foundBy,
+        foundAt, foundBy, wasDiscovered ? 1 : 0,
       )
 
       if (rank <= ROUND_SIZE && foundAt != null) {
@@ -3498,6 +3520,15 @@ export interface HistoryAnswer {
   /// orange for the near miss. Saying "Ibrahim Ba" in green beside a name
   /// that scored nothing would be telling him he got it.
   nearedBy: string | null
+  /// Nobody had ever recorded this man until somebody in this round said his
+  /// name, and the game went and looked him up.
+  ///
+  /// A fact about the ROUND rather than about the player: the next time he
+  /// comes up he is in the database like everybody else. It is kept because
+  /// it is the best thing that happens in a round and the live feed, which
+  /// was the only place it was ever shown, is gone by the time anybody reads
+  /// the round back. See migration 0136.
+  discovered: boolean
 }
 
 export interface HistoryRound {
@@ -3598,7 +3629,7 @@ export function roomHistory(roomId: number): HistoryRound[] {
     const pool = sqlite
       .prepare(
         `SELECT rank, on_board, name, value, unit, display, nationality, photo_url, footballer_id,
-                found_at_ms, found_by_participant_id
+                found_at_ms, found_by_participant_id, discovered
            FROM game_round_answers
           WHERE instance_id = ? AND (on_board = 1 OR rank <= ?)
           ORDER BY CASE WHEN found_at_ms IS NULL THEN 1 ELSE 0 END, rank
@@ -3616,6 +3647,7 @@ export function roomHistory(roomId: number): HistoryRound[] {
         footballer_id: number | null
         found_at_ms: number | null
         found_by_participant_id: number | null
+        discovered: number
       }[]
 
     // One name per country, and only for the countries still going begging.
@@ -3686,6 +3718,7 @@ export function roomHistory(roomId: number): HistoryRound[] {
           // wearing an orange "near miss" chip would be the one mistake this
           // field could make, and one && is cheaper than finding out.
           nearedBy: r.on_board === 1 ? null : names.get(nears.get(r.rank) ?? -1) ?? null,
+          discovered: r.discovered === 1,
         })),
     }
   })

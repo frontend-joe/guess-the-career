@@ -527,6 +527,12 @@ data class HistoryAnswer(
      *  row draws them in the two colours the room already saw live: green for
      *  the hit, amber for the near miss. */
     val nearedBy: String? = null,
+    /** Nobody had ever recorded this man until somebody in this round said
+     *  his name, and the game went and looked him up. A fact about the round
+     *  rather than about the player: the next time he comes up he is in the
+     *  database like everybody else. Defaulted so a round reviewed against an
+     *  older server still decodes. */
+    val discovered: Boolean = false,
 ) {
     val found: Boolean get() = foundBy != null
 

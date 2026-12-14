@@ -253,6 +253,17 @@ private struct HistoryRoundView: View {
                     // reconstruct; a truncated "Blessing Ka…" is still
                     // obviously Blessing.
                     .layoutPriority(1)
+                // The room did not just name him, it taught him to the game.
+                //
+                // In its own colour, because it is not a result: green and
+                // orange both answer "how did that guess go", and this
+                // answers "where did this name come from". It goes next to
+                // the name rather than after the who-badge because it is a
+                // fact about the name, and the badge beside it is a fact
+                // about the guess.
+                if answer.discovered == true {
+                    badge("NEW", tint: .purple)
+                }
                 if let who = answer.foundBy {
                     badge(who, tint: BoardStyle.green.top)
                 } else if let who = answer.nearedBy {
