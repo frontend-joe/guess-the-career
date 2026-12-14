@@ -50,10 +50,14 @@ private val FOUND = Color(0xFF4ADE80)
 // review agrees with what the room watched happen.
 private val NEAR = Color(0xFFFBBF24)
 
-/** The name the room taught the game. Its own colour, because it is not a
- *  result: green and amber both answer "how did that guess go", and this
- *  answers "where did this name come from". */
-private val DISCOVERED = Color(0xFFA78BFA)
+/** The name the room taught the game. Gold, and its own colour because it is
+ *  not a result: green and amber both answer "how did that guess go", and this
+ *  answers "where did this name come from".
+ *
+ *  Deeper and yellower than NEAR, which it can sit beside on a tail row — a
+ *  metallic gold rather than an amber, so the two read as different kinds of
+ *  thing rather than two shades of warning. */
+private val DISCOVERED = Color(0xFFD4AF37)
 
 @Composable
 fun HistoryDialog(model: RoomViewModel, onDismiss: () -> Unit) {
@@ -177,7 +181,7 @@ private fun BoardRow(round: HistoryRound, answer: HistoryAnswer, onOpen: (Histor
             // Next to the name rather than after the who-badge,
             // because it is a fact about the name, and the badge
             // beside it is a fact about the guess.
-            if (answer.discovered) WhoBadge("NEW", DISCOVERED)
+            if (answer.discovered) WhoBadge("New", DISCOVERED)
             // The heading already says it when the board is
             // grouped, and a column of "Missed" under a heading that
             // reads Missed is the word twice.
@@ -328,7 +332,7 @@ private fun AnswerList(round: HistoryRound, onOpen: (HistoryAnswer) -> Unit) {
                         // found a real player who turned out to rank below
                         // the board. He scored nobody anything and he is
                         // still a name the room gave the game.
-                        if (answer.discovered) WhoBadge("NEW", DISCOVERED)
+                        if (answer.discovered) WhoBadge("New", DISCOVERED)
                         // In the near-miss amber rather than the found
                         // green, because the room watched this guess come up
                         // amber when it was made.

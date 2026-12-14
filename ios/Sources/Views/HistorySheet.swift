@@ -255,14 +255,14 @@ private struct HistoryRoundView: View {
                     .layoutPriority(1)
                 // The room did not just name him, it taught him to the game.
                 //
-                // In its own colour, because it is not a result: green and
-                // orange both answer "how did that guess go", and this
-                // answers "where did this name come from". It goes next to
+                // In gold, and in its own colour because it is not a result:
+                // green and orange both answer "how did that guess go", and
+                // this answers "where did this name come from". It goes next to
                 // the name rather than after the who-badge because it is a
                 // fact about the name, and the badge beside it is a fact
                 // about the guess.
                 if answer.discovered == true {
-                    badge("NEW", tint: .purple)
+                    badge("New", tint: Self.gold)
                 }
                 if let who = answer.foundBy {
                     badge(who, tint: BoardStyle.green.top)
@@ -301,6 +301,15 @@ private struct HistoryRoundView: View {
     }
 
     /// Who said it, or that nobody did.
+    /// The discovery chip's colour. Gold rather than one of the verdict
+    /// colours: green and orange both answer "how did that guess go", and
+    /// this answers "where did this name come from".
+    ///
+    /// Deeper and yellower than the near-miss orange it can sit beside on a
+    /// tail row — a metallic gold rather than an amber, so the two read as
+    /// different kinds of thing rather than two shades of warning.
+    private static let gold = Color(red: 0.83, green: 0.69, blue: 0.22)
+
     private func badge(_ text: String, tint: Color) -> some View {
         Text(text)
             .font(.body(11, weight: .semibold))
