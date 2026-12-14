@@ -2047,6 +2047,65 @@ export function hintForInstance(instanceId: number): string {
 }
 
 /**
+ * Point every old near miss back at the player it was actually about.
+ *
+ * A guess records WHICH ANSWER it was by the slot that answer was in, and
+ * until the fix next door a man inserted into the tail pushed everybody below
+ * him down without taking those numbers with him. Rounds played before that
+ * have tails reading several names out of step — a Leeds board with six late
+ * arrivals credited Djed Spence's row to somebody who never said his name.
+ *
+ * The raw text is the one thing those rows did not lose, so the repair is to
+ * match it against the pool again and believe the answer rather than the
+ * number. Exactly the game's own matcher, asked the game's own way round:
+ * spelled right first, and the typo allowance only if that reaches nobody.
+ *
+ * Nothing is written unless exactly one answer fits and it is not the one
+ * already recorded. A guess that now matches two names, or none — the man was
+ * pushed out of the pool altogether — keeps what it has: a number that may be
+ * wrong is no reason to replace it with a guess that certainly is.
+ *
+ * Idempotent, so it runs on every boot and does nothing from the second one
+ * onwards. Only 'near' guesses: a hit is recorded on the answer row itself,
+ * by id, and never had a rank to lose.
+ */
+export function repairNearMissRanks(): number {
+  const instances = sqlite
+    .prepare("SELECT id FROM game_round_instances WHERE status != 'live'")
+    .all() as { id: number }[]
+
+  const setRank = sqlite.prepare('UPDATE game_guesses SET matched_rank = ? WHERE id = ?')
+  let fixed = 0
+
+  for (const inst of instances) {
+    const answers = sqlite
+      .prepare('SELECT rank, name, surname_norm FROM game_round_answers WHERE instance_id = ?')
+      .all(inst.id) as { rank: number; name: string; surname_norm: string | null }[]
+    if (answers.length === 0) continue
+
+    const guesses = sqlite
+      .prepare(
+        `SELECT id, raw, matched_rank FROM game_guesses
+          WHERE instance_id = ? AND verdict = 'near' AND matched_rank IS NOT NULL`,
+      )
+      .all(inst.id) as { id: number; raw: string; matched_rank: number }[]
+
+    for (const g of guesses) {
+      const exact = answers.filter((a) => matchesName(g.raw, a.name, a.surname_norm, false))
+      const hits = exact.length > 0
+        ? exact
+        : answers.filter((a) => matchesName(g.raw, a.name, a.surname_norm))
+      if (hits.length !== 1 || hits[0].rank === g.matched_rank) continue
+      setRank.run(hits[0].rank, g.id)
+      fixed++
+    }
+  }
+
+  if (fixed > 0) console.log(`[rooms] repaired ${fixed} near-miss rank(s)`)
+  return fixed
+}
+
+/**
  * Forget the hour-long skips, because this process is new.
  *
  * An `unresolved` review buys a name an hour off, so that shouting it again

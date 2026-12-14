@@ -69,11 +69,12 @@ import { demoVideoRouter } from './routes/demoVideo.ts'
 import { pushConfigured, pushKeyError, pushMissing } from './services/push.ts'
 import { livekitMissing } from './services/livekit.ts'
 import { bootstrapAdmin } from './services/auth.ts'
-import { clearLookupCooldowns } from './services/gameRooms.ts'
+import { clearLookupCooldowns, repairNearMissRanks } from './services/gameRooms.ts'
 
 runMigrations()
 reportDatabase()
 clearLookupCooldowns()
+repairNearMissRanks()
 await bootstrapAdmin()
 
 import { markResponses, MARKER_HEADER } from './services/serverMarker.ts'
