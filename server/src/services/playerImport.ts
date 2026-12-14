@@ -353,6 +353,20 @@ export function articleRejected(url: string): boolean {
   )
 }
 
+/**
+ * Put an article titled exactly what was typed at the head of the shortlist.
+ *
+ * Sorts in place, and reorders only: a title that was not going to be
+ * considered on its own merits is not considered now. Where no title is the
+ * typed name — the ordinary case — the order is unchanged, because the sort
+ * is stable and every candidate scores the same.
+ */
+export function exactTitleFirst(titles: string[], name: string): string[] {
+  const typed = stripDiacritics(name)
+  const exact = (t: string) => Number(stripDiacritics(t) === typed)
+  return titles.sort((a, b) => exact(b) - exact(a))
+}
+
 export async function resolveOrCreateFootballer(
   name: string,
   clubHint: string,
@@ -389,6 +403,29 @@ export async function resolveOrCreateFootballer(
     }
     await sleep(120)
   }
+
+  // An article titled exactly what somebody typed goes to the front.
+  //
+  // The budget below is five, and it is spent in search order: the
+  // `"<name> footballer"` query is asked first, so its five hits can fill the
+  // shortlist on their own and the bare-name search — the one whose top hit
+  // is usually the article itself — never gets a candidate looked at.
+  //
+  // Normally that costs nothing, because the name filter is doing the work.
+  // It stops working when every token of the guess is the same ordinary given
+  // name. "Andre andre" is André André, a Porto academy boy, and Wikipedia's
+  // first search answered André the Giant, Peter Andre, André Schürrle, André
+  // Onana and Andre Johnson — all five of which "match" a name made of two
+  // Andres, all five of which were tried, and none of which was him. The
+  // round resolved to Schürrle, who has never been near Porto, and a correct
+  // answer came back red.
+  //
+  // So exactness is asked FIRST, which is all this does. It reorders the
+  // shortlist, never adds to it: a title that was not going to be considered
+  // on its own merits is not considered now. Where no title is the typed name
+  // — the ordinary case — the order is exactly what it was, because the sort
+  // is stable and every candidate scores the same.
+  exactTitleFirst(titles, name)
 
   // The first candidate that scrapes cleanly is not necessarily the one that
   // was meant — see careerMatchesHint above. So a candidate whose career
