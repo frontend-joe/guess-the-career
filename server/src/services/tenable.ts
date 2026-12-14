@@ -1071,6 +1071,79 @@ const leagueAllTime: TenableType = {
   },
 };
 
+// ── 6b. A club's men, measured in somebody else's league ────────────────
+//
+// "Name any Barcelona player with the most Premier League goals." The two
+// facts are both already here and have never been asked together: who turned
+// out for a club, and what a player did in a league. Crossing them makes a
+// question about CAREERS rather than about a club or a league — Luis Suárez
+// is the answer because of Liverpool, and it is Barcelona that makes you
+// think of him.
+//
+// The league is never one the club itself played in. "Barcelona players with
+// the most La Liga goals" is the club round wearing a hat — the same men, in
+// the same order, mostly for the same reason — and the round is worth asking
+// precisely because the goals were scored SOMEWHERE ELSE. A club's own
+// leagues are read off the career table rather than hard-coded, so a club
+// that has been up and down carries both of its divisions.
+//
+// Three players before a league counts as a club's own. One mislabelled row
+// — and the career tables have them — would otherwise be enough to delete
+// Barcelona × Premier League outright, and a round that silently does not
+// exist is the hardest kind of bug to see.
+const CLUB_OWN_LEAGUE = `
+  SELECT ${CS_CLUB} AS club, COALESCE(cs.league, cs.division) AS league
+  FROM career_statistics cs
+  ${CS_CLUB_JOINS}
+  WHERE COALESCE(cs.league, cs.division) IN (${ALLOWED_LEAGUES_SQL})
+  GROUP BY 1, 2
+  HAVING COUNT(DISTINCT cs.footballer_id) >= 3
+`;
+
+const clubLeague: TenableType = {
+  slug: "club-league",
+  label: "Club in another league",
+  description: "A club's players, ranked by what they did in a league the club never played in.",
+  example: "Barcelona players with the most Premier League goals",
+  title: (p, m) => `${p.club} players (most ${p.league} ${metricWord(m)})`,
+  candidates(metric) {
+    const col = metricCol(metric);
+    const rows = sqlite.prepare(
+      `WITH pc AS (${PLAYER_CLUB}),
+            pl AS (${PLAYER_LEAGUE}),
+            own AS (${CLUB_OWN_LEAGUE})
+       SELECT pc.club AS club, pl.league AS league, COUNT(*) AS n
+       FROM pc
+       JOIN pl ON pl.fid = pc.fid
+       LEFT JOIN own ON own.club = pc.club AND own.league = pl.league
+       WHERE pl.${col} > 0 AND own.club IS NULL
+       GROUP BY pc.club, pl.league
+       HAVING n >= ${MIN_ANSWERS}
+       ORDER BY n DESC`,
+    ).all() as { club: string; league: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { club: r.club, league: r.league },
+      metric,
+      title: this.title({ club: r.club, league: r.league }, metric),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, metric, limit = ROUND_SIZE) {
+    const col = metricCol(metric);
+    return sqlite.prepare(
+      `WITH pc AS (${PLAYER_CLUB}),
+            pl AS (${PLAYER_LEAGUE})
+       SELECT ${ANSWER_COLS}, pl.${col} AS value
+       FROM pc
+       JOIN pl ON pl.fid = pc.fid
+       JOIN footballers f ON f.id = pc.fid
+       WHERE pc.club = ? AND pl.league = ? AND pl.${col} > 0
+       ORDER BY value DESC, f.name ASC LIMIT ${limit}`,
+    ).all(p.club, p.league) as TenableAnswer[];
+  },
+};
+
 // ── 7. Two clubs ─────────────────────────────────────────────────────────────
 // Distinct player/club pairs, loans excluded, used by both two-clubs and
 // nationality-club.
@@ -2102,6 +2175,7 @@ export const TENABLE_TYPES: TenableType[] = [
   club,
   clubSurnameInitial,
   leagueAllTime,
+  clubLeague,
   twoClubs,
   nationalityClub,
   clubPosition,
@@ -2490,6 +2564,7 @@ export function clueFieldsFor(
  */
 const CLUB_ROUND_TYPES = [
   "club",
+  "club-league",
   "two-clubs",
   "nationality-club",
   "foreign-club",
