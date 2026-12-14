@@ -65,6 +65,27 @@ const homebody = player('Test Homebody')
 stint(homebody, 'Colo-Colo', 300)
 stat(homebody, 'Colo-Colo', 'Primera División', 300)
 
+// No career-statistics table at all, which is true of roughly a quarter of
+// players — Luis Suárez among them. The board ranks these men from their
+// infobox spells, and the clue has to read the same way or it goes quiet on
+// exactly the players a room most needs help with. club_seasons is what says
+// which league a spell was played in.
+const noTable = player('Test No Table')
+stint(noTable, 'Universidad de Chile', 150)
+stint(noTable, 'Newcastle United', 70)
+for (const [club, year, league] of [
+  ['Newcastle United', 2000, 'Premier League'],
+  ['Newcastle United', 2001, 'Premier League'],
+  ['Universidad de Chile', 2000, 'Primera División'],
+] as [string, number, string][]) {
+  sqlite
+    .prepare(`INSERT INTO club_seasons (club, season_year, season, division_raw, league) VALUES (?, ?, ?, ?, ?)`)
+    .run(club, year, `${year}–${String(year + 1).slice(2)}`, league, league)
+}
+sqlite
+  .prepare(`UPDATE career_stints SET years = '2000–2002' WHERE footballer_id = ? AND club = ?`)
+  .run(noTable, 'Newcastle United')
+
 test('a league board names the club they played for in that league', () => {
   const clue = cluesForFootballers([beausejour], 'Premier League').get(beausejour)
   assert.equal(clue?.club, 'Wigan Athletic')
@@ -87,4 +108,9 @@ test('only the rounds whose question names a league ask for one', () => {
   assert.equal(leagueNamedBy('club-league', { club: 'Barcelona', league: 'Serie A' }), 'Serie A')
   // A club round names no league, so the career club is the right clue.
   assert.equal(leagueNamedBy('club', { club: 'Everton' }), null)
+})
+
+test('a man with no career table is still placed by his infobox', () => {
+  const clue = cluesForFootballers([noTable], 'Premier League').get(noTable)
+  assert.equal(clue?.club, 'Newcastle United')
 })

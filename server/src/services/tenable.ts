@@ -2904,6 +2904,41 @@ export function cluesForFootballers(
     ).all(league, ...ids) as { fid: number; club: string; apps: number }[];
     // Sorted by appearances, so the first row seen for a player is their most.
     for (const r of rows) if (!leagueClubs.has(r.fid)) leagueClubs.set(r.fid, r.club);
+
+    // Roughly a quarter of players have no career-statistics table at all —
+    // Luis Suárez and four of the ten Chileans among them — and the board
+    // ranks those men from their infobox spells instead, with club_seasons
+    // saying which league each spell was played in. The clue has to follow
+    // the same road or it goes quiet on exactly the players a room is most
+    // likely to need help with.
+    //
+    // club_seasons directly rather than the fuller CLUB_SEASON_LEAGUE the
+    // rounds use: this runs on every board load, and the fuller version folds
+    // the whole career-statistics table to infer the seasons an article does
+    // not cover. A spell is credited if the club was in the league for any
+    // season of it, which is looser than the rounds' unanimity rule — the
+    // rounds are deciding a NUMBER and must not guess, and this is deciding
+    // which badge to show.
+    const missing = ids.filter((id) => !leagueClubs.has(id));
+    if (missing.length) {
+      const mph = missing.map(() => "?").join(", ");
+      const fallback = sqlite.prepare(
+        `SELECT st.footballer_id AS fid,
+                normalize_club_alias(REPLACE(REPLACE(st.club, '→ ', ''), ' (loan)', '')) AS club,
+                MAX(COALESCE(st.apps, 0)) AS apps
+         FROM career_stints st
+         JOIN club_seasons cs
+           ON cs.club = REPLACE(REPLACE(st.club, '→ ', ''), ' (loan)', '')
+          AND cs.league = ?
+          AND cs.season_year BETWEEN CAST(SUBSTR(st.years, 1, 4) AS INTEGER)
+                                 AND MAX(CAST(SUBSTR(st.years, -4) AS INTEGER) - 1,
+                                         CAST(SUBSTR(st.years, 1, 4) AS INTEGER))
+         WHERE st.stint_type = 'senior' AND st.footballer_id IN (${mph})
+         GROUP BY 1, 2
+         ORDER BY apps DESC`,
+      ).all(league, ...missing) as { fid: number; club: string; apps: number }[];
+      for (const r of fallback) if (!leagueClubs.has(r.fid)) leagueClubs.set(r.fid, r.club);
+    }
   }
 
   for (const m of meta) {
