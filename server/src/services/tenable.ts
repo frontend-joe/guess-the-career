@@ -1087,40 +1087,54 @@ const leagueAllTime: TenableType = {
 // leagues are read off the career table rather than hard-coded, so a club
 // that has been up and down carries both of its divisions.
 //
-// One row is enough, from either of the two places that know.
+// Two ways to count as a club's own league, because neither works alone.
 //
-// This used to want three players before it would believe a club had played
-// in a league, on the theory that one mislabelled career row could otherwise
-// delete Barcelona × Premier League outright and a round that silently does
-// not exist is the hardest kind of bug to see. The theory was sound and the
-// threshold was aimed at the wrong risk: the career tables are MISSING far
-// more often than they are wrong. Roughly a quarter of players have no career
-// statistics at all, and a club whose men are mostly in that quarter clears
-// no bar at all.
+// THREE PLAYERS was the original and only test, and it is still the one that
+// catches a big club in an old competition: Liverpool's First Division is
+// thinly covered here, but plenty of men have a row for it.
 //
-// Foggia is the case. Signori, Baiano, Stroppa, Roy and Petrescu all played
-// for them in Serie A; only Signori has a career table saying so, so Foggia
-// counted as a club that had never played in Serie A, and "Foggia players
-// (most Serie A goals)" went out as a cross-career question when it is the
-// plain club round with extra words. Modena, Padova and Treviso went the same
-// way, and so did Barnsley, Swindon, Luton and Huddersfield in the Premier
-// League.
+// It misses a small club entirely. Roughly a quarter of players have no
+// career table at all, so a club whose men are mostly in that quarter clears
+// no bar — Signori, Baiano, Stroppa, Roy and Petrescu all played for Foggia
+// in Serie A and only Signori's table records it. "Foggia players (most Serie
+// A goals)" went out as a question about where careers went when Foggia are a
+// Serie A club and it is the plain club round wearing a hat. Modena, Padova
+// and Treviso went the same way.
 //
-// So: one player's career row counts, and club_seasons — which records a
-// club's division season by season and owes nothing to who we happen to hold
-// — counts on its own. Each catches what the other misses. The threshold
-// alone clears 22 of these; club_seasons clears 8 more that no career table
-// in the database could have told us, Barnsley and Luton among them.
+// So a SHARE counts too: a league holding a sixth of everything the database
+// knows about a club is one of that club's divisions, however few rows that
+// is. Foggia's Serie A is three rows of seven.
+//
+// A share rather than a second, lower count, because the thing that must not
+// happen is a mislabelled row deleting a real round, and the career tables
+// have them: one row has Cristiano Lucarelli in the "Premier League" at
+// Shakhtar Donetsk, meaning Ukraine's. One row in twenty-eight is three per
+// cent and stays noise, so Shakhtar keep a board that is Willian, Kanchelskis
+// and Fernandinho — while the same single row, at a club we hold almost
+// nothing else about, would have been the whole picture.
+//
+// club_seasons knows a club's division season by season and would settle
+// several of these outright. It is not asked, and must not be: it records
+// Shakhtar's league as "Premier League" thirty-six times, because that is
+// what their own article calls it. A source that cannot tell Ukraine from
+// England is worse than no source for a question that is entirely about which
+// league is which.
+const OWN_LEAGUE_PLAYERS = 3;
+const OWN_LEAGUE_PERCENT = 15;
+
 const CLUB_OWN_LEAGUE = `
-  SELECT ${CS_CLUB} AS club, COALESCE(cs.league, cs.division) AS league
-  FROM career_statistics cs
-  ${CS_CLUB_JOINS}
-  WHERE COALESCE(cs.league, cs.division) IN (${ALLOWED_LEAGUES_SQL})
-  GROUP BY 1, 2
-  UNION
-  SELECT normalize_club_alias(ks.club) AS club, ks.league AS league
-  FROM club_seasons ks
-  WHERE ks.league IN (${ALLOWED_LEAGUES_SQL})
+  SELECT club, league FROM (
+    SELECT ${CS_CLUB} AS club,
+           COALESCE(cs.league, cs.division) AS league,
+           COUNT(DISTINCT cs.footballer_id) AS men,
+           COUNT(*) AS n,
+           SUM(COUNT(*)) OVER (PARTITION BY ${CS_CLUB}) AS total
+    FROM career_statistics cs
+    ${CS_CLUB_JOINS}
+    GROUP BY 1, 2
+  )
+  WHERE league IN (${ALLOWED_LEAGUES_SQL})
+    AND (men >= ${OWN_LEAGUE_PLAYERS} OR n * 100 >= total * ${OWN_LEAGUE_PERCENT})
 `;
 
 const clubLeague: TenableType = {
