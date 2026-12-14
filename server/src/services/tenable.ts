@@ -1087,17 +1087,40 @@ const leagueAllTime: TenableType = {
 // leagues are read off the career table rather than hard-coded, so a club
 // that has been up and down carries both of its divisions.
 //
-// Three players before a league counts as a club's own. One mislabelled row
-// — and the career tables have them — would otherwise be enough to delete
-// Barcelona × Premier League outright, and a round that silently does not
-// exist is the hardest kind of bug to see.
+// One row is enough, from either of the two places that know.
+//
+// This used to want three players before it would believe a club had played
+// in a league, on the theory that one mislabelled career row could otherwise
+// delete Barcelona × Premier League outright and a round that silently does
+// not exist is the hardest kind of bug to see. The theory was sound and the
+// threshold was aimed at the wrong risk: the career tables are MISSING far
+// more often than they are wrong. Roughly a quarter of players have no career
+// statistics at all, and a club whose men are mostly in that quarter clears
+// no bar at all.
+//
+// Foggia is the case. Signori, Baiano, Stroppa, Roy and Petrescu all played
+// for them in Serie A; only Signori has a career table saying so, so Foggia
+// counted as a club that had never played in Serie A, and "Foggia players
+// (most Serie A goals)" went out as a cross-career question when it is the
+// plain club round with extra words. Modena, Padova and Treviso went the same
+// way, and so did Barnsley, Swindon, Luton and Huddersfield in the Premier
+// League.
+//
+// So: one player's career row counts, and club_seasons — which records a
+// club's division season by season and owes nothing to who we happen to hold
+// — counts on its own. Each catches what the other misses. The threshold
+// alone clears 22 of these; club_seasons clears 8 more that no career table
+// in the database could have told us, Barnsley and Luton among them.
 const CLUB_OWN_LEAGUE = `
   SELECT ${CS_CLUB} AS club, COALESCE(cs.league, cs.division) AS league
   FROM career_statistics cs
   ${CS_CLUB_JOINS}
   WHERE COALESCE(cs.league, cs.division) IN (${ALLOWED_LEAGUES_SQL})
   GROUP BY 1, 2
-  HAVING COUNT(DISTINCT cs.footballer_id) >= 3
+  UNION
+  SELECT normalize_club_alias(ks.club) AS club, ks.league AS league
+  FROM club_seasons ks
+  WHERE ks.league IN (${ALLOWED_LEAGUES_SQL})
 `;
 
 const clubLeague: TenableType = {
