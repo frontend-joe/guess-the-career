@@ -361,6 +361,33 @@ export function articleRejected(url: string): boolean {
  * typed name — the ordinary case — the order is unchanged, because the sort
  * is stable and every candidate scores the same.
  */
+/**
+ * What to ask Wikipedia, in the order it is asked.
+ *
+ * The first three carry the whole typed name. The fourth is the surname and
+ * the club, and it is there for a first name spelled wrong: Wikipedia's search
+ * wants the words it was given, so "Callum chambers" returns Callum Chambers —
+ * an Australian rules footballer with that exact name — and never reaches
+ * Calum Chambers, who came through Southampton with one L. The misspelling is
+ * one edit, and titleMatchesName forgives it gladly; there was simply nothing
+ * in any result set to forgive.
+ *
+ * A surname is far likelier to be typed right than a first name, and the round
+ * already knows the club. "chambers Southampton footballer" answers Calum
+ * first.
+ *
+ * Last of the four, so it only ever adds to a shortlist the full-name queries
+ * have already had their pick of — and only when there is a hint to narrow
+ * with and a surname distinct from the whole name.
+ */
+export function searchQueriesFor(name: string, clubHint: string): string[] {
+  const parts = stripDiacritics(name).split(/\s+/).filter((p) => p.length > 2)
+  const surname = parts.at(-1)
+  const queries = [`${name} footballer`, `${name} ${clubHint}`, name]
+  if (clubHint && surname && parts.length > 1) queries.push(`${surname} ${clubHint} footballer`)
+  return queries
+}
+
 export function exactTitleFirst(titles: string[], name: string): string[] {
   const typed = stripDiacritics(name)
   const exact = (t: string) => Number(stripDiacritics(t) === typed)
@@ -392,7 +419,7 @@ export async function resolveOrCreateFootballer(
   const nameParts = stripDiacritics(name).split(/\s+/).filter((p) => p.length > 2)
 
   const titles: string[] = []
-  for (const q of [`${name} footballer`, `${name} ${clubHint}`, name]) {
+  for (const q of searchQueriesFor(name, clubHint)) {
     for (const title of await wikiSearch(q)) {
       // Dropped BEFORE the five-candidate budget below is spent, not inside
       // it: an article we have already judged is not a man who played

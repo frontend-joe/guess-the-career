@@ -15,8 +15,9 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'exact-title-test-')
 const { runMigrations } = await import('../db/client.ts')
 runMigrations()
 
-const { exactTitleFirst, titleMatchesName, stripDiacritics } = await import('./playerImport.ts')
-const parts = (name: string) => stripDiacritics(name).split(/\s+/).filter((p) => p.length > 2)
+const { exactTitleFirst, titleMatchesName, stripDiacritics, searchQueriesFor } =
+  await import('./playerImport.ts')
+const parts_ = (name: string) => stripDiacritics(name).split(/\s+/).filter((p) => p.length > 2)
 
 // The real shortlist, in the order the three searches produced it.
 const ANDRE = [
@@ -33,7 +34,7 @@ const ANDRE = [
 test('every one of the wrong five really does pass the name filter', () => {
   // Otherwise the fix below would be aimed at a bug that is not there.
   for (const title of ANDRE.slice(0, 5)) {
-    assert.equal(titleMatchesName(title, parts('Andre andre')), true, title)
+    assert.equal(titleMatchesName(title, parts_('Andre andre')), true, title)
   }
 })
 
@@ -61,4 +62,32 @@ test('no exact title leaves the search order exactly as it was', () => {
 test('an exact title still only ever moves within the shortlist', () => {
   const titles = ['André Schürrle', 'André Onana']
   assert.deepEqual(exactTitleFirst([...titles], 'Andre andre'), titles)
+})
+
+// A first name spelled wrong, where the misspelling is itself somebody's
+// real article. "Callum Chambers" is an Australian rules footballer; the man
+// who came through Southampton is Calum, one L. Every query built from the
+// whole typed name returns the Australian and stops, so the shortlist never
+// held a title for the typo rule to forgive.
+test('the surname and the club are asked for as well as the whole name', () => {
+  assert.deepEqual(
+    searchQueriesFor('Callum chambers', 'Southampton').at(-1),
+    'chambers Southampton footballer',
+  )
+  // No hint, nothing to narrow with, so the fourth query is not asked.
+  assert.equal(searchQueriesFor('Callum chambers', '').length, 3)
+  // A single name IS the surname, so the fourth would repeat the third.
+  assert.equal(searchQueriesFor('Ronaldinho', 'Barcelona').length, 3)
+  // The whole name still goes first: the fourth is an addition, not a
+  // replacement, and a correctly spelled guess must not lose its best query.
+  assert.equal(searchQueriesFor('Calum Chambers', 'Southampton')[0], 'Calum Chambers footballer')
+})
+
+// The typo rule was never the problem: it forgives this gladly once the
+// article is in front of it.
+test('one letter in a first name does not disqualify the article', () => {
+  assert.equal(titleMatchesName('Calum Chambers', parts_('Callum chambers')), true)
+  assert.equal(titleMatchesName('Callum Chambers', parts_('Callum chambers')), true)
+  // And a different man with the same surname is still kept out.
+  assert.equal(titleMatchesName('Luke Chambers', parts_('Callum chambers')), false)
 })
