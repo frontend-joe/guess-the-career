@@ -6,6 +6,7 @@ import {
   categoryOf,
   cluesForFootballers,
   clueForBoard,
+  leagueNamedBy,
   moveCluesFor,
   impliedCluesFor,
   clueFieldsFor,
@@ -500,7 +501,9 @@ function clueWriter(
   params: Record<string, string>,
   ids: number[],
 ): (a: { footballer_id: number | null }, normalized: string) => string | null {
-  const careers = cluesForFootballers(ids)
+  // The club fact is read inside the league the question named, where it
+  // named one — see cluesForFootballers.
+  const careers = cluesForFootballers(ids, leagueNamedBy(type, params))
   const moves = moveCluesFor(type, params)
   return (a, normalized) => {
     const move = moves?.get(normalized)

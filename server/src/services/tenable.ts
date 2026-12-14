@@ -2581,6 +2581,31 @@ export function clubsNamedBy(type: string, params?: Record<string, string>): str
 }
 
 /**
+ * Round types whose question names a league.
+ *
+ * Not a cosmetic list: on these boards the CLUB clue is read inside that
+ * league rather than across the whole career. See cluesForFootballers.
+ */
+const LEAGUE_ROUND_TYPES = [
+  "league",
+  "nationality",
+  "continent-league",
+  "first-name",
+  "surname-initial",
+  "surname-length",
+  "club-league",
+];
+
+/** The league a round has already named in its question, if any. */
+export function leagueNamedBy(
+  type: string,
+  params?: Record<string, string>,
+): string | null {
+  if (!LEAGUE_ROUND_TYPES.includes(type)) return null;
+  return params?.league ?? null;
+}
+
+/**
  * The clue as the board should carry it: the same clue, unless its club is one
  * the question already named, in which case that fact is empty rather than a
  * restatement. An empty fact is dropped by clueFieldsFor like any other.
@@ -2801,7 +2826,27 @@ function ageAtDeathOf(born: string | null, died: string | null): number | null {
   return ageOn(born, new Date(y, mo - 1, day));
 }
 
-export function cluesForFootballers(ids: number[]): Map<number, TenableClue> {
+/**
+ * The clue behind each blank row.
+ *
+ * `league` is the league the round's question names, and it changes exactly
+ * one fact: which club the clue gives. The club has always been the one a
+ * player turned out for most across their whole career, which is the right
+ * answer to "who is this?" and the wrong one to "who is this, on a Premier
+ * League board". Jean Beausejour sat second on a Chilean Premier League
+ * round under the clue "Universidad de Chile" — true of the man, and no use
+ * at all to a room trying to place him at Birmingham and Wigan.
+ *
+ * So on a league board the club is the one they made most LEAGUE appearances
+ * for IN THAT LEAGUE, and nothing at all when the career table cannot name
+ * one. Nothing is deliberate: a club that never played in the league named
+ * above the board is not a weak clue, it is a false one, and the card drops
+ * an empty fact without leaving a gap.
+ */
+export function cluesForFootballers(
+  ids: number[],
+  league?: string | null,
+): Map<number, TenableClue> {
   const clues = new Map<number, TenableClue>();
   if (!ids.length) return clues;
 
@@ -2837,6 +2882,30 @@ export function cluesForFootballers(ids: number[]): Map<number, TenableClue> {
     `SELECT wikipedia_url FROM clubs WHERE LOWER(name) = LOWER(?) LIMIT 1`,
   );
 
+  // Who they were, in the league the question asked about.
+  //
+  // Read off career_statistics, which is where the board's own numbers come
+  // from, so the clue and the ranking beside it cannot disagree about where
+  // a player's league appearances were made. Grouped under the alias-folded
+  // name for the same reason the rounds are: "Internazionale Milano" and
+  // "Inter Milan" are one club, and split in two neither of them wins.
+  const leagueClubs = new Map<number, string>();
+  if (league) {
+    const rows = sqlite.prepare(
+      `SELECT cs.footballer_id AS fid,
+              normalize_club_alias(REPLACE(REPLACE(cs.club, '→ ', ''), ' (loan)', '')) AS club,
+              SUM(COALESCE(cs.league_apps, 0)) AS apps
+       FROM career_statistics cs
+       WHERE COALESCE(cs.league, cs.division) = ?
+         AND cs.club IS NOT NULL
+         AND cs.footballer_id IN (${ph})
+       GROUP BY 1, 2
+       ORDER BY apps DESC`,
+    ).all(league, ...ids) as { fid: number; club: string; apps: number }[];
+    // Sorted by appearances, so the first row seen for a player is their most.
+    for (const r of rows) if (!leagueClubs.has(r.fid)) leagueClubs.set(r.fid, r.club);
+  }
+
   for (const m of meta) {
     const mine = stints.filter((s) => s.footballer_id === m.id);
     const years = mine.flatMap((s) => (s.years.match(/\d{4}/g) ?? []).map(Number));
@@ -2848,7 +2917,10 @@ export function cluesForFootballers(ids: number[]): Map<number, TenableClue> {
     const stillPlaying = mine.some((s) => /\d{4}\s*[–—-]\s*$/.test(s.years));
     const main = mine.slice().sort((a, b) => b.apps - a.apps)[0];
     const num = numbers.find((n) => n.footballer_id === m.id);
-    const club = main ? main.club.replace(/^→ /, "").replace(/ \(loan\)$/, "") : null;
+    const careerClub = main ? main.club.replace(/^→ /, "").replace(/ \(loan\)$/, "") : null;
+    // On a league board the league's club or nothing; everywhere else, the
+    // club of the career. See the note on this function.
+    const club = league ? (leagueClubs.get(m.id) ?? null) : careerClub;
     const crest = club
       ? (clubCrest.get(normalizeClubAlias(club)) as { wikipedia_url: string | null } | undefined)
       : undefined;

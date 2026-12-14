@@ -1,0 +1,3287 @@
+{
+  "ok": false,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 9,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "gsap_infinite_repeat",
+        "severity": "warning",
+        "message": "GSAP tween uses `repeat: -1` (infinite), but the composition declares a finite 20.5s window. HyperFrames clips deterministic seeking and export to that explicit duration.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Keep the explicit finite composition `data-duration`. Use a finite repeat count only when the loop itself must end before the composition does."
+      },
+      {
+        "code": "composition_file_too_large",
+        "severity": "warning",
+        "message": "This HTML composition file has 493 lines. Smaller sub-compositions are easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Split coherent scenes or layers into separate .html files under compositions/, then mount them from the parent with data-composition-src so each file stays small enough to inspect, revise, and validate independently."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 6 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into separate .html files under compositions/ and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s1\"> is a timeline element that contains nested <div id=\"s1stage\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s1",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s1\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s2\"> is a timeline element that contains nested <div id=\"s2stage\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s2",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s2\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s3\"> is a timeline element that contains nested <div id=\"s3stage\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s3",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s3\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s4\"> is a timeline element that contains nested <div id=\"s4stage\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s4",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s4\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s5\"> is a timeline element that contains nested <div id=\"s5stage\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s5",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s5\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s6\"> is a timeline element that contains nested <div id=\"s6stage\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s6",
+        "dataAttributes": {},
+        "sourceFile": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-11-111304/composition/index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s6\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": false,
+    "errorCount": 15,
+    "warningCount": 0,
+    "infoCount": 4,
+    "findings": [
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 12.528,
+        "selector": "#s4-e1 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1455.94,
+          "top": 111.5,
+          "right": 1464.05,
+          "bottom": 136.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "containerSelector": "#s4-n1",
+        "text": "1",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 12,
+          "end": 15
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1455.94,
+          "y": 111.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "firstSeen": 12.528,
+        "lastSeen": 14.806,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          12.528,
+          14.806
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 12.528,
+        "selector": "#s4-e2 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1454.09,
+          "top": 164.5,
+          "right": 1465.91,
+          "bottom": 189.5,
+          "width": 11.81,
+          "height": 25
+        },
+        "containerSelector": "#s4-n2",
+        "text": "2",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 12,
+          "end": 15
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.09,
+          "y": 164.5,
+          "width": 11.81,
+          "height": 25
+        },
+        "firstSeen": 12.528,
+        "lastSeen": 14.806,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          12.528,
+          14.806
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 12.528,
+        "selector": "#s4-e3 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1453.89,
+          "top": 217.5,
+          "right": 1466.09,
+          "bottom": 242.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "containerSelector": "#s4-n3",
+        "text": "3",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 12,
+          "end": 15
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.89,
+          "y": 217.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "firstSeen": 12.528,
+        "lastSeen": 14.806,
+        "occurrences": 2,
+        "heldMs": 0,
+        "times": [
+          12.528,
+          14.806
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 12.528,
+        "selector": "#s4-e1 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1455.94,
+          "top": 111.5,
+          "right": 1464.05,
+          "bottom": 136.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "containerSelector": "#s4-n1 > span:nth-of-type(1)",
+        "text": "1",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1455.94,
+          "y": 111.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "firstSeen": 12.125,
+        "lastSeen": 14.875,
+        "occurrences": 25,
+        "heldMs": 2750,
+        "times": [
+          12.125,
+          12.25,
+          12.375,
+          12.5,
+          12.528,
+          12.625,
+          12.75,
+          12.875,
+          13,
+          13.125,
+          13.25,
+          13.375,
+          13.5,
+          13.625,
+          13.75,
+          13.875,
+          14,
+          14.125,
+          14.25,
+          14.375,
+          14.5,
+          14.625,
+          14.75,
+          14.806,
+          14.875
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 12.528,
+        "selector": "#s4-e2 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1454.09,
+          "top": 164.5,
+          "right": 1465.91,
+          "bottom": 189.5,
+          "width": 11.82,
+          "height": 25
+        },
+        "containerSelector": "#s4-n2 > span:nth-of-type(1)",
+        "text": "2",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.09,
+          "y": 164.5,
+          "width": 11.82,
+          "height": 25
+        },
+        "firstSeen": 12.125,
+        "lastSeen": 14.875,
+        "occurrences": 25,
+        "heldMs": 2750,
+        "times": [
+          12.125,
+          12.25,
+          12.375,
+          12.5,
+          12.528,
+          12.625,
+          12.75,
+          12.875,
+          13,
+          13.125,
+          13.25,
+          13.375,
+          13.5,
+          13.625,
+          13.75,
+          13.875,
+          14,
+          14.125,
+          14.25,
+          14.375,
+          14.5,
+          14.625,
+          14.75,
+          14.806,
+          14.875
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 12.528,
+        "selector": "#s4-e3 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1453.89,
+          "top": 217.5,
+          "right": 1466.09,
+          "bottom": 242.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "containerSelector": "#s4-n3 > span:nth-of-type(1)",
+        "text": "3",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.89,
+          "y": 217.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "firstSeen": 12.125,
+        "lastSeen": 14.875,
+        "occurrences": 25,
+        "heldMs": 2750,
+        "times": [
+          12.125,
+          12.25,
+          12.375,
+          12.5,
+          12.528,
+          12.625,
+          12.75,
+          12.875,
+          13,
+          13.125,
+          13.25,
+          13.375,
+          13.5,
+          13.625,
+          13.75,
+          13.875,
+          14,
+          14.125,
+          14.25,
+          14.375,
+          14.5,
+          14.625,
+          14.75,
+          14.806,
+          14.875
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 12.875,
+        "selector": "#s4-e6 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1453.69,
+          "top": 376.5,
+          "right": 1466.3,
+          "bottom": 401.5,
+          "width": 12.61,
+          "height": 25
+        },
+        "containerSelector": "div.gs",
+        "text": "6",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.69,
+          "y": 376.5,
+          "width": 12.61,
+          "height": 25
+        },
+        "firstSeen": 12.875,
+        "lastSeen": 14.625,
+        "occurrences": 15,
+        "heldMs": 1750,
+        "times": [
+          12.875,
+          13,
+          13.125,
+          13.25,
+          13.375,
+          13.5,
+          13.625,
+          13.75,
+          13.875,
+          14,
+          14.125,
+          14.25,
+          14.375,
+          14.5,
+          14.625
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e1 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1455.94,
+          "top": 111.5,
+          "right": 1464.05,
+          "bottom": 136.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "containerSelector": "#s5-n1",
+        "text": "1",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 15,
+          "end": 17.6
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1455.94,
+          "y": 111.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "firstSeen": 17.083,
+        "lastSeen": 17.083,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          17.083
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e2 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1454.09,
+          "top": 164.5,
+          "right": 1465.91,
+          "bottom": 189.5,
+          "width": 11.81,
+          "height": 25
+        },
+        "containerSelector": "#s5-n2",
+        "text": "2",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 15,
+          "end": 17.6
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.09,
+          "y": 164.5,
+          "width": 11.81,
+          "height": 25
+        },
+        "firstSeen": 17.083,
+        "lastSeen": 17.083,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          17.083
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e3 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1453.89,
+          "top": 217.5,
+          "right": 1466.09,
+          "bottom": 242.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "containerSelector": "#s5-n3",
+        "text": "3",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 15,
+          "end": 17.6
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.89,
+          "y": 217.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "firstSeen": 17.083,
+        "lastSeen": 17.083,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          17.083
+        ]
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e7 > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 1454.39,
+          "top": 429.5,
+          "right": 1465.59,
+          "bottom": 454.5,
+          "width": 11.2,
+          "height": 25
+        },
+        "containerSelector": "#s5-n7",
+        "text": "7",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "lifetime": {
+          "start": 15,
+          "end": 17.6
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.39,
+          "y": 429.5,
+          "width": 11.2,
+          "height": 25
+        },
+        "firstSeen": 17.083,
+        "lastSeen": 17.083,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          17.083
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e1 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1455.94,
+          "top": 111.5,
+          "right": 1464.05,
+          "bottom": 136.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "containerSelector": "#s5-n1 > span:nth-of-type(1)",
+        "text": "1",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1455.94,
+          "y": 111.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "firstSeen": 15.125,
+        "lastSeen": 17.5,
+        "occurrences": 21,
+        "heldMs": 2375,
+        "times": [
+          15.125,
+          15.25,
+          15.375,
+          15.5,
+          15.625,
+          15.75,
+          15.875,
+          16,
+          16.125,
+          16.25,
+          16.375,
+          16.5,
+          16.625,
+          16.75,
+          16.875,
+          17,
+          17.083,
+          17.125,
+          17.25,
+          17.375,
+          17.5
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e2 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1454.09,
+          "top": 164.5,
+          "right": 1465.91,
+          "bottom": 189.5,
+          "width": 11.82,
+          "height": 25
+        },
+        "containerSelector": "#s5-n2 > span:nth-of-type(1)",
+        "text": "2",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.09,
+          "y": 164.5,
+          "width": 11.82,
+          "height": 25
+        },
+        "firstSeen": 15.125,
+        "lastSeen": 17.5,
+        "occurrences": 21,
+        "heldMs": 2375,
+        "times": [
+          15.125,
+          15.25,
+          15.375,
+          15.5,
+          15.625,
+          15.75,
+          15.875,
+          16,
+          16.125,
+          16.25,
+          16.375,
+          16.5,
+          16.625,
+          16.75,
+          16.875,
+          17,
+          17.083,
+          17.125,
+          17.25,
+          17.375,
+          17.5
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e3 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1453.89,
+          "top": 217.5,
+          "right": 1466.09,
+          "bottom": 242.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "containerSelector": "#s5-n3 > span:nth-of-type(1)",
+        "text": "3",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.89,
+          "y": 217.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "firstSeen": 15.125,
+        "lastSeen": 17.5,
+        "occurrences": 21,
+        "heldMs": 2375,
+        "times": [
+          15.125,
+          15.25,
+          15.375,
+          15.5,
+          15.625,
+          15.75,
+          15.875,
+          16,
+          16.125,
+          16.25,
+          16.375,
+          16.5,
+          16.625,
+          16.75,
+          16.875,
+          17,
+          17.083,
+          17.125,
+          17.25,
+          17.375,
+          17.5
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 17.083,
+        "selector": "#s5-e7 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1454.39,
+          "top": 429.5,
+          "right": 1465.59,
+          "bottom": 454.5,
+          "width": 11.2,
+          "height": 25
+        },
+        "containerSelector": "#s5-n7 > span:nth-of-type(1)",
+        "text": "7",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.39,
+          "y": 429.5,
+          "width": 11.2,
+          "height": 25
+        },
+        "firstSeen": 15.125,
+        "lastSeen": 17.5,
+        "occurrences": 21,
+        "heldMs": 2375,
+        "times": [
+          15.125,
+          15.25,
+          15.375,
+          15.5,
+          15.625,
+          15.75,
+          15.875,
+          16,
+          16.125,
+          16.25,
+          16.375,
+          16.5,
+          16.625,
+          16.75,
+          16.875,
+          17,
+          17.083,
+          17.125,
+          17.25,
+          17.375,
+          17.5
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "info",
+        "time": 6.375,
+        "selector": "#s3-e1 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1455.94,
+          "top": 111.5,
+          "right": 1464.05,
+          "bottom": 136.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "containerSelector": "#s3-n1 > span:nth-of-type(1)",
+        "text": "1",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1455.94,
+          "y": 111.5,
+          "width": 8.11,
+          "height": 25
+        },
+        "firstSeen": 6.375,
+        "lastSeen": 6.375,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          6.375
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "info",
+        "time": 9,
+        "selector": "#s3-e2 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1454.09,
+          "top": 164.5,
+          "right": 1465.91,
+          "bottom": 189.5,
+          "width": 11.82,
+          "height": 25
+        },
+        "containerSelector": "#s3-n2 > span:nth-of-type(1)",
+        "text": "2",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.09,
+          "y": 164.5,
+          "width": 11.82,
+          "height": 25
+        },
+        "firstSeen": 9,
+        "lastSeen": 9,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          9
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "info",
+        "time": 10.125,
+        "selector": "#s3-e3 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1453.89,
+          "top": 217.5,
+          "right": 1466.09,
+          "bottom": 242.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "containerSelector": "#s3-n3 > span:nth-of-type(1)",
+        "text": "3",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.89,
+          "y": 217.5,
+          "width": 12.2,
+          "height": 25
+        },
+        "firstSeen": 10.125,
+        "lastSeen": 10.125,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          10.125
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "info",
+        "time": 14.375,
+        "selector": "#s4-e7 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1454.39,
+          "top": 429.5,
+          "right": 1465.59,
+          "bottom": 454.5,
+          "width": 11.2,
+          "height": 25
+        },
+        "containerSelector": "#s4-n7 > span:nth-of-type(1)",
+        "text": "7",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply. Decoration nobody needs to read can take data-layout-ignore.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.39,
+          "y": 429.5,
+          "width": 11.2,
+          "height": 25
+        },
+        "firstSeen": 14.375,
+        "lastSeen": 14.375,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          14.375
+        ]
+      }
+    ],
+    "duration": 20.5,
+    "samples": [
+      1.139,
+      3.417,
+      5.694,
+      7.972,
+      10.25,
+      12.528,
+      14.806,
+      17.083,
+      19.361
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 19,
+    "truncated": false,
+    "faceCheck": {
+      "ran": true,
+      "candidates": 0,
+      "faces": 0
+    }
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 22,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.04:1; WCAG AA requires 4.5:1.",
+        "text": "Your guess…",
+        "fg": "rgb(123,124,126)",
+        "bg": "rgb(27,29,33)",
+        "ratio": 4.04,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(131,132,134)",
+        "large": false,
+        "selector": "div > section:nth-of-type(1) > div > div:nth-of-type(2) > div > div:nth-of-type(6)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1239,
+          "y": 778.3353271484375,
+          "width": 442,
+          "height": 46
+        },
+        "time": 1.139,
+        "times": [
+          1.139
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.03:1; WCAG AA requires 4.5:1.",
+        "text": "Your guess…",
+        "fg": "rgb(122,123,126)",
+        "bg": "rgb(26,28,32)",
+        "ratio": 4.03,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(130,131,134)",
+        "large": false,
+        "selector": "div > section:nth-of-type(2) > div > div:nth-of-type(2) > div > div:nth-of-type(6)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1239,
+          "y": 870.1875,
+          "width": 442,
+          "height": 46
+        },
+        "time": 5.694,
+        "times": [
+          5.694
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.37:1; WCAG AA requires 4.5:1.",
+        "text": "GARY SPEED",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(47,192,100)",
+        "ratio": 2.37,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(62,62,62)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1377.796875,
+          "y": 113.5,
+          "width": 113.390625,
+          "height": 21
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.06:1; WCAG AA requires 4.5:1.",
+        "text": "597",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,144,76)",
+        "ratio": 4.06,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(20,20,20)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1501.1875,
+          "y": 113,
+          "width": 41.015625,
+          "height": 22
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.37:1; WCAG AA requires 4.5:1.",
+        "text": "DAVID BATTY",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(48,192,101)",
+        "ratio": 2.37,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(62,62,62)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1374.734375,
+          "y": 166.5,
+          "width": 118.328125,
+          "height": 21
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.16:1; WCAG AA requires 4.5:1.",
+        "text": "487",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,142,75)",
+        "ratio": 4.16,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(18,18,18)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1503.0625,
+          "y": 166,
+          "width": 42.1875,
+          "height": 22
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.39:1; WCAG AA requires 4.5:1.",
+        "text": "3",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(49,191,102)",
+        "ratio": 2.39,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(61,61,61)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(1) > span",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.890625,
+          "y": 217.5,
+          "width": 12.203125,
+          "height": 25
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.42:1; WCAG AA requires 4.5:1.",
+        "text": "LEE BOWYER",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(47,190,100)",
+        "ratio": 2.42,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(60,60,60)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1374.8876953125,
+          "y": 219.370849609375,
+          "width": 117.505859375,
+          "height": 21.25830078125
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.21:1; WCAG AA requires 4.5:1.",
+        "text": "363",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,141,74)",
+        "ratio": 4.21,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(16,16,16)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1502.5166015625,
+          "y": 218.8647003173828,
+          "width": 42.579833984375,
+          "height": 22.270599365234375
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.04:1; WCAG AA requires 4.5:1.",
+        "text": "Your guess…",
+        "fg": "rgb(123,124,126)",
+        "bg": "rgb(27,29,33)",
+        "ratio": 4.04,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(131,132,134)",
+        "large": false,
+        "selector": "div > section:nth-of-type(3) > div > div:nth-of-type(2) > div > div:nth-of-type(6)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1239,
+          "y": 870.1875,
+          "width": 442,
+          "height": 46
+        },
+        "time": 10.25,
+        "times": [
+          10.25
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.35:1; WCAG AA requires 4.5:1.",
+        "text": "1",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(49,193,102)",
+        "ratio": 2.35,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(62,62,62)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > span",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1455.9375,
+          "y": 111.5,
+          "width": 8.109375,
+          "height": 25
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.4:1; WCAG AA requires 4.5:1.",
+        "text": "GARY SPEED",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(47,191,100)",
+        "ratio": 2.4,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(61,61,61)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1377.796875,
+          "y": 113.5,
+          "width": 113.390625,
+          "height": 21
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.11:1; WCAG AA requires 4.5:1.",
+        "text": "597",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,143,76)",
+        "ratio": 4.11,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(19,19,19)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1501.1875,
+          "y": 113,
+          "width": 41.015625,
+          "height": 22
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.32:1; WCAG AA requires 4.5:1.",
+        "text": "2",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(50,194,103)",
+        "ratio": 2.32,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(63,63,63)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(1) > span",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1454.09375,
+          "y": 164.5,
+          "width": 11.8125,
+          "height": 25
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.4:1; WCAG AA requires 4.5:1.",
+        "text": "DAVID BATTY",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(48,191,100)",
+        "ratio": 2.4,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(61,61,61)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1374.734375,
+          "y": 166.5,
+          "width": 118.328125,
+          "height": 21
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.16:1; WCAG AA requires 4.5:1.",
+        "text": "487",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,142,75)",
+        "ratio": 4.16,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(18,18,18)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1503.0625,
+          "y": 166,
+          "width": 42.1875,
+          "height": 22
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.35:1; WCAG AA requires 4.5:1.",
+        "text": "3",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(49,193,102)",
+        "ratio": 2.35,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(62,62,62)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(1) > span",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1453.890625,
+          "y": 217.5,
+          "width": 12.203125,
+          "height": 25
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.4:1; WCAG AA requires 4.5:1.",
+        "text": "LEE BOWYER",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(47,191,100)",
+        "ratio": 2.4,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(61,61,61)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1375.921875,
+          "y": 219.5,
+          "width": 116.078125,
+          "height": 21
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.11:1; WCAG AA requires 4.5:1.",
+        "text": "363",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,143,76)",
+        "ratio": 4.11,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(19,19,19)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1502,
+          "y": 219,
+          "width": 42.0625,
+          "height": 22
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 2.4:1; WCAG AA requires 4.5:1.",
+        "text": "JAMES MILNER",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(47,191,100)",
+        "ratio": 2.4,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(61,61,61)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(7) > div:nth-of-type(2) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1367.71875,
+          "y": 431.5,
+          "width": 134.390625,
+          "height": 21
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.11:1; WCAG AA requires 4.5:1.",
+        "text": "190",
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(36,143,76)",
+        "ratio": 4.11,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(19,19,19)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(7) > div:nth-of-type(2) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1512.109375,
+          "y": 431,
+          "width": 40.171875,
+          "height": 22
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 4.04:1; WCAG AA requires 4.5:1.",
+        "text": "Your guess…",
+        "fg": "rgb(123,124,126)",
+        "bg": "rgb(27,29,33)",
+        "ratio": 4.04,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(131,132,134)",
+        "large": false,
+        "selector": "div > section:nth-of-type(4) > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(6)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1239,
+          "y": 870.1875,
+          "width": 442,
+          "height": 46
+        },
+        "time": 14.806,
+        "times": [
+          14.806
+        ]
+      }
+    ],
+    "enabled": true,
+    "samples": [
+      1.139,
+      5.694,
+      10.25,
+      14.806,
+      19.361
+    ],
+    "checked": 92,
+    "passed": 70
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 8,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "first_frame_empty",
+        "severity": "warning",
+        "message": "Frame 0 shows only the background, and the first frame is the thumbnail on social players: have the title or key image already on screen at 0 s instead of entering from nothing; see references/review.md.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Leeds United and Newcastle United players (most appearances)\" (8 words) is on screen 0.97 s (±0.01 s), under its 2.17 s floor: hold it about 0.5 s + 0.3 s a word (2.90 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Leeds United and Newcastle United players (most appearances)",
+        "selector": "#s1-phone > div:nth-of-type(1) > div:nth-of-type(3)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1258.05,
+          "y": 656.55,
+          "width": 403.89999999999986,
+          "height": 42.09000000000003
+        },
+        "time": 2.203,
+        "words": 8,
+        "seconds": 0.969,
+        "floorSeconds": 2.175,
+        "measured": [
+          {
+            "time": 1.875,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 2,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 2.125,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 2.25,
+            "opacity": 0.72,
+            "heightPx": 42
+          },
+          {
+            "time": 2.375,
+            "opacity": 0.97,
+            "heightPx": 42
+          },
+          {
+            "time": 2.5,
+            "opacity": 1,
+            "heightPx": 42
+          },
+          {
+            "time": 2.625,
+            "opacity": 1,
+            "heightPx": 42
+          },
+          {
+            "time": 2.75,
+            "opacity": 1,
+            "heightPx": 42
+          },
+          {
+            "time": 2.875,
+            "opacity": 1,
+            "heightPx": 42
+          },
+          {
+            "time": 3,
+            "opacity": 0.99,
+            "heightPx": 42
+          },
+          {
+            "time": 3.125,
+            "opacity": 0.77,
+            "heightPx": 42
+          },
+          {
+            "time": 3.25,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 3.375,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 3.5,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Ten players behind ten rungs, and a room full of people w...\" (16 words) is on screen 0.77 s (±0.01 s), under its 3.97 s floor: hold it about 0.5 s + 0.3 s a word (5.30 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Ten players behind ten rungs, and a room full of people who think they know them.",
+        "selector": "#s1sub",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 150,
+          "y": 620.21,
+          "width": 745.91,
+          "height": 72.5
+        },
+        "time": 2.406,
+        "words": 16,
+        "seconds": 0.766,
+        "floorSeconds": 3.975,
+        "measured": [
+          {
+            "time": 2.125,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 2.25,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 2.375,
+            "opacity": 0.47,
+            "heightPx": 73
+          },
+          {
+            "time": 2.5,
+            "opacity": 0.9,
+            "heightPx": 73
+          },
+          {
+            "time": 2.625,
+            "opacity": 0.99,
+            "heightPx": 73
+          },
+          {
+            "time": 2.75,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 2.875,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 3,
+            "opacity": 0.99,
+            "heightPx": 73
+          },
+          {
+            "time": 3.125,
+            "opacity": 0.77,
+            "heightPx": 73
+          },
+          {
+            "time": 3.25,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 3.375,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 3.5,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Host with an account. Everyone else joins with a code and...\" (13 words) is on screen 1.27 s (±0.01 s), under its 3.30 s floor: hold it about 0.5 s + 0.3 s a word (4.40 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Host with an account. Everyone else joins with a code and a name.",
+        "selector": "#s2sub",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 150,
+          "y": 484.74,
+          "width": 685.08,
+          "height": 72.5
+        },
+        "time": 4.5,
+        "words": 13,
+        "seconds": 1.273,
+        "floorSeconds": 3.3,
+        "measured": [
+          {
+            "time": 4.125,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 4.25,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 4.375,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 4.5,
+            "opacity": 0.63,
+            "heightPx": 73
+          },
+          {
+            "time": 4.625,
+            "opacity": 0.9,
+            "heightPx": 73
+          },
+          {
+            "time": 4.75,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 4.875,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 5.375,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 5.5,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 5.625,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 5.75,
+            "opacity": 0.62,
+            "heightPx": 73
+          },
+          {
+            "time": 5.875,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 6,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 6.125,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 139 text elements stay under it for 0.5 s or more, the smallest \"363\" at 13 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "363",
+        "selector": "#s3-n3 > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1510.21,
+          "y": 222.12,
+          "width": 23.69,
+          "height": 15.76
+        },
+        "time": 10.125,
+        "times": [
+          0.75,
+          0.75,
+          0.75,
+          1.25,
+          1.25,
+          1.375,
+          1.5,
+          1.5,
+          1.625,
+          1.75,
+          1.75,
+          1.875,
+          2,
+          2.25,
+          2.5,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.375,
+          3.875,
+          3.875,
+          4.125,
+          4.125,
+          4.375,
+          4.375,
+          4.5,
+          4.625,
+          4.625,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          5.875,
+          6,
+          6,
+          6.5,
+          6.5,
+          7.5,
+          7.5,
+          8.5,
+          8.5,
+          9.125,
+          9.125,
+          9.625,
+          9.625,
+          10.125,
+          10.125,
+          10.75,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.125,
+          12.75,
+          12.75,
+          13.375,
+          14.375,
+          14.375,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.125,
+          15.875,
+          16.25,
+          16.5,
+          16.75,
+          19.625
+        ],
+        "fontPx": 12.8,
+        "floorPx": 28,
+        "seconds": 1.875,
+        "elements": [
+          {
+            "selector": "#s3-n3 > span:nth-of-type(2)",
+            "text": "363",
+            "fontPx": 12.8,
+            "time": 10.125,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s2-c4 > div:nth-of-type(2)",
+            "text": "DANNY",
+            "fontPx": 12.94,
+            "time": 4.625,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-c1 > div:nth-of-type(2)",
+            "text": "JOE",
+            "fontPx": 13,
+            "time": 3.875,
+            "seconds": 2
+          },
+          {
+            "selector": "#s2-c2 > div:nth-of-type(2)",
+            "text": "SAM",
+            "fontPx": 13,
+            "time": 4.125,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s2-c3 > div:nth-of-type(2)",
+            "text": "PRIYA",
+            "fontPx": 13,
+            "time": 4.375,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s3-c1 > div:nth-of-type(2)",
+            "text": "JOE",
+            "fontPx": 13,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c2 > div:nth-of-type(2)",
+            "text": "SAM",
+            "fontPx": 13,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c3 > div:nth-of-type(2)",
+            "text": "PRIYA",
+            "fontPx": 13,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c4 > div:nth-of-type(2)",
+            "text": "DANNY",
+            "fontPx": 13,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-n1 > span:nth-of-type(2)",
+            "text": "597",
+            "fontPx": 13,
+            "time": 6.5,
+            "seconds": 5.5
+          },
+          {
+            "selector": "#s3-n2 > span:nth-of-type(2)",
+            "text": "487",
+            "fontPx": 13,
+            "time": 9.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n1 > span:nth-of-type(2)",
+            "text": "597",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n2 > span:nth-of-type(2)",
+            "text": "487",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n3 > span:nth-of-type(2)",
+            "text": "363",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c1 > div:nth-of-type(2)",
+            "text": "JOE",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c2 > div:nth-of-type(2)",
+            "text": "SAM",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c3 > div:nth-of-type(2)",
+            "text": "PRIYA",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c4 > div:nth-of-type(2)",
+            "text": "DANNY",
+            "fontPx": 13,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n7 > span:nth-of-type(2)",
+            "text": "190",
+            "fontPx": 13,
+            "time": 14.375,
+            "seconds": 0.625
+          },
+          {
+            "selector": "#s5-n1 > span:nth-of-type(2)",
+            "text": "597",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-n2 > span:nth-of-type(2)",
+            "text": "487",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-n3 > span:nth-of-type(2)",
+            "text": "363",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-n7 > span:nth-of-type(2)",
+            "text": "190",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c1 > div:nth-of-type(2)",
+            "text": "JOE",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c2 > div:nth-of-type(2)",
+            "text": "SAM",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c3 > div:nth-of-type(2)",
+            "text": "PRIYA",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c4 > div:nth-of-type(2)",
+            "text": "DANNY",
+            "fontPx": 13,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s3-chip1",
+            "text": "Gary Speed",
+            "fontPx": 14,
+            "time": 6,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip1 > b:nth-of-type(1)",
+            "text": "SAM",
+            "fontPx": 14,
+            "time": 6,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip2",
+            "text": "Shearer",
+            "fontPx": 14,
+            "time": 7.5,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip2 > b:nth-of-type(1)",
+            "text": "YOU",
+            "fontPx": 14,
+            "time": 7.5,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip3",
+            "text": "Batty",
+            "fontPx": 14,
+            "time": 8.5,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip3 > b:nth-of-type(1)",
+            "text": "YOU",
+            "fontPx": 14,
+            "time": 8.5,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip4",
+            "text": "Bowyer",
+            "fontPx": 14,
+            "time": 9.625,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3-chip4 > b:nth-of-type(1)",
+            "text": "PRIYA",
+            "fontPx": 14,
+            "time": 9.625,
+            "seconds": 1.375
+          },
+          {
+            "selector": "div.gs",
+            "text": "Nobody had ever recorded them.",
+            "fontPx": 14.2,
+            "time": 12.75,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s2-c4 > div:nth-of-type(1)",
+            "text": "D",
+            "fontPx": 14.94,
+            "time": 4.625,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s1-phone > div:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "9:41",
+            "fontPx": 15,
+            "time": 0.75,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-phone > div:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "9:41",
+            "fontPx": 15,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-c1 > div:nth-of-type(1)",
+            "text": "J",
+            "fontPx": 15,
+            "time": 3.875,
+            "seconds": 2
+          },
+          {
+            "selector": "#s2-c2 > div:nth-of-type(1)",
+            "text": "S",
+            "fontPx": 15,
+            "time": 4.125,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s2-c3 > div:nth-of-type(1)",
+            "text": "P",
+            "fontPx": 15,
+            "time": 4.375,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s3-phone > div:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "9:41",
+            "fontPx": 15,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c1 > div:nth-of-type(1)",
+            "text": "J",
+            "fontPx": 15,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c2 > div:nth-of-type(1)",
+            "text": "S",
+            "fontPx": 15,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c3 > div:nth-of-type(1)",
+            "text": "P",
+            "fontPx": 15,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-c4 > div:nth-of-type(1)",
+            "text": "D",
+            "fontPx": 15,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s4-phone > div:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "9:41",
+            "fontPx": 15,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c1 > div:nth-of-type(1)",
+            "text": "J",
+            "fontPx": 15,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c2 > div:nth-of-type(1)",
+            "text": "S",
+            "fontPx": 15,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c3 > div:nth-of-type(1)",
+            "text": "P",
+            "fontPx": 15,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-c4 > div:nth-of-type(1)",
+            "text": "D",
+            "fontPx": 15,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s5-phone > div:nth-of-type(1) > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "9:41",
+            "fontPx": 15,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c1 > div:nth-of-type(1)",
+            "text": "J",
+            "fontPx": 15,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c2 > div:nth-of-type(1)",
+            "text": "S",
+            "fontPx": 15,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c3 > div:nth-of-type(1)",
+            "text": "P",
+            "fontPx": 15,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-c4 > div:nth-of-type(1)",
+            "text": "D",
+            "fontPx": 15,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s1-phone > div:nth-of-type(1) > div:nth-of-type(6)",
+            "text": "Your guess…",
+            "fontPx": 16,
+            "time": 0.75,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-phone > div:nth-of-type(1) > div:nth-of-type(6)",
+            "text": "Your guess…",
+            "fontPx": 16,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s3-phone > div:nth-of-type(1) > div:nth-of-type(6)",
+            "text": "Your guess…",
+            "fontPx": 16,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s4-phone > div:nth-of-type(1) > div:nth-of-type(6)",
+            "text": "Your guess…",
+            "fontPx": 16,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s5-phone > div:nth-of-type(1) > div:nth-of-type(6)",
+            "text": "Your guess…",
+            "fontPx": 16,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s3-n3 > span:nth-of-type(1)",
+            "text": "LEE BOWYER",
+            "fontPx": 16.74,
+            "time": 10.125,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s1-phone > div:nth-of-type(1) > div:nth-of-type(3)",
+            "text": "Leeds United and Newcastle United players (most appearances)",
+            "fontPx": 17,
+            "time": 2.25,
+            "seconds": 1
+          },
+          {
+            "selector": "#s2-phone > div:nth-of-type(1) > div:nth-of-type(3)",
+            "text": "Leeds United and Newcastle United players (most appearances)",
+            "fontPx": 17,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s3-phone > div:nth-of-type(1) > div:nth-of-type(3)",
+            "text": "Leeds United and Newcastle United players (most appearances)",
+            "fontPx": 17,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-n1 > span:nth-of-type(1)",
+            "text": "GARY SPEED",
+            "fontPx": 17,
+            "time": 6.5,
+            "seconds": 5.5
+          },
+          {
+            "selector": "#s3-n2 > span:nth-of-type(1)",
+            "text": "DAVID BATTY",
+            "fontPx": 17,
+            "time": 9.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n1 > span:nth-of-type(1)",
+            "text": "GARY SPEED",
+            "fontPx": 17,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n2 > span:nth-of-type(1)",
+            "text": "DAVID BATTY",
+            "fontPx": 17,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n3 > span:nth-of-type(1)",
+            "text": "LEE BOWYER",
+            "fontPx": 17,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-phone > div:nth-of-type(1) > div:nth-of-type(3)",
+            "text": "Leeds United and Newcastle United players (most appearances)",
+            "fontPx": 17,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-n7 > span:nth-of-type(1)",
+            "text": "JAMES MILNER",
+            "fontPx": 17,
+            "time": 14.375,
+            "seconds": 0.625
+          },
+          {
+            "selector": "#s5-n1 > span:nth-of-type(1)",
+            "text": "GARY SPEED",
+            "fontPx": 17,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-n2 > span:nth-of-type(1)",
+            "text": "DAVID BATTY",
+            "fontPx": 17,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-n3 > span:nth-of-type(1)",
+            "text": "LEE BOWYER",
+            "fontPx": 17,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-n7 > span:nth-of-type(1)",
+            "text": "JAMES MILNER",
+            "fontPx": 17,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-phone > div:nth-of-type(1) > div:nth-of-type(3)",
+            "text": "Leeds United and Newcastle United players (most appearances)",
+            "fontPx": 17,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "div.gt",
+            "text": "NEW PLAYER DISCOVERED",
+            "fontPx": 17.04,
+            "time": 12.75,
+            "seconds": 2
+          },
+          {
+            "selector": "#s1eyebrow",
+            "text": "FOOTBALL TENABLE",
+            "fontPx": 20,
+            "time": 0.75,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s1-e1 > span:nth-of-type(1)",
+            "text": "1",
+            "fontPx": 20,
+            "time": 1.25,
+            "seconds": 2
+          },
+          {
+            "selector": "#s1-e2 > span:nth-of-type(1)",
+            "text": "2",
+            "fontPx": 20,
+            "time": 1.25,
+            "seconds": 2
+          },
+          {
+            "selector": "#s1-e3 > span:nth-of-type(1)",
+            "text": "3",
+            "fontPx": 20,
+            "time": 1.375,
+            "seconds": 1.875
+          },
+          {
+            "selector": "#s1-e4 > span:nth-of-type(1)",
+            "text": "4",
+            "fontPx": 20,
+            "time": 1.5,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s1-e5 > span:nth-of-type(1)",
+            "text": "5",
+            "fontPx": 20,
+            "time": 1.5,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s1-e6 > span:nth-of-type(1)",
+            "text": "6",
+            "fontPx": 20,
+            "time": 1.625,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s1-e7 > span:nth-of-type(1)",
+            "text": "7",
+            "fontPx": 20,
+            "time": 1.75,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s1-e8 > span:nth-of-type(1)",
+            "text": "8",
+            "fontPx": 20,
+            "time": 1.75,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s1-e9 > span:nth-of-type(1)",
+            "text": "9",
+            "fontPx": 20,
+            "time": 1.875,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s1-e10 > span:nth-of-type(1)",
+            "text": "10",
+            "fontPx": 20,
+            "time": 2,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-e1 > span:nth-of-type(1)",
+            "text": "1",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e2 > span:nth-of-type(1)",
+            "text": "2",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e3 > span:nth-of-type(1)",
+            "text": "3",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e4 > span:nth-of-type(1)",
+            "text": "4",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e5 > span:nth-of-type(1)",
+            "text": "5",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e6 > span:nth-of-type(1)",
+            "text": "6",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e7 > span:nth-of-type(1)",
+            "text": "7",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e8 > span:nth-of-type(1)",
+            "text": "8",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e9 > span:nth-of-type(1)",
+            "text": "9",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s2-e10 > span:nth-of-type(1)",
+            "text": "10",
+            "fontPx": 20,
+            "time": 3.375,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s3-e1 > span:nth-of-type(1)",
+            "text": "1",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 0.625
+          },
+          {
+            "selector": "#s3-e2 > span:nth-of-type(1)",
+            "text": "2",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 3.25
+          },
+          {
+            "selector": "#s3-e3 > span:nth-of-type(1)",
+            "text": "3",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 4.25
+          },
+          {
+            "selector": "#s3-e4 > span:nth-of-type(1)",
+            "text": "4",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-e5 > span:nth-of-type(1)",
+            "text": "5",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-e6 > span:nth-of-type(1)",
+            "text": "6",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-e7 > span:nth-of-type(1)",
+            "text": "7",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-e8 > span:nth-of-type(1)",
+            "text": "8",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-e9 > span:nth-of-type(1)",
+            "text": "9",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s3-e10 > span:nth-of-type(1)",
+            "text": "10",
+            "fontPx": 20,
+            "time": 5.875,
+            "seconds": 6.125
+          },
+          {
+            "selector": "#s4-e1 > span:nth-of-type(1)",
+            "text": "1",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e2 > span:nth-of-type(1)",
+            "text": "2",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e3 > span:nth-of-type(1)",
+            "text": "3",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e4 > span:nth-of-type(1)",
+            "text": "4",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e5 > span:nth-of-type(1)",
+            "text": "5",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e6 > span:nth-of-type(1)",
+            "text": "6",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e7 > span:nth-of-type(1)",
+            "text": "7",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.25
+          },
+          {
+            "selector": "#s4-e8 > span:nth-of-type(1)",
+            "text": "8",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e9 > span:nth-of-type(1)",
+            "text": "9",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s4-e10 > span:nth-of-type(1)",
+            "text": "10",
+            "fontPx": 20,
+            "time": 12.125,
+            "seconds": 2.875
+          },
+          {
+            "selector": "#s5-e1 > span:nth-of-type(1)",
+            "text": "1",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e2 > span:nth-of-type(1)",
+            "text": "2",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e3 > span:nth-of-type(1)",
+            "text": "3",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e4 > span:nth-of-type(1)",
+            "text": "4",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e5 > span:nth-of-type(1)",
+            "text": "5",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e6 > span:nth-of-type(1)",
+            "text": "6",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e7 > span:nth-of-type(1)",
+            "text": "7",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e8 > span:nth-of-type(1)",
+            "text": "8",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e9 > span:nth-of-type(1)",
+            "text": "9",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s5-e10 > span:nth-of-type(1)",
+            "text": "10",
+            "fontPx": 20,
+            "time": 15.125,
+            "seconds": 2.5
+          },
+          {
+            "selector": "#s6plat",
+            "text": "ON IPHONE",
+            "fontPx": 22,
+            "time": 19.625,
+            "seconds": 0.875
+          },
+          {
+            "selector": "#s5r1",
+            "text": "Celtic's record signings",
+            "fontPx": 23,
+            "time": 15.875,
+            "seconds": 1.75
+          },
+          {
+            "selector": "#s5r2",
+            "text": "Biggest Serie A transfers, 1999/00",
+            "fontPx": 23,
+            "time": 16.25,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s5r3",
+            "text": "Osasuna's foreign players (most goals)",
+            "fontPx": 23,
+            "time": 16.5,
+            "seconds": 1.125
+          },
+          {
+            "selector": "#s5r4",
+            "text": "Fulham and Manchester United players",
+            "fontPx": 23,
+            "time": 16.75,
+            "seconds": 0.875
+          },
+          {
+            "selector": "#s1sub",
+            "text": "Ten players behind ten rungs, and a room full of people who think they know them.",
+            "fontPx": 27,
+            "time": 2.5,
+            "seconds": 0.75
+          },
+          {
+            "selector": "#s2sub",
+            "text": "Host with an account. Everyone else joins with a code and a name.",
+            "fontPx": 27,
+            "time": 4.5,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s3sub",
+            "text": "Say the name and the rung goes green — with the number that put it there.",
+            "fontPx": 27,
+            "time": 10.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s4sub",
+            "text": "The game stops to say so.",
+            "fontPx": 27,
+            "time": 13.375,
+            "seconds": 1.625
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Say the name and the rung goes green — with the number th...\" (15 words) is on screen 1.33 s (±0.01 s), under its 3.75 s floor: hold it about 0.5 s + 0.3 s a word (5.00 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Say the name and the rung goes green — with the number that put it there.",
+        "selector": "#s3sub",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 150,
+          "y": 480.06,
+          "width": 719.88,
+          "height": 72.49999999999994
+        },
+        "time": 10.641,
+        "words": 15,
+        "seconds": 1.328,
+        "floorSeconds": 3.75,
+        "measured": [
+          {
+            "time": 10.375,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 10.5,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 10.625,
+            "opacity": 0.44,
+            "heightPx": 72
+          },
+          {
+            "time": 10.75,
+            "opacity": 0.89,
+            "heightPx": 72
+          },
+          {
+            "time": 10.875,
+            "opacity": 0.99,
+            "heightPx": 73
+          },
+          {
+            "time": 11,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 11.125,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 11.5,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 11.625,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 11.75,
+            "opacity": 1,
+            "heightPx": 73
+          },
+          {
+            "time": 11.875,
+            "opacity": 0.88,
+            "heightPx": 73
+          },
+          {
+            "time": 12,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 12.125,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 12.25,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "The film's last line \"FOOTBALL TENABLE\" (2 words) is on screen 1.96 s (±0.01 s), under the 2.00 s a closing line needs: hold it about 0.5 s + 0.3 s a word and at least 2 s before the film ends; see references/motion.md.",
+        "text": "FOOTBALL TENABLE",
+        "selector": "#s6mark",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 193.48,
+          "y": 391,
+          "width": 1533.02,
+          "height": 174.98000000000002
+        },
+        "time": 18.539,
+        "words": 2,
+        "seconds": 1.965,
+        "floorSeconds": 2,
+        "measured": [
+          {
+            "time": 18.25,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 18.375,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 18.5,
+            "opacity": 0.47,
+            "heightPx": 185
+          },
+          {
+            "time": 18.625,
+            "opacity": 0.85,
+            "heightPx": 175
+          },
+          {
+            "time": 18.75,
+            "opacity": 0.99,
+            "heightPx": 171
+          },
+          {
+            "time": 18.875,
+            "opacity": 1,
+            "heightPx": 171
+          },
+          {
+            "time": 19,
+            "opacity": 1,
+            "heightPx": 171
+          },
+          {
+            "time": 20,
+            "opacity": 1,
+            "heightPx": 171
+          },
+          {
+            "time": 20.125,
+            "opacity": 1,
+            "heightPx": 171
+          },
+          {
+            "time": 20.25,
+            "opacity": 1,
+            "heightPx": 171
+          },
+          {
+            "time": 20.375,
+            "opacity": 1,
+            "heightPx": 171
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "The film's last line \"Ten names. Four mates. One phone.\" (6 words) is on screen 1.46 s (±0.01 s), under the 2.00 s a closing line needs: hold it about 0.5 s + 0.3 s a word and at least 2 s before the film ends; see references/motion.md.",
+        "text": "Ten names. Four mates. One phone.",
+        "selector": "#s6kick",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 702.94,
+          "y": 588.5,
+          "width": 514.1100000000001,
+          "height": 40
+        },
+        "time": 19.039,
+        "words": 6,
+        "seconds": 1.465,
+        "floorSeconds": 2,
+        "measured": [
+          {
+            "time": 18.75,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 18.875,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 19,
+            "opacity": 0.31,
+            "heightPx": 40
+          },
+          {
+            "time": 19.125,
+            "opacity": 0.77,
+            "heightPx": 40
+          },
+          {
+            "time": 19.25,
+            "opacity": 0.98,
+            "heightPx": 40
+          },
+          {
+            "time": 19.375,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 19.5,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 20,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 20.125,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 20.25,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 20.375,
+            "opacity": 1,
+            "heightPx": 40
+          }
+        ]
+      }
+    ],
+    "enabled": true,
+    "step": 0.125,
+    "samples": 164
+  },
+  "audio": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  }
+}

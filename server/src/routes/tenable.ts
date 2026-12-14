@@ -19,6 +19,7 @@ import {
   rankOf,
   cluesForFootballers,
   clueForBoard,
+  leagueNamedBy,
   surnamesForFootballers,
   impliedCluesFor,
   NEAR_MISS_WINDOW,
@@ -695,7 +696,7 @@ tenableRouter.get("/schedule/rounds/:roundId/answers", (c) => {
   const answers = answersForRound(row.type, params, metric);
 
   const ids = answers.map((a) => a.footballer_id).filter((x): x is number => x != null);
-  const clues = cluesForFootballers(ids);
+  const clues = cluesForFootballers(ids, leagueNamedBy(row.type, params));
   // Sent so the browser's matches() can use the real surname rather than the
   // last word of the name, exactly as the server's matchesName does. Without
   // it the solo game and the multiplayer game accept different guesses for the

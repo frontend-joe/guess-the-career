@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Football Tenable — brag</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Russo One";
+        font-style: normal; font-weight: 400; font-display: block;
+        src: url("assets/fonts/russo-400.woff2") format("woff2");
+      }
+      :root {
+        --bg: #0a0c10;        /* BoardStyle.background */
+        --band: #191c23;      /* BoardStyle.titleBand */
+        --green-hi: #4ade80;  /* green-400 */
+        --green-lo: #16a34a;  /* green-600 */
+        --violet-hi: #8b5cf6; /* violet-500 */
+        --violet-lo: #6d28d9; /* violet-700 */
+        --gold: #fac738;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; background: var(--bg); color: #fff;
+        font-family: system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+      }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+      .display { font-family: "Russo One", system-ui, sans-serif; }
+
+      /* ---------- shared background ---------- */
+      #bg { position: absolute; inset: 0; background: var(--bg); overflow: hidden; }
+      #pitch {
+        position: absolute; inset: -2%;
+        background-image:
+          repeating-linear-gradient(0deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 110px),
+          repeating-linear-gradient(90deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 110px);
+        -webkit-mask-image: radial-gradient(125% 115% at 62% 45%, #000 52%, transparent 100%);
+        mask-image: radial-gradient(125% 115% at 62% 45%, #000 52%, transparent 100%);
+      }
+      .bloom { position: absolute; border-radius: 50%; filter: blur(110px); opacity: 0.6; }
+      #bloomA { left: 940px; top: 110px; width: 640px; height: 640px;
+                 background: radial-gradient(circle, rgba(74,222,128,0.40), transparent 70%); }
+      #bloomB { left: 40px; top: 560px; width: 560px; height: 560px;
+                 background: radial-gradient(circle, rgba(139,92,246,0.28), transparent 70%); }
+
+      /* ---------- copy column ---------- */
+      .stage { position: absolute; inset: 0; }
+      .left { position: absolute; left: 140px; width: 1000px; }
+      .eyebrow { font-size: 30px; font-weight: 700; letter-spacing: 0.26em;
+                  color: rgba(255,255,255,0.52); margin-bottom: 26px; }
+      h1.slam { font-size: 132px; line-height: 0.9; margin: 0; }
+      h1.say { font-size: 70px; line-height: 1.06; letter-spacing: -0.015em; font-weight: 700; margin: 0; }
+      .sub { font-size: 30px; line-height: 1.45; color: rgba(255,255,255,0.68); max-width: 860px; }
+      .green { color: var(--green-hi); }
+      .glow { text-shadow: 0 0 40px rgba(74,222,128,0.5); }
+
+      /* magnified moments — everything that must be read lives out here */
+      .callout {
+        display: flex; align-items: center; justify-content: space-between;
+        width: 620px; padding: 18px 28px; border-radius: 36px; margin-top: 20px;
+        background: linear-gradient(180deg, var(--green-hi), var(--green-lo));
+        box-shadow: 0 0 60px -12px rgba(74,222,128,0.75);
+        font-family: "Russo One", system-ui, sans-serif; color: #04240f;
+      }
+      .callout .cn { font-size: 40px; }
+      .callout .cv { font-size: 30px; background: rgba(0,0,0,0.2); color: #eafff1;
+                      border-radius: 22px; padding: 6px 18px; }
+      .goldcallout {
+        width: 760px; padding: 24px 30px; border-radius: 28px;
+        background: linear-gradient(180deg, #fde68a, var(--gold)); color: #1f1705;
+        box-shadow: 0 30px 80px -20px rgba(250,199,56,0.6);
+      }
+      .goldcallout .gct { font-size: 38px; font-weight: 900; letter-spacing: 0.1em; }
+      .bigcards { display: flex; gap: 20px; margin-top: 44px; }
+      .bigcard {
+        position: relative; width: 170px; height: 150px; border-radius: 26px;
+        background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      }
+      .bigdisc { width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,0.13);
+                  display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; }
+      .bigname { font-size: 28px; font-weight: 600; color: rgba(255,255,255,0.86); }
+      .ring { position: absolute; inset: -3px; border-radius: 28px;
+               border: 3px solid var(--green-hi); box-shadow: 0 0 34px -4px rgba(74,222,128,0.8); opacity: 0; }
+
+      .bignum { font-size: 124px; line-height: 0.95; margin: 0; }
+      .rows { margin-top: 46px; display: flex; flex-direction: column; gap: 14px; width: 860px; }
+      .row { border-radius: 16px; background: rgba(255,255,255,0.06);
+              border: 1px solid rgba(255,255,255,0.09); padding: 18px 26px;
+              font-size: 30px; color: rgba(255,255,255,0.9); }
+
+      /* ---------- the device (texture: ignored by the layout audit) ---------- */
+      .phone {
+        position: absolute; left: 1216px; top: 18px; width: 560px; height: 1044px;
+        border-radius: 66px; padding: 14px;
+        background: linear-gradient(160deg, #2b303b, #0e1016 55%, #242831);
+        box-shadow: 0 50px 130px -30px rgba(0,0,0,0.92), inset 0 0 0 1px rgba(255,255,255,0.09);
+      }
+      .screen {
+        position: relative; width: 100%; height: 100%; border-radius: 54px;
+        background: var(--bg); overflow: hidden; padding: 20px 22px 18px;
+        display: flex; flex-direction: column; align-items: center;
+      }
+      .statusbar { width: 100%; display: flex; justify-content: space-between;
+                    font-size: 17px; font-weight: 600; color: rgba(255,255,255,0.8); padding: 0 12px 14px; }
+      .statusbar .sig { font-size: 13px; letter-spacing: 2px; color: rgba(255,255,255,0.5); }
+      .board { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+      .rungwrap { position: relative; height: 58px; }
+      .rung { position: absolute; inset: 0; border-radius: 29px;
+               display: flex; align-items: center; justify-content: center; gap: 12px;
+               font-family: "Russo One", system-ui, sans-serif; color: #fff; }
+      .rung.empty { background: linear-gradient(180deg, var(--violet-hi), var(--violet-lo)); }
+      .rung.named { background: linear-gradient(180deg, var(--green-hi), var(--green-lo));
+                     box-shadow: 0 0 30px -4px rgba(74,222,128,0.6); }
+      .rank { font-size: 25px; }
+      .pname { font-size: 23px; white-space: nowrap; }
+      .badge { font-size: 17px; background: rgba(0,0,0,0.26); border-radius: 14px; padding: 3px 11px; }
+      .qband { margin-top: 16px; width: 100%; text-align: center; font-size: 21px; font-weight: 700;
+                line-height: 1.3; background: var(--band); border-radius: 16px; padding: 13px 16px; }
+      .chiprow { margin-top: 13px; height: 38px; width: 100%; display: flex; justify-content: center; }
+      .chip { position: absolute; font-size: 18px; border-radius: 19px; padding: 7px 16px;
+               white-space: nowrap; opacity: 0; }
+      .chip b { font-weight: 800; margin-right: 6px; }
+      .chip.hit { background: rgba(34,197,94,0.2); color: #86efac; border: 1px solid rgba(74,222,128,0.5); }
+      .chip.near { background: rgba(250,199,56,0.16); color: #fcd34d; border: 1px solid rgba(250,199,56,0.45); }
+      .facerow { margin-top: 14px; width: 100%; display: flex; gap: 10px; justify-content: center; }
+      .face { position: relative; width: 116px; height: 96px; border-radius: 20px;
+               background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.09);
+               display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+      .face.speaking { border-color: rgba(74,222,128,0.85); box-shadow: 0 0 24px -4px rgba(74,222,128,0.6); }
+      .face.speaking .fdisc { background: rgba(74,222,128,0.9); color: #06240f; }
+      .fdisc { width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,0.12);
+                display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; }
+      .fn { font-size: 15px; color: rgba(255,255,255,0.78); font-weight: 600; }
+      .phone.dim .screen { filter: brightness(0.5) saturate(0.85); }
+      .goldbanner { position: absolute; left: 70px; top: 330px; width: 420px; border-radius: 22px;
+                     background: linear-gradient(180deg, #fde68a, var(--gold)); color: #1f1705;
+                     text-align: center; padding: 16px 14px 14px;
+                     box-shadow: 0 24px 60px -16px rgba(250,199,56,0.55); }
+      .gt { font-size: 19px; font-weight: 900; letter-spacing: 0.13em; }
+      .gs { font-size: 16px; font-weight: 600; margin-top: 6px; opacity: 0.82; }
+
+      /* ---------- outro ---------- */
+      .outro { position: absolute; inset: 0; display: flex; flex-direction: column;
+                align-items: center; justify-content: center; }
+      .mark { font-size: 146px; line-height: 1; }
+      .kick { font-size: 36px; color: rgba(255,255,255,0.74); margin-top: 36px; }
+      .plat { font-size: 30px; color: rgba(255,255,255,0.5); margin-top: 24px;
+               letter-spacing: 0.26em; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="brag" data-start="0" data-width="1920" data-height="1080" data-duration="23">
+      <div id="bg">
+        <div id="pitch" data-layout-allow-overflow></div>
+        <div id="bloomA" class="bloom" data-layout-allow-overflow></div>
+        <div id="bloomB" class="bloom" data-layout-allow-overflow></div>
+      </div>
+
+      <!-- SCENE 1 — name ten -->
+      <section id="s1" class="clip" data-start="0" data-duration="4">
+        <div class="stage" id="s1stage">
+          <div class="left" style="top: 286px">
+            <div class="eyebrow" id="s1eyebrow">FOOTBALL TENABLE</div>
+            <h1 class="slam display" id="s1head">NAME<br>TEN.</h1>
+            <div class="sub" id="s1sub" style="margin-top: 38px">Leeds United and Newcastle United players (most appearances)</div>
+          </div>
+          
+        <div class="phone" id="s1-phone">
+          <div class="screen">
+            <div class="statusbar"><span data-layout-ignore>9:41</span><span class="sig" data-layout-ignore>▮▮▮</span></div>
+            <div class="board"><div class="rungwrap" style="width:330px"><div class="rung empty" id="s1-e1"><span class="rank" data-layout-ignore>1</span></div></div><div class="rungwrap" style="width:347px"><div class="rung empty" id="s1-e2"><span class="rank" data-layout-ignore>2</span></div></div><div class="rungwrap" style="width:364px"><div class="rung empty" id="s1-e3"><span class="rank" data-layout-ignore>3</span></div></div><div class="rungwrap" style="width:381px"><div class="rung empty" id="s1-e4"><span class="rank" data-layout-ignore>4</span></div></div><div class="rungwrap" style="width:398px"><div class="rung empty" id="s1-e5"><span class="rank" data-layout-ignore>5</span></div></div><div class="rungwrap" style="width:415px"><div class="rung empty" id="s1-e6"><span class="rank" data-layout-ignore>6</span></div></div><div class="rungwrap" style="width:432px"><div class="rung empty" id="s1-e7"><span class="rank" data-layout-ignore>7</span></div></div><div class="rungwrap" style="width:449px"><div class="rung empty" id="s1-e8"><span class="rank" data-layout-ignore>8</span></div></div><div class="rungwrap" style="width:466px"><div class="rung empty" id="s1-e9"><span class="rank" data-layout-ignore>9</span></div></div><div class="rungwrap" style="width:483px"><div class="rung empty" id="s1-e10"><span class="rank" data-layout-ignore>10</span></div></div></div>
+            <div class="qband" data-layout-ignore>Leeds United and Newcastle United players (most appearances)</div>
+            <div class="chiprow"></div>
+            <div class="facerow"><div class="face"><div class="fdisc" data-layout-ignore>J</div><div class="fn" data-layout-ignore>JOE</div></div><div class="face"><div class="fdisc" data-layout-ignore>S</div><div class="fn" data-layout-ignore>SAM</div></div><div class="face"><div class="fdisc" data-layout-ignore>P</div><div class="fn" data-layout-ignore>PRIYA</div></div><div class="face"><div class="fdisc" data-layout-ignore>D</div><div class="fn" data-layout-ignore>DANNY</div></div></div>
+          </div>
+          
+        </div>
+        </div>
+      </section>
+
+      <!-- SCENE 2 — the room -->
+      <section id="s2" class="clip" data-start="4" data-duration="3.2">
+        <div class="stage" id="s2stage">
+          <div class="left" style="top: 318px">
+            <h1 class="say" id="s2head">Everyone sees and<br>hears each other.</h1>
+            <div class="bigcards">
+              <div class="bigcard" id="s2-c1"><div class="ring" id="s2-ring1"></div><div class="bigdisc">J</div><div class="bigname">JOE</div></div><div class="bigcard" id="s2-c2"><div class="ring" id="s2-ring2"></div><div class="bigdisc">S</div><div class="bigname">SAM</div></div><div class="bigcard" id="s2-c3"><div class="ring" id="s2-ring3"></div><div class="bigdisc">P</div><div class="bigname">PRIYA</div></div><div class="bigcard" id="s2-c4"><div class="ring" id="s2-ring4"></div><div class="bigdisc">D</div><div class="bigname">DANNY</div></div>
+            </div>
+            <div class="sub" id="s2sub" style="margin-top: 40px">Join with a code.</div>
+          </div>
+          
+        <div class="phone" id="s2-phone">
+          <div class="screen">
+            <div class="statusbar"><span data-layout-ignore>9:41</span><span class="sig" data-layout-ignore>▮▮▮</span></div>
+            <div class="board"><div class="rungwrap" style="width:330px"><div class="rung empty" id="s2-e1"><span class="rank" data-layout-ignore>1</span></div></div><div class="rungwrap" style="width:347px"><div class="rung empty" id="s2-e2"><span class="rank" data-layout-ignore>2</span></div></div><div class="rungwrap" style="width:364px"><div class="rung empty" id="s2-e3"><span class="rank" data-layout-ignore>3</span></div></div><div class="rungwrap" style="width:381px"><div class="rung empty" id="s2-e4"><span class="rank" data-layout-ignore>4</span></div></div><div class="rungwrap" style="width:398px"><div class="rung empty" id="s2-e5"><span class="rank" data-layout-ignore>5</span></div></div><div class="rungwrap" style="width:415px"><div class="rung empty" id="s2-e6"><span class="rank" data-layout-ignore>6</span></div></div><div class="rungwrap" style="width:432px"><div class="rung empty" id="s2-e7"><span class="rank" data-layout-ignore>7</span></div></div><div class="rungwrap" style="width:449px"><div class="rung empty" id="s2-e8"><span class="rank" data-layout-ignore>8</span></div></div><div class="rungwrap" style="width:466px"><div class="rung empty" id="s2-e9"><span class="rank" data-layout-ignore>9</span></div></div><div class="rungwrap" style="width:483px"><div class="rung empty" id="s2-e10"><span class="rank" data-layout-ignore>10</span></div></div></div>
+            <div class="qband" data-layout-ignore>Leeds United and Newcastle United players (most appearances)</div>
+            <div class="chiprow"></div>
+            <div class="facerow"><div class="face"><div class="fdisc" data-layout-ignore>J</div><div class="fn" data-layout-ignore>JOE</div></div><div class="face"><div class="fdisc" data-layout-ignore>S</div><div class="fn" data-layout-ignore>SAM</div></div><div class="face"><div class="fdisc" data-layout-ignore>P</div><div class="fn" data-layout-ignore>PRIYA</div></div><div class="face"><div class="fdisc" data-layout-ignore>D</div><div class="fn" data-layout-ignore>DANNY</div></div></div>
+          </div>
+          
+        </div>
+        </div>
+      </section>
+
+      <!-- SCENE 3 — the board fills -->
+      <section id="s3" class="clip" data-start="7.2" data-duration="6.2">
+        <div class="stage" id="s3stage">
+          <div class="left" style="top: 250px">
+            <h1 class="say" id="s3head">Shout.<br>The board fills.</h1>
+            <div style="margin-top: 54px">
+              <div class="callout" id="s3call1"><span class="cn">GARY SPEED</span><span class="cv">597</span></div>
+              <div class="callout" id="s3call2"><span class="cn">DAVID BATTY</span><span class="cv">487</span></div>
+            </div>
+          </div>
+          
+        <div class="phone" id="s3-phone">
+          <div class="screen">
+            <div class="statusbar"><span data-layout-ignore>9:41</span><span class="sig" data-layout-ignore>▮▮▮</span></div>
+            <div class="board"><div class="rungwrap" style="width:330px"><div class="rung empty" id="s3-e1"><span class="rank" data-layout-ignore>1</span></div><div class="rung named" id="s3-n1" style="opacity:0"><span class="pname" data-layout-ignore>GARY SPEED</span><span class="badge" data-layout-ignore>597</span></div></div><div class="rungwrap" style="width:347px"><div class="rung empty" id="s3-e2"><span class="rank" data-layout-ignore>2</span></div><div class="rung named" id="s3-n2" style="opacity:0"><span class="pname" data-layout-ignore>DAVID BATTY</span><span class="badge" data-layout-ignore>487</span></div></div><div class="rungwrap" style="width:364px"><div class="rung empty" id="s3-e3"><span class="rank" data-layout-ignore>3</span></div></div><div class="rungwrap" style="width:381px"><div class="rung empty" id="s3-e4"><span class="rank" data-layout-ignore>4</span></div></div><div class="rungwrap" style="width:398px"><div class="rung empty" id="s3-e5"><span class="rank" data-layout-ignore>5</span></div></div><div class="rungwrap" style="width:415px"><div class="rung empty" id="s3-e6"><span class="rank" data-layout-ignore>6</span></div></div><div class="rungwrap" style="width:432px"><div class="rung empty" id="s3-e7"><span class="rank" data-layout-ignore>7</span></div></div><div class="rungwrap" style="width:449px"><div class="rung empty" id="s3-e8"><span class="rank" data-layout-ignore>8</span></div></div><div class="rungwrap" style="width:466px"><div class="rung empty" id="s3-e9"><span class="rank" data-layout-ignore>9</span></div></div><div class="rungwrap" style="width:483px"><div class="rung empty" id="s3-e10"><span class="rank" data-layout-ignore>10</span></div></div></div>
+            <div class="qband" data-layout-ignore>Leeds United and Newcastle United players (most appearances)</div>
+            <div class="chiprow"><div class="chip hit" id="s3-chip1" data-layout-ignore><b>SAM</b> Gary Speed</div><div class="chip near" id="s3-chip2" data-layout-ignore><b>YOU</b> Shearer</div><div class="chip hit" id="s3-chip3" data-layout-ignore><b>YOU</b> Batty</div></div>
+            <div class="facerow"><div class="face"><div class="fdisc" data-layout-ignore>J</div><div class="fn" data-layout-ignore>JOE</div></div><div class="face"><div class="fdisc" data-layout-ignore>S</div><div class="fn" data-layout-ignore>SAM</div></div><div class="face speaking"><div class="fdisc" data-layout-ignore>P</div><div class="fn" data-layout-ignore>PRIYA</div></div><div class="face"><div class="fdisc" data-layout-ignore>D</div><div class="fn" data-layout-ignore>DANNY</div></div></div>
+          </div>
+          
+        </div>
+        </div>
+      </section>
+
+      <!-- SCENE 4 — new player discovered -->
+      <section id="s4" class="clip" data-start="13.4" data-duration="3.2">
+        <div class="stage" id="s4stage">
+          <div class="left" style="top: 300px">
+            <h1 class="say" id="s4head">Name one nobody<br>has ever named.</h1>
+            <div class="goldcallout" id="s4gold" style="margin-top: 52px">
+              <div class="gct">NEW PLAYER DISCOVERED</div>
+            </div>
+            <div class="sub" id="s4sub" style="margin-top: 34px">Nobody had ever recorded them.</div>
+          </div>
+          
+        <div class="phone" id="s4-phone">
+          <div class="screen">
+            <div class="statusbar"><span data-layout-ignore>9:41</span><span class="sig" data-layout-ignore>▮▮▮</span></div>
+            <div class="board"><div class="rungwrap" style="width:330px"><div class="rung empty" id="s4-e1"><span class="rank" data-layout-ignore>1</span></div><div class="rung named" id="s4-n1" style="opacity:1"><span class="pname" data-layout-ignore>GARY SPEED</span><span class="badge" data-layout-ignore>597</span></div></div><div class="rungwrap" style="width:347px"><div class="rung empty" id="s4-e2"><span class="rank" data-layout-ignore>2</span></div><div class="rung named" id="s4-n2" style="opacity:1"><span class="pname" data-layout-ignore>DAVID BATTY</span><span class="badge" data-layout-ignore>487</span></div></div><div class="rungwrap" style="width:364px"><div class="rung empty" id="s4-e3"><span class="rank" data-layout-ignore>3</span></div></div><div class="rungwrap" style="width:381px"><div class="rung empty" id="s4-e4"><span class="rank" data-layout-ignore>4</span></div></div><div class="rungwrap" style="width:398px"><div class="rung empty" id="s4-e5"><span class="rank" data-layout-ignore>5</span></div></div><div class="rungwrap" style="width:415px"><div class="rung empty" id="s4-e6"><span class="rank" data-layout-ignore>6</span></div></div><div class="rungwrap" style="width:432px"><div class="rung empty" id="s4-e7"><span class="rank" data-layout-ignore>7</span></div><div class="rung named" id="s4-n7" style="opacity:0"><span class="pname" data-layout-ignore>JAMES MILNER</span><span class="badge" data-layout-ignore>190</span></div></div><div class="rungwrap" style="width:449px"><div class="rung empty" id="s4-e8"><span class="rank" data-layout-ignore>8</span></div></div><div class="rungwrap" style="width:466px"><div class="rung empty" id="s4-e9"><span class="rank" data-layout-ignore>9</span></div></div><div class="rungwrap" style="width:483px"><div class="rung empty" id="s4-e10"><span class="rank" data-layout-ignore>10</span></div></div></div>
+            <div class="qband" data-layout-ignore>Leeds United and Newcastle United players (most appearances)</div>
+            <div class="chiprow"></div>
+            <div class="facerow"><div class="face"><div class="fdisc" data-layout-ignore>J</div><div class="fn" data-layout-ignore>JOE</div></div><div class="face"><div class="fdisc" data-layout-ignore>S</div><div class="fn" data-layout-ignore>SAM</div></div><div class="face speaking"><div class="fdisc" data-layout-ignore>P</div><div class="fn" data-layout-ignore>PRIYA</div></div><div class="face"><div class="fdisc" data-layout-ignore>D</div><div class="fn" data-layout-ignore>DANNY</div></div></div>
+          </div>
+          <div class="goldbanner" id="s4-gold"><div class="gt" data-layout-ignore>NEW PLAYER DISCOVERED</div><div class="gs" data-layout-ignore>Nobody had ever recorded them.</div></div>
+        </div>
+        </div>
+      </section>
+
+      <!-- SCENE 5 — breadth -->
+      <section id="s5" class="clip" data-start="16.6" data-duration="3.4">
+        <div class="stage" id="s5stage">
+          <div class="left" style="top: 250px">
+            <h1 class="bignum display green glow" id="s5num">3,850<br>ROUNDS</h1>
+            <div class="sub" id="s5sub" style="margin-top: 26px; letter-spacing: 0.06em">22 WAYS TO ASK</div>
+            <div class="rows">
+              <div class="row" id="s5r1">Celtic&#x27;s record signings</div><div class="row" id="s5r2">Biggest Serie A transfers</div><div class="row" id="s5r3">Osasuna&#x27;s foreign players</div>
+            </div>
+          </div>
+          
+        <div class="phone dim" id="s5-phone">
+          <div class="screen">
+            <div class="statusbar"><span data-layout-ignore>9:41</span><span class="sig" data-layout-ignore>▮▮▮</span></div>
+            <div class="board"><div class="rungwrap" style="width:330px"><div class="rung empty" id="s5-e1"><span class="rank" data-layout-ignore>1</span></div><div class="rung named" id="s5-n1" style="opacity:1"><span class="pname" data-layout-ignore>GARY SPEED</span><span class="badge" data-layout-ignore>597</span></div></div><div class="rungwrap" style="width:347px"><div class="rung empty" id="s5-e2"><span class="rank" data-layout-ignore>2</span></div><div class="rung named" id="s5-n2" style="opacity:1"><span class="pname" data-layout-ignore>DAVID BATTY</span><span class="badge" data-layout-ignore>487</span></div></div><div class="rungwrap" style="width:364px"><div class="rung empty" id="s5-e3"><span class="rank" data-layout-ignore>3</span></div></div><div class="rungwrap" style="width:381px"><div class="rung empty" id="s5-e4"><span class="rank" data-layout-ignore>4</span></div></div><div class="rungwrap" style="width:398px"><div class="rung empty" id="s5-e5"><span class="rank" data-layout-ignore>5</span></div></div><div class="rungwrap" style="width:415px"><div class="rung empty" id="s5-e6"><span class="rank" data-layout-ignore>6</span></div></div><div class="rungwrap" style="width:432px"><div class="rung empty" id="s5-e7"><span class="rank" data-layout-ignore>7</span></div><div class="rung named" id="s5-n7" style="opacity:1"><span class="pname" data-layout-ignore>JAMES MILNER</span><span class="badge" data-layout-ignore>190</span></div></div><div class="rungwrap" style="width:449px"><div class="rung empty" id="s5-e8"><span class="rank" data-layout-ignore>8</span></div></div><div class="rungwrap" style="width:466px"><div class="rung empty" id="s5-e9"><span class="rank" data-layout-ignore>9</span></div></div><div class="rungwrap" style="width:483px"><div class="rung empty" id="s5-e10"><span class="rank" data-layout-ignore>10</span></div></div></div>
+            <div class="qband" data-layout-ignore>Leeds United and Newcastle United players (most appearances)</div>
+            <div class="chiprow"></div>
+            <div class="facerow"><div class="face"><div class="fdisc" data-layout-ignore>J</div><div class="fn" data-layout-ignore>JOE</div></div><div class="face"><div class="fdisc" data-layout-ignore>S</div><div class="fn" data-layout-ignore>SAM</div></div><div class="face speaking"><div class="fdisc" data-layout-ignore>P</div><div class="fn" data-layout-ignore>PRIYA</div></div><div class="face"><div class="fdisc" data-layout-ignore>D</div><div class="fn" data-layout-ignore>DANNY</div></div></div>
+          </div>
+          
+        </div>
+        </div>
+      </section>
+
+      <!-- SCENE 6 — wordmark -->
+      <section id="s6" class="clip" data-start="20" data-duration="3">
+        <div class="stage" id="s6stage">
+          <div class="outro">
+            <div class="mark display" id="s6mark">FOOTBALL <span class="green glow">TENABLE</span></div>
+            <div class="kick" id="s6kick">Ten names. Four mates. One phone.</div>
+            <div class="plat" id="s6plat">ON IPHONE</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- audio ---------- -->
+      <audio id="music" src="assets/music/happy-beats-business-moves-vol-9-by-ende-dot-app.mp3"
+             data-start="0" data-duration="23" data-track-index="10"
+             data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":0},{"t":0.5,"v":0.85},{"t":13.5,"v":0.85},{"t":13.72,"v":0.5},{"t":15.8,"v":0.5},{"t":16.2,"v":0.85},{"t":22.1,"v":0.85},{"t":23,"v":0}]}]}'></audio>
+
+      <audio id="sfxTick1" src="assets/sfx/tick.ogg" data-start="1.07" data-track-index="11" data-volume="0.3"></audio>
+      <audio id="sfxTick2" src="assets/sfx/tick.ogg" data-start="1.33" data-track-index="12" data-volume="0.26"></audio>
+      <audio id="sfxTick3" src="assets/sfx/tick.ogg" data-start="1.60" data-track-index="13" data-volume="0.22"></audio>
+
+      <audio id="sfxCard1" src="assets/sfx/tile.ogg" data-start="4.75" data-track-index="14" data-volume="0.3"></audio>
+      <audio id="sfxCard2" src="assets/sfx/tile.ogg" data-start="5.01" data-track-index="15" data-volume="0.3"></audio>
+      <audio id="sfxCard3" src="assets/sfx/tile.ogg" data-start="5.28" data-track-index="16" data-volume="0.3"></audio>
+      <audio id="sfxCard4" src="assets/sfx/tile.ogg" data-start="5.54" data-track-index="17" data-volume="0.3"></audio>
+      <audio id="sfxRing"  src="assets/sfx/whoosh.ogg" data-start="5.80" data-track-index="18" data-volume="0.26"></audio>
+
+      <audio id="sfxChip1" src="assets/sfx/whoosh.ogg" data-start="7.92" data-track-index="19" data-volume="0.3"></audio>
+      <audio id="sfxHit1"  src="assets/sfx/correct.ogg" data-start="8.44" data-track-index="20" data-volume="0.72"></audio>
+      <audio id="sfxChip2" src="assets/sfx/whoosh.ogg" data-start="9.40" data-track-index="21" data-volume="0.24"></audio>
+      <audio id="sfxMiss"  src="assets/sfx/tick.ogg" data-start="9.66" data-track-index="22" data-volume="0.3"></audio>
+      <audio id="sfxChip3" src="assets/sfx/whoosh.ogg" data-start="10.88" data-track-index="23" data-volume="0.3"></audio>
+      <audio id="sfxHit2"  src="assets/sfx/correct.ogg" data-start="11.60" data-track-index="24" data-volume="0.66"></audio>
+
+      <audio id="sfxGold"  src="assets/sfx/discovery.ogg" data-start="13.70" data-track-index="25" data-volume="0.82"></audio>
+      <audio id="sfxHit3"  src="assets/sfx/correct.ogg" data-start="15.81" data-track-index="26" data-volume="0.5"></audio>
+
+      <audio id="sfxRow1" src="assets/sfx/tile.ogg" data-start="17.60" data-track-index="27" data-volume="0.26"></audio>
+      <audio id="sfxRow2" src="assets/sfx/tile.ogg" data-start="17.91" data-track-index="28" data-volume="0.26"></audio>
+      <audio id="sfxRow3" src="assets/sfx/tile.ogg" data-start="18.22" data-track-index="29" data-volume="0.26"></audio>
+
+      <audio id="sfxLogo" src="assets/sfx/hit.ogg" data-start="20.02" data-track-index="30" data-volume="0.78"></audio>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      /* shared background: the blooms breathe with the bed */
+      gsap.set(["#bloomA", "#bloomB"], { transformOrigin: "50% 50%" });
+      tl.to("#bloomA", { scale: 1.1, opacity: 0.8, duration: 1.05, ease: "sine.inOut", repeat: -1, yoyo: true }, 0);
+      tl.to("#bloomB", { scale: 1.08, opacity: 0.76, duration: 1.3, ease: "sine.inOut", repeat: -1, yoyo: true }, 0.4);
+
+      /* ===== SCENE 1 — name ten (0 – 4.0) ===== */
+      /* The phone, the eyebrow and the question are on screen AT FRAME 0: that
+         frame is the thumbnail every social player shows before anyone presses
+         play, and a thumbnail of an empty background sells nothing. */
+      tl.set("#s1head", { opacity: 0, scale: 1.14, transformOrigin: "0% 50%" }, 0);
+      tl.set("#s1sub", { opacity: 0, y: 18 }, 0);
+      tl.set("#s1-phone", { opacity: 1, y: 0 }, 0);
+      /* beat-locked 1.07 — headline and the rung cascade land together */
+      tl.to("#s1head", { opacity: 1, scale: 1, duration: 0.5, ease: "power4.out" }, 1.07);
+      for (let i = 1; i <= 10; i++) {
+        tl.fromTo("#s1-e" + i, { opacity: 0.22, y: 26 },
+          { opacity: 1, y: 0, duration: 0.34, ease: "power3.out" }, 1.07 + (i - 1) * 0.085);
+      }
+      tl.to("#s1sub", { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 1.0);
+      tl.to("#s1stage", { opacity: 0, duration: 0.26, ease: "power2.in" }, 3.74);
+
+      /* ===== SCENE 2 — the room (4.0 – 7.2) ===== */
+      tl.set("#s2stage", { opacity: 0 }, 4.0);
+      tl.set("#s2head", { opacity: 0, y: 26 }, 4.0);
+      tl.set("#s2sub", { opacity: 0, y: 16 }, 4.0);
+      tl.to("#s2stage", { opacity: 1, duration: 0.22 }, 4.0);
+      tl.to("#s2head", { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 4.2);
+      [4.75, 5.01, 5.28, 5.54].forEach(function (t, i) {
+        tl.fromTo("#s2-c" + (i + 1), { opacity: 0, y: 26, scale: 0.9 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.36, ease: "back.out(1.8)" }, t);
+      });
+      tl.to("#s2sub", { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" }, 5.1);
+      /* somebody starts talking; the strong cue at 6.34 gives the ring its swell */
+      tl.to("#s2-ring3", { opacity: 1, duration: 0.3, ease: "power2.out" }, 5.80);
+      tl.to("#s2-ring3", { opacity: 0.55, duration: 0.42, ease: "sine.inOut", yoyo: true, repeat: 1 }, 6.34);
+      tl.to("#s2stage", { opacity: 0, duration: 0.26, ease: "power2.in" }, 6.94);
+
+      /* ===== SCENE 3 — the board fills (7.2 – 13.4) ===== */
+      tl.set("#s3stage", { opacity: 0 }, 7.2);
+      tl.set("#s3head", { opacity: 0, y: 26 }, 7.2);
+      tl.set(["#s3call1", "#s3call2"], { opacity: 0, x: -40 }, 7.2);
+      tl.to("#s3stage", { opacity: 1, duration: 0.2 }, 7.2);
+      tl.to("#s3head", { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 7.4);
+
+      function flip(rank, at) {
+        tl.to("#s3-n" + rank, { opacity: 1, duration: 0.3, ease: "power2.out" }, at);
+        tl.fromTo("#s3-e" + rank, { opacity: 1 }, { opacity: 0, duration: 0.3, ease: "power2.out" }, at);
+        tl.fromTo("#s3-n" + rank, { scale: 0.9 }, { scale: 1, duration: 0.44, ease: "back.out(2.2)" }, at);
+      }
+      function say(chip, at, life) {
+        tl.fromTo(chip, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.26, ease: "power3.out" }, at);
+        tl.to(chip, { opacity: 0, duration: 0.28, ease: "power2.in" }, at + life);
+      }
+      /* a name, then the rung it lands on — magnified into the copy column */
+      say("#s3-chip1", 7.92, 1.4);
+      flip(1, 8.44);
+      tl.to("#s3call1", { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.6)" }, 8.44);
+      /* a near miss that does not stick */
+      say("#s3-chip2", 9.40, 1.4);
+      tl.to("#s3-chip2", { x: 8, duration: 0.07, repeat: 3, yoyo: true, ease: "none" }, 9.66);
+      say("#s3-chip3", 10.88, 1.4);
+      flip(2, 11.60);
+      tl.to("#s3call2", { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.6)" }, 11.60);
+      tl.to("#s3stage", { opacity: 0, duration: 0.26, ease: "power2.in" }, 13.14);
+
+      /* ===== SCENE 4 — new player discovered (13.4 – 16.6) ===== */
+      tl.set("#s4stage", { opacity: 0 }, 13.4);
+      tl.set("#s4head", { opacity: 0, y: 26 }, 13.4);
+      tl.set("#s4sub", { opacity: 0, y: 16 }, 13.4);
+      tl.to("#s4stage", { opacity: 1, duration: 0.2 }, 13.4);
+      tl.to("#s4head", { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 13.5);
+      /* beat-locked 13.70 — the gold drops, on the phone and beside it */
+      tl.fromTo("#s4-gold", { opacity: 0, y: -34, scale: 0.86 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.7)" }, 13.70);
+      tl.fromTo("#s4gold", { opacity: 0, y: -26, scale: 0.9 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.7)" }, 13.70);
+      tl.to("#s4sub", { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" }, 14.3);
+      /* the rung it was hiding turns green as the banner lifts away */
+      tl.to("#s4-n7", { opacity: 1, duration: 0.3 }, 15.81);
+      tl.to("#s4-e7", { opacity: 0, duration: 0.3 }, 15.81);
+      tl.to("#s4-gold", { opacity: 0, y: -24, duration: 0.38, ease: "power2.in" }, 15.86);
+      tl.to("#s4stage", { opacity: 0, duration: 0.26, ease: "power2.in" }, 16.34);
+
+      /* ===== SCENE 5 — breadth (16.6 – 20.0) ===== */
+      tl.set("#s5stage", { opacity: 0 }, 16.6);
+      tl.set("#s5num", { opacity: 0, scale: 1.12, transformOrigin: "0% 50%" }, 16.6);
+      tl.set("#s5sub", { opacity: 0, y: 14 }, 16.6);
+      tl.to("#s5stage", { opacity: 1, duration: 0.2 }, 16.6);
+      /* beat-locked 16.86 */
+      tl.to("#s5num", { opacity: 1, scale: 1, duration: 0.45, ease: "power4.out" }, 16.86);
+      tl.to("#s5sub", { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 17.2);
+      [17.60, 17.91, 18.22].forEach(function (t, i) {
+        tl.fromTo("#s5r" + (i + 1), { opacity: 0, x: -30 },
+          { opacity: 1, x: 0, duration: 0.34, ease: "power3.out" }, t);
+      });
+      tl.to("#s5stage", { opacity: 0, duration: 0.26, ease: "power2.in" }, 19.74);
+
+      /* ===== SCENE 6 — wordmark (20.0 – 23.0) ===== */
+      tl.set("#s6stage", { opacity: 0 }, 20.0);
+      tl.set("#s6mark", { opacity: 0, scale: 1.16, transformOrigin: "50% 50%" }, 20.0);
+      tl.set("#s6kick", { opacity: 0, y: 20 }, 20.0);
+      tl.set("#s6plat", { opacity: 0, y: 14 }, 20.0);
+      tl.to("#s6stage", { opacity: 1, duration: 0.2 }, 20.0);
+      /* beat-locked 20.02 — the logo hit */
+      tl.to("#s6mark", { opacity: 1, scale: 1, duration: 0.5, ease: "power4.out" }, 20.02);
+      tl.to("#s6kick", { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 20.54);
+      tl.to("#s6plat", { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 20.85);
+
+      window.__timelines["brag"] = tl;
+    </script>
+  </body>
+</html>
