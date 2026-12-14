@@ -267,12 +267,9 @@ private struct HistoryRoundView: View {
                 if let who = answer.foundBy {
                     badge(who, tint: BoardStyle.green.top)
                 } else if let who = answer.nearedBy {
-                    // In the near-miss colour, not the found one. The room
-                    // watched this guess come up orange when it was made;
-                    // the review it reads afterwards should agree with what
-                    // it saw, and green here would be telling somebody they
-                    // got a name that scored them nothing.
-                    badge(who, tint: verdictColour("near"))
+                    // Not the found colour. Green here would be telling
+                    // somebody they got a name that scored them nothing.
+                    badge(who, tint: Self.near)
                 } else if answer.onBoard && !round.perNation {
                     // Under a heading that reads Missed, a column of
                     // "Missed" badges is the word twice.
@@ -301,6 +298,14 @@ private struct HistoryRoundView: View {
     }
 
     /// Who said it, or that nobody did.
+    /// The near-miss chip's colour on this screen.
+    ///
+    /// Blue rather than the orange the live feed used, which put an amber
+    /// chip, a gold chip and an orange number on the same row and made the
+    /// tail read as a wall of warnings. A near miss is not a warning; it is a
+    /// name that was close, and blue says that without competing.
+    private static let near = Color(red: 0.376, green: 0.647, blue: 0.980)
+
     /// The discovery chip's colour. Gold rather than one of the verdict
     /// colours: green and orange both answer "how did that guess go", and
     /// this answers "where did this name come from".

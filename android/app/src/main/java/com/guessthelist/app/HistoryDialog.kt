@@ -46,9 +46,11 @@ import kotlinx.coroutines.CancellationException
 private val DIM = Color(0xFF8A8A93)
 private val FAINT = Color(0xFF5C5C66)
 private val FOUND = Color(0xFF4ADE80)
-// The same amber verdictColour() gives a near miss in the live feed, so the
-// review agrees with what the room watched happen.
-private val NEAR = Color(0xFFFBBF24)
+// Blue, not the amber the live feed gives a near miss. A tail row can carry a
+// gold New chip and an orange number already, and three warm chips in a line
+// read as a wall of warnings. A near miss is not a warning, it is a name that
+// was close.
+private val NEAR = Color(0xFF60A5FA)
 
 /** The name the room taught the game. Gold, and its own colour because it is
  *  not a result: green and amber both answer "how did that guess go", and this

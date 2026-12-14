@@ -2628,6 +2628,14 @@ function placeInTail(
   )
   const tMs = Date.now() - (inst.started_at_ms ?? Date.now())
 
+  // Who is about to move, read before they do. Everything from this rank down
+  // goes one lower, so the pairs are the whole shift.
+  const reranked: [number, number][] = (
+    sqlite
+      .prepare('SELECT rank FROM game_round_answers WHERE instance_id = ? AND rank >= ? ORDER BY rank')
+      .all(inst.id, rank) as { rank: number }[]
+  ).map((r) => [r.rank, r.rank + 1])
+
   sqlite.transaction(() => {
     // Down through the negatives and back, because (instance_id, rank) is
     // unique and a straight +1 over a run of rows collides with itself
@@ -2638,6 +2646,25 @@ function placeInTail(
     sqlite
       .prepare('UPDATE game_round_answers SET rank = -rank WHERE instance_id = ? AND rank < 0')
       .run(inst.id)
+
+    // And every guess that pointed at one of those ranks follows it.
+    //
+    // A guess records WHICH ANSWER it was by the slot that answer was in —
+    // "near, 12th" — so inserting a man at 12 left every one of those numbers
+    // describing his neighbour. The review screen reads them back to say who
+    // nearly had what, and credited near misses to the wrong names: a board
+    // with six late arrivals on it had its tail off by six.
+    //
+    // The board rewrite next door has done this since it was written; this
+    // path shifts ranks the same way and was simply missed. No negatives
+    // needed here — nothing is unique about matched_rank — but it must run
+    // BEFORE the vindicated guesses below are pointed at the new row, or they
+    // would be shifted off it again.
+    sqlite
+      .prepare(
+        'UPDATE game_guesses SET matched_rank = matched_rank + 1 WHERE instance_id = ? AND matched_rank >= ?',
+      )
+      .run(inst.id, rank)
 
     sqlite
       .prepare(
@@ -2673,6 +2700,11 @@ function placeInTail(
       // decides which chips turn orange and the recording cannot disagree
       // with the live board about it.
       neared: raws.map((g) => g.raw),
+      // The same move, for the recording. A guess chip reads its rank back as
+      // "12th (4 goals)" and opens the card of whoever is in that slot, so the
+      // fold has to follow the players too. Same shape the board rewrite
+      // sends, and read by the same code.
+      reranked,
     })
 
     bumpVersion(inst.room_id)
