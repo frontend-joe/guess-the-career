@@ -853,6 +853,34 @@ function sweepAnswers(
 }
 
 /**
+ * A sweep cannot take more of the board than is left of it.
+ *
+ * On a ranked round this never bites: the board rows ARE the ten slots, so
+ * everyone a surname names is somewhere a player can see. An unordered round
+ * freezes its whole pool on the board — all 136 English strikers, of which
+ * the game draws ten — and there the two are nothing like the same number.
+ *
+ * Reported from a real game of "English strikers": "Cole" was the tenth
+ * answer and took Andy and Carlton together, so the round ended eleven found
+ * out of ten with Carlton in no slot at all. The board showed one Cole, the
+ * banner celebrated two, and a man nobody was ever shown had quietly been on
+ * the board all along. A slot the game cannot draw is not a slot it can
+ * award.
+ *
+ * The named answer is kept first whatever its rank, because it is the one the
+ * guesser is being told about — the toast, the feed and the chip all name it,
+ * and dropping it for someone further up the pool would answer a guess with
+ * somebody else.
+ */
+function withinSlots(rows: AnswerRow[], match: AnswerRow | null, instanceId: number): AnswerRow[] {
+  const open = slotsRemaining(instanceId)
+  if (!match || rows.length <= open) return rows
+  return [match, ...rows.filter((r) => r.id !== match.id)]
+    .slice(0, Math.max(1, open))
+    .sort((a, b) => a.rank - b.rank)
+}
+
+/**
  * The open slot a guess level with the bottom of the board is entitled to.
  *
  * Tenth place on a ranked board is a NUMBER, not a person. "African Newcastle
@@ -1172,7 +1200,7 @@ export function submitGuess(
   // first and now has to say how many it took. sweepAnswers is a filter over
   // rows already in hand — no query, nothing to reorder.
   const reached = verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match) : []
-  const swept = claimed ? oneEach(reached, claimed) : reached
+  const swept = withinSlots(claimed ? oneEach(reached, claimed) : reached, match, instanceId)
 
   const stateVersion = sqlite.transaction(() => {
     if (promoted && match) {

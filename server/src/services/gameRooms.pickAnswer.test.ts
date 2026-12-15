@@ -515,3 +515,65 @@ test('a bare surname is said back too, rather than denying the name exists', () 
   // nobody of that name has ever existed.
   assert.equal(result.known, 'Ousmane Sarr')
 })
+
+// ── A sweep bigger than the board has left ──────────────────────────────────
+//
+// Reported from a real game of "English strikers". An unordered round freezes
+// its WHOLE pool on the board — a hundred and thirty-six names, of which the
+// game draws ten — so when "Cole" landed on the last slot and took Andy and
+// Carlton together, the round ended eleven found out of ten and Carlton was
+// in no slot anybody could see. The board showed one Cole and the banner
+// celebrated two.
+
+const unorderedColesId = (sqlite
+  .prepare(
+    `INSERT INTO tenable_rounds (category, type, params, metric, title, answer_count)
+     VALUES ('football', 'nationality-position', ?, 'apps', 'English strikers', 10) RETURNING id`,
+  )
+  .get(JSON.stringify({ nationality: 'England', position: 'striker' })) as { id: number }).id
+
+function unorderedColeRound() {
+  sqlite
+    .prepare("UPDATE footballers SET position = 'Striker' WHERE wikipedia_url LIKE '%_c'")
+    .run()
+  const user = sqlite
+    .prepare("INSERT INTO users (email, password_hash, display_name) VALUES (?, 'x', 'Host') RETURNING id")
+    .get(`unordered-cole-${++hostNo}@example.com`) as { id: number }
+  const room = rooms.createRoom({ id: user.id, displayName: 'Host' }, 'Test')
+  const host = rooms.participantsOf(room.id)[0]
+  const inst = rooms.freezeRound(room.id, unorderedColesId)
+  rooms.startRound(room.id, inst.id)
+  return { host, inst }
+}
+
+/** Nine answers that are not Coles, so the next guess is for the last slot. */
+function fillNine(inst: { id: number }, host: { id: number }) {
+  const names = ['Jamie Carragher', ...Array.from({ length: 8 }, (_, i) => `Clearance ${i + 1}`)]
+  names.forEach((n, i) => rooms.submitGuess(inst.id, host as never, `fill${i}`, n))
+}
+
+test('a sweep takes no more than the board has left', () => {
+  const { host, inst } = unorderedColeRound()
+  assert.ok(!inst.ordered)
+  fillNine(inst, host)
+  const result = rooms.submitGuess(inst.id, host, 'g1', 'Cole')
+  assert.equal(result.verdict, 'hit')
+  assert.deepEqual(result.swept, [result.name])
+  assert.equal(foundNames(inst.id).length, 10)
+})
+
+test('a sweep that fits is still a sweep', () => {
+  // The feature is not being withdrawn — with room on the board every Cole
+  // in the pool goes up, and every one of them is drawn.
+  const { host, inst } = unorderedColeRound()
+  const result = rooms.submitGuess(inst.id, host, 'g1', 'Cole')
+  assert.deepEqual(result.swept.sort(), ['Andy Cole', 'Ashley Cole', 'Carlton Cole', 'Joe Cole'])
+  assert.equal(foundNames(inst.id).length, 4)
+})
+
+test('the last slot is not celebrated as a sweep', () => {
+  const { host, inst } = unorderedColeRound()
+  fillNine(inst, host)
+  rooms.submitGuess(inst.id, host, 'g1', 'Cole')
+  assert.equal(foldedBoard(inst.id).sweep, null)
+})
