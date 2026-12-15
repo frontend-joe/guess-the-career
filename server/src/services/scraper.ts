@@ -702,12 +702,17 @@ export function nationalityFromInternationals(
 ): string | null {
   const caps = new Map<string, number>();
   const listed: string[] = [];
+  const everySide: { country: string; senior: boolean }[] = [];
   for (const s of stints) {
     if (s.stint_type !== "international") continue;
-    if (NOT_THE_SENIOR_SIDE.test(stripCitations(s.club).replace(/\s*\([^)]*\)\s*$/, "").trim())) continue;
+    const senior = !NOT_THE_SENIOR_SIDE.test(
+      stripCitations(s.club).replace(/\s*\([^)]*\)\s*$/, "").trim(),
+    );
     const raw = extractCountryFromTeam(s.club);
     if (raw === null || !FOOTBALLING_NATIONS.has(raw)) continue;
     const country = COUNTRY_NORMALIZE[raw] ?? raw;
+    everySide.push({ country, senior });
+    if (!senior) continue;
     // An unknown apps count is not zero caps — it is a spell we cannot weigh,
     // and discarding it would hand the decision to whichever row happened to
     // have a number. Count it as one so it still registers.
@@ -723,7 +728,36 @@ export function nationalityFromInternationals(
   for (let i = candidates.length - 1; i >= 0; i--) {
     if (best === null || (caps.get(candidates[i]) ?? 0) > (caps.get(best) ?? 0)) best = candidates[i];
   }
-  return best;
+  return switchedAwayTo(everySide, best) ?? best;
+}
+
+/**
+ * The country a player has moved to but not yet played senior football for.
+ *
+ * Brian Madjo played three senior games for Luxembourg in 2025 and has played
+ * nothing but England age-group football since. The senior rule above makes
+ * him Luxembourgish; Wikipedia's own first line calls him an English
+ * footballer, and so does everyone watching him at Aston Villa. The switch is
+ * the fact about him, and it is finished in every sense that matters — it is
+ * only his age that leaves the senior row unwritten.
+ *
+ * Two conditions keep this narrow. The country must come after every row for
+ * the one the senior rule chose, because an ordinary career is youth first and
+ * then the seniors of that same country. And he must never have played senior
+ * football for it, which is what stops Michel Platini's single guest cap for
+ * Kuwait from reopening: that is a senior row, so it stays with the caps rule
+ * that was written to dismiss it.
+ */
+function switchedAwayTo(
+  sides: { country: string; senior: boolean }[],
+  best: string | null,
+): string | null {
+  if (best === null) return null;
+  const after = sides.slice(sides.map((s) => s.country).lastIndexOf(best) + 1);
+  const moved = after.at(-1)?.country;
+  if (!moved || moved === best) return null;
+  if (sides.some((s) => s.country === moved && s.senior)) return null;
+  return moved;
 }
 
 export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {

@@ -105,3 +105,34 @@ test('no international career at all leaves it to the birthplace', () => {
   assert.equal(nationalityFromInternationals([{ club: 'Nancy', apps: 181, stint_type: 'senior' }]), null)
   assert.equal(nationalityFromInternationals([]), null)
 })
+
+test('a switch is a switch before the senior cap arrives', () => {
+  // Brian Madjo, seventeen: Luxembourg up to and including three senior caps,
+  // then England U17 and England U20 and nothing else. Wikipedia's first line
+  // calls him an English footballer and the board should agree.
+  assert.equal(
+    nationalityFromInternationals([
+      intl('Luxembourg U15', null), intl('Luxembourg U16', 5), intl('Luxembourg', 3),
+      intl('England U17', 9), intl('England U20', 2),
+    ]),
+    'England',
+  )
+})
+
+test('an ordinary career is not a switch', () => {
+  // Youth first and then the seniors of the same country is every player who
+  // never went anywhere, and the age-group rows sit on the wrong side of the
+  // senior ones for half of them.
+  assert.equal(
+    nationalityFromInternationals([
+      intl('England U17', 10), intl('England', 40), intl('England U21', 6),
+    ]),
+    'England',
+  )
+  // An Olympic side after the seniors is the same shape and the same country:
+  // Platini's France rows do not turn into a move anywhere.
+  assert.equal(
+    nationalityFromInternationals([intl('France', 72), intl('France Olympic', 7)]),
+    'France',
+  )
+})
