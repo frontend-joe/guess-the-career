@@ -136,3 +136,23 @@ test('an ordinary career is not a switch', () => {
     'France',
   )
 })
+
+test('youth caps alone decide when there are no senior ones', () => {
+  // Sol Sidibe, born in Paris, England at every age group and no senior row
+  // anywhere. Without this he is French, on the strength of a birthplace.
+  assert.equal(
+    nationalityFromInternationals([
+      intl('England U17', 2), intl('England U18', 11),
+      intl('England U19', 11), intl('England U20', 1),
+    ]),
+    'England',
+  )
+  // A youth switch with no senior football either side goes the same way as a
+  // senior one: the country he is playing for now.
+  assert.equal(
+    nationalityFromInternationals([intl('France U16', 4), intl('England U18', 6)]),
+    'England',
+  )
+  // And nothing international at all is still nothing to go on.
+  assert.equal(nationalityFromInternationals([]), null)
+})

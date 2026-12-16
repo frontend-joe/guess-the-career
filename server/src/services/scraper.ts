@@ -728,7 +728,16 @@ export function nationalityFromInternationals(
   for (let i = candidates.length - 1; i >= 0; i--) {
     if (best === null || (caps.get(candidates[i]) ?? 0) > (caps.get(best) ?? 0)) best = candidates[i];
   }
-  return switchedAwayTo(everySide, best) ?? best;
+  // Nobody senior to weigh: the youth shirt is the only allegiance there is.
+  //
+  // Sol Sidibe was born in Paris and has played England at U17, U18, U19 and
+  // U20 and nothing else. With no senior row the caps rule abstains and the
+  // birthplace fallback downstream calls him French, which is the one thing
+  // the sheet never says. An age-group side is a declared country — a player
+  // picks it, and can only be called up having committed to it — so when it
+  // is all we have, it is the answer. The last one listed wins, for the same
+  // reason a switch does: it is where he is now.
+  return switchedAwayTo(everySide, best) ?? best ?? everySide.at(-1)?.country ?? null;
 }
 
 /**
