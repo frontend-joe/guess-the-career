@@ -102,11 +102,11 @@ test('it is offered only when the pool is twice the board', () => {
 
 test('the title reads the way the room says it', () => {
   const [board] = candidatesForType('club-foreign-position')
-  assert.equal(board.title, 'Middlesbrough foreign strikers')
+  assert.equal(board.title, 'Middlesbrough non-English strikers')
 })
 
 test('the round gives away the position, and the club only where it is true', () => {
-  // "Middlesbrough foreign strikers" has already said what the position is,
+  // "Middlesbrough non-English strikers" has already said the position,
   // and the clue card must not spend one restating the question. It has NOT
   // said where they are from — only where they are not — so the nationality
   // clue is the one still worth buying, and it is the whole reason this round

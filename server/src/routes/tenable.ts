@@ -280,6 +280,44 @@ tenableRouter.post("/admin/rounds/prune", (c) => {
   });
 });
 
+// POST /api/tenable/admin/rounds/retitle — recompute the stored title of
+// every selected round of a type from the type's own title().
+//
+// A round's title is frozen into the row when it is selected, so changing the
+// wording in code renames nothing that is already in the picker. Re-selecting
+// is not the answer: a round a game has played cannot be deleted, so a
+// deselect-and-bulk would roll back on the first one anyone has played.
+//
+// Only the title is touched. Params, metric and answers are what the round IS;
+// the title is how it reads, and that is all this changes.
+tenableRouter.post("/admin/rounds/retitle", (c) => {
+  const only = c.req.query("type");
+  const rows = sqlite
+    .prepare(
+      `SELECT id, type, params, metric, title FROM tenable_rounds
+       WHERE category = 'football' AND (? IS NULL OR type = ?)
+       ORDER BY id`,
+    )
+    .all(only ?? null, only ?? null) as {
+    id: number; type: string; params: string; metric: string; title: string;
+  }[];
+
+  const update = sqlite.prepare(`UPDATE tenable_rounds SET title = ? WHERE id = ?`);
+  let renamed = 0;
+  const examples: { from: string; to: string }[] = [];
+  const tx = sqlite.transaction(() => {
+    for (const r of rows) {
+      const next = titleFor(r.type, JSON.parse(r.params), asMetric(r.metric), r.title);
+      if (next === r.title) continue;
+      update.run(next, r.id);
+      renamed++;
+      if (examples.length < 5) examples.push({ from: r.title, to: next });
+    }
+  });
+  tx();
+  return c.json({ checked: rows.length, renamed, examples });
+});
+
 tenableRouter.delete("/admin/rounds/:id", (c) => {
   const id = parseInt(c.req.param("id"), 10);
   return c.json(dropRound(id));

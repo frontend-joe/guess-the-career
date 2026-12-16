@@ -1625,12 +1625,42 @@ const CLUB_COUNTRY = `
   WHERE rn = 1
 `;
 
+/**
+ * "Arsenal non-English strikers", not "Arsenal foreign strikers".
+ *
+ * "Foreign" makes the reader work out what it is foreign TO before the
+ * question has started, and on a board of eleven different countries the one
+ * thing worth saying is the country nobody on it is from. Naming it says the
+ * same thing in the same breath and reads like a question someone would ask.
+ *
+ * The lookup is the one the answers already use, so a title can never claim a
+ * country the board is not filtering on. A club we cannot place gets no round,
+ * but a title still has to render for one frozen before its league history was
+ * known, and that falls back to the old word.
+ */
+function notFrom(club: string): string {
+  // Memoised, because candidates() calls this once per board and the lookup
+  // aggregates every career row in the database. A club changing country is a
+  // scrape away and a process restart behind, which is the same freshness the
+  // candidate list itself has.
+  let country = CLUB_COUNTRY_MEMO.get(club);
+  if (country === undefined) {
+    const row = sqlite
+      .prepare(`WITH cc AS (${CLUB_COUNTRY}) SELECT country FROM cc WHERE club = ?`)
+      .get(club) as { country: string } | undefined;
+    country = row?.country ?? null;
+    CLUB_COUNTRY_MEMO.set(club, country);
+  }
+  return country ? `non-${demonym(country)}` : "foreign";
+}
+const CLUB_COUNTRY_MEMO = new Map<string, string | null>();
+
 const foreignClub: TenableType = {
   slug: "foreign-club",
   label: "Foreign players at a club",
   description: "Players from outside the club's own country who turned out for it.",
-  example: "Name 10 foreign players who turned out for Chelsea",
-  title: (p, m) => `${possessive(p.club)} foreign players (most ${metricWord(m)})`,
+  example: "Name 10 non-English players who turned out for Chelsea",
+  title: (p, m) => `${possessive(p.club)} ${notFrom(p.club)} players (most ${metricWord(m)})`,
   candidates(metric) {
     const col = metricCol(metric);
     const rows = sqlite.prepare(
@@ -1699,10 +1729,10 @@ const clubForeignPosition: TenableType = {
   label: "Foreign players in a position at a club",
   description:
     "Name any 10 of a club's players in one position who came from outside its own country.",
-  example: "Name 10 Middlesbrough foreign strikers",
+  example: "Name 10 Middlesbrough non-English strikers",
   ordered: false,
   metricless: true,
-  title: (p) => `${p.club} foreign ${POSITION_PLURAL.get(p.position) ?? p.position}`,
+  title: (p) => `${p.club} ${notFrom(p.club)} ${POSITION_PLURAL.get(p.position) ?? p.position}`,
   candidates() {
     const rows = sqlite.prepare(
       `WITH tot AS (${PLAYER_CLUB}), cc AS (${CLUB_COUNTRY})
@@ -2753,8 +2783,8 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
   }
   // club-home-position is here and club-foreign-position is not: "Arsenal
   // English strikers" says every one of them is English, while "Arsenal
-  // foreign strikers" only says which country they are NOT from, and on a
-  // board of eleven different ones the nationality is still the best clue
+  // non-English strikers" says only which country they are NOT from, and on
+  // a board of eleven different ones the nationality is still the best clue
   // on the sheet.
   if (["nationality", "nationality-club", "world-cup-squad", "nationality-position", "club-home-position"].includes(type))
     implied.push("nationality");
