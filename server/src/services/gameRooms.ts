@@ -2658,6 +2658,12 @@ function placeOnUnorderedBoard(
     return next
   })()
 
+  // Outside the transaction, like every other announcement: a ping sent for a
+  // write that then rolled back is a story about a board nobody can see.
+  if (discovered) {
+    playerDiscovered?.(inst.room_id, answer.name, rank, false, guesser?.participant_id ?? null)
+  }
+
   return {
     belongs: true,
     inRound: true,
@@ -2792,6 +2798,12 @@ function placeInTail(
       // fold has to follow the players too. Same shape the board rewrite
       // sends, and read by the same code.
       reranked,
+      // A name nobody had ever recorded is the best thing that happens in a
+      // round whether or not it made the ten. He was thirteenth and he exists
+      // because somebody in this room said so, and that is the whole finding
+      // — so the banner fires here too, off the same flag the board branch
+      // uses. The ping does not: see onPlayerDiscovered.
+      discovered,
     })
 
     bumpVersion(inst.room_id)
@@ -3091,6 +3103,11 @@ export function reshuffleForPlayer(
     playerBumped?.(inst.room_id, bumped, landed.name, guesser?.participant_id ?? null)
   }
 
+  // And the other way round: a name the game did not have is now on the board.
+  if (discovered) {
+    playerDiscovered?.(inst.room_id, landed.name, newIndex + 1, true, guesser?.participant_id ?? null)
+  }
+
   return {
     belongs: true,
     inRound: true,
@@ -3116,6 +3133,45 @@ export function onPlayerBumped(
   fn: (roomId: number, bumped: string[], arrival: string, byParticipantId: number | null) => void,
 ): void {
   playerBumped = fn
+}
+
+/**
+ * Somebody named a player the database had never heard of, and he went on the
+ * board.
+ *
+ * The rarest thing that happens in a round, and the one phone in the room that
+ * does not need telling is the one that caused it — so this travels the same
+ * road as playerBumped, for the same reason: the background lookup rewrites a
+ * live board with no request in flight, and the service must be able to say so
+ * without importing the push stack.
+ *
+ * ONLY from the two board paths. A discovery that lands in the tail still
+ * lights the gold banner — he exists, and that is the finding — but it does
+ * not light up four lock screens. A near miss is a fact about a name; a name
+ * on the board is a fact about the game anyone watching came for, and only
+ * that one is worth interrupting someone for.
+ */
+let playerDiscovered:
+  | ((
+      roomId: number,
+      name: string,
+      rank: number,
+      /// Whether that rank is a placing or a row id. An unordered pool numbers
+      /// its answers to store them, so only a ranked board can say "third".
+      ordered: boolean,
+      byParticipantId: number | null,
+    ) => void)
+  | null = null
+export function onPlayerDiscovered(
+  fn: (
+    roomId: number,
+    name: string,
+    rank: number,
+    ordered: boolean,
+    byParticipantId: number | null,
+  ) => void,
+): void {
+  playerDiscovered = fn
 }
 
 // ── Giving up ───────────────────────────────────────────────────────────────

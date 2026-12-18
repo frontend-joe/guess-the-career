@@ -1655,8 +1655,20 @@ private fun DiscoveryBannerView(model: RoomViewModel, modifier: Modifier = Modif
     // man was eleventh, and that is a fact about him. An unordered pool
     // numbers its answers to store them, so the same number there is a row id
     // wearing an ordinal.
-    val ranked = model.round?.board?.ordered == true
-    val place = if (ranked) " \u2014 ${ordinal(found.rank)} on this board" else ""
+    //
+    // A discovery can also land BELOW the board: a name nobody had recorded
+    // who turns out to be thirteenth on a board of ten. He still earns the
+    // banner — he exists because somebody here said so — but "13th on this
+    // board" is a claim about a board with ten rungs, so the near miss is
+    // named as one.
+    val board = model.round?.board
+    val ranked = board?.ordered == true
+    val missed = ranked && found.rank > (board?.target ?: Int.MAX_VALUE)
+    val place = when {
+        !ranked -> ""
+        missed -> " \u2014 ${ordinal(found.rank)}, just short of the board"
+        else -> " \u2014 ${ordinal(found.rank)} on this board"
+    }
     val who = model.displayNameOfParticipant(found.byParticipantId)
     val credit = if (who != null) {
         "$who named someone nobody had ever recorded$place"

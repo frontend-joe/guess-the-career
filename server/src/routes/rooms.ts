@@ -22,6 +22,7 @@ import {
   markSeen,
   onRoomChanged,
   onPlayerBumped,
+  onPlayerDiscovered,
   participantsOf,
   postMessage,
   removeParticipant,
@@ -51,6 +52,7 @@ import {
   sendLastSlot,
   sendSweep,
   sendBumped,
+  sendDiscovery,
   sendPlayerReturned,
   sendRoomResumed,
   sendRoundComplete,
@@ -172,6 +174,32 @@ onPlayerBumped((roomId, bumped, arrival, byParticipantId) => {
   // Not awaited, like every other ping in this file.
   void sendBumped(room, actor, bumped, arrival)
     .catch((err: unknown) => console.warn('push: bumped ping failed:', err))
+})
+
+// Somebody named a footballer the game had never heard of, and he went on the
+// board. The rarest thing that happens in a round, and the only one the app
+// draws in gold — so it is also the one worth a lock screen.
+//
+// Only board discoveries arrive here. A discovery that lands below the board
+// lights the same banner for everyone watching and sends nothing: the decision
+// about which ones are worth interrupting people for belongs next to the board
+// that knows, and it is made in onPlayerDiscovered.
+onPlayerDiscovered((roomId, name, rank, ordered, byParticipantId) => {
+  const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(roomId) as RoomRow | undefined
+  if (!room) return
+  // Whoever said it, by name where the room knows it — the same credit the
+  // gold banner gives, and the same exclusion: their phone is the one already
+  // showing it.
+  const by = byParticipantId == null
+    ? null
+    : sqlite
+        .prepare('SELECT user_id, device_id, display_name FROM game_participants WHERE id = ?')
+        .get(byParticipantId) as
+        { user_id: number | null; device_id: number | null; display_name: string | null } | undefined
+  const actor: Actor = { userId: by?.user_id ?? null, deviceId: by?.device_id ?? null }
+
+  void sendDiscovery(room, actor, by?.display_name ?? null, name, rank, ordered)
+    .catch((err: unknown) => console.warn('push: discovery ping failed:', err))
 })
 
 function announce(code: string, kind: string): void {

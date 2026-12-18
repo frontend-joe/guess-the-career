@@ -537,6 +537,53 @@ export function bumpedText(
   }
 }
 
+/**
+ * Somebody named a footballer the database had never heard of, and he went on
+ * the board. See onPlayerDiscovered.
+ *
+ * The rarest thing that happens in a round, so it gets the one thing a push
+ * can do that a banner cannot: reach the phone that is face-down on the arm of
+ * the sofa. The name is the title rather than the body, because the name IS
+ * the news — "Joe found a new player" is a notification about Joe, and "Chris
+ * Birchall was not in the game until now" is the thing worth looking up for.
+ *
+ * The rank rides in the body with whoever said it, in that order: the place is
+ * what makes a discovery a result rather than a curiosity. Only on a ranked
+ * board — an unordered pool numbers its answers to store them, and reading one
+ * of those numbers back as an ordinal tells a man who just went green in the
+ * third slot that he came thirty-sixth.
+ */
+export function discoveryText(
+  /// Null where the room cannot say who — an unseated host, a guess whose
+  /// participant has since left. The sentence drops the credit rather than
+  /// crediting "somebody", which reads like a second mystery player.
+  who: string | null,
+  name: string,
+  rank: number,
+  ordered: boolean,
+  roomName: string | null,
+): { title: string; body: string } {
+  const where = roomName?.trim() ? ` in ${roomName.trim()}` : ''
+  const place = ordered ? `${ordinal(rank)} on the board` : 'on the board'
+  const said = who?.trim() ? `${who.trim()} named ` : 'Somebody named '
+  return {
+    title: `New player discovered: ${name}`,
+    body: `${said}a footballer the game had never heard of — ${place}${where}`,
+  }
+}
+
+/** 1st, 2nd, 3rd, 4th. English, so the teens are their own rule. */
+function ordinal(n: number): string {
+  const rest = n % 100
+  if (rest >= 11 && rest <= 13) return `${n}th`
+  switch (n % 10) {
+    case 1: return `${n}st`
+    case 2: return `${n}nd`
+    case 3: return `${n}rd`
+    default: return `${n}th`
+  }
+}
+
 export function lastSlotText(roomName: string | null): { title: string; body: string } {
   return {
     title: roomName?.trim() ? `${roomName.trim()} is one away` : 'One player left to guess',
@@ -657,6 +704,27 @@ export async function sendSweep(
 }
 
 /**
+ * A name the game did not have is on the board. See discoveryText.
+ *
+ * Everybody but whoever found him, like the sweep and bumped pings: the one
+ * phone that does not need telling is the one holding the guess that did it.
+ *
+ * Only board discoveries get here. A discovery that turns out to be a near
+ * miss still lights the gold banner for everyone looking at the board, and
+ * that is the whole of what it gets — see onPlayerDiscovered for why.
+ */
+export async function sendDiscovery(
+  room: { code: string; name: string | null },
+  actor: Actor,
+  who: string | null,
+  name: string,
+  rank: number,
+  ordered: boolean,
+): Promise<void> {
+  await fanOut(room.code, actor, discoveryText(who, name, rank, ordered, room.name), 'discovery')
+}
+
+/**
  * A late arrival pushed somebody off the board. See bumpedText.
  *
  * Everybody but whoever named the arrival, like the sweep ping and for the
@@ -721,7 +789,7 @@ async function fanOut(
   text: { title: string; body: string },
   kind:
     | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
-    | 'clue' | 'clue-fact' | 'initials' | 'sweep' | 'bumped',
+    | 'clue' | 'clue-fact' | 'initials' | 'sweep' | 'bumped' | 'discovery',
 ): Promise<void> {
   if (!pushConfigured()) return
   const devices = audienceExcluding(actor)

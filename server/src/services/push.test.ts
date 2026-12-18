@@ -610,3 +610,38 @@ test('an unnamed room says nothing about where it happened', () => {
   const t = bumpedText(['Kevin Wimmer'], 'Kevin Gallacher', '   ')
   assert.equal(t.body, 'Kevin Gallacher is on the board')
 })
+
+// ── The discovery ping ──────────────────────────────────────────────────────
+//
+// The name is the title because the name is the news. "Joe found a new player"
+// is a notification about Joe; "New player discovered: Chris Birchall" is the
+// thing worth picking the phone up for. See discoveryText.
+
+const { discoveryText } = await import('./push.ts')
+
+test('the discovered name leads, and the placing follows it', () => {
+  const t = discoveryText('Mo', 'Chris Birchall', 3, true, 'The Kitchen')
+  assert.equal(t.title, 'New player discovered: Chris Birchall')
+  assert.equal(
+    t.body,
+    'Mo named a footballer the game had never heard of — 3rd on the board in The Kitchen',
+  )
+})
+
+test('an unordered pool is not given an ordinal', () => {
+  // A rank there is a row id, and reading it back as a placing told a man who
+  // had just gone green in the third slot that he came thirty-sixth.
+  const t = discoveryText('Mo', 'Freddie Woodman', 36, false, null)
+  assert.equal(t.body, 'Mo named a footballer the game had never heard of — on the board')
+})
+
+test('the teens are their own rule', () => {
+  assert.match(discoveryText('Mo', 'X', 11, true, null).body, /11th on the board/)
+  assert.match(discoveryText('Mo', 'X', 21, true, null).body, /21st on the board/)
+  assert.match(discoveryText('Mo', 'X', 2, true, null).body, /2nd on the board/)
+})
+
+test('a discovery nobody can be credited with still gets its sentence', () => {
+  const t = discoveryText(null, 'Chris Birchall', 3, true, '   ')
+  assert.equal(t.body, 'Somebody named a footballer the game had never heard of — 3rd on the board')
+})

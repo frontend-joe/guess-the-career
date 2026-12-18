@@ -74,9 +74,21 @@ struct DiscoveryBanner: View {
     /// unordered pool numbers its answers to store them, so the same number
     /// there is a row id wearing an ordinal — it told a man who had just gone
     /// green in the third slot that he was thirty-sixth.
+    ///
+    /// A discovery can also land BELOW the board: a name nobody had recorded
+    /// who turns out to be thirteenth on a board of ten. He still earns the
+    /// banner — he exists because somebody here said so, which is what the
+    /// gold is for — but "13th on this board" is a claim about a board with
+    /// ten rungs on it, so the near miss is named as one.
     private func credit(_ found: Discovery) -> String {
-        let ranked = store.round?.board.ordered ?? false
-        let place = ranked ? " — \(ordinal(found.rank)) on this board" : ""
+        let board = store.round?.board
+        let ranked = board?.ordered ?? false
+        let missed = ranked && found.rank > (board?.target ?? .max)
+        let place = !ranked
+            ? ""
+            : missed
+                ? " — \(ordinal(found.rank)), just short of the board"
+                : " — \(ordinal(found.rank)) on this board"
         guard let who = store.displayName(ofParticipant: found.byParticipantId) else {
             return "Nobody had ever recorded them\(place)"
         }

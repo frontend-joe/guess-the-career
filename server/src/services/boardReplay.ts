@@ -506,6 +506,21 @@ export function reduceEvents(
         // row. Shifting afterwards would carry them straight off it.
         applyRerank(state, p)
         nearMiss(state, p)
+        // A name the database had never heard of, who turned out to be below
+        // the board rather than on it. He is still a name this room taught the
+        // game, which is what the banner is for — it says NEW PLAYER
+        // DISCOVERED, not NEW ANSWER — and the rank says the rest. Set here
+        // and not inside nearMiss, which returns early when no chip needs
+        // correcting: a player can be discovered by a guess that was never
+        // scored a miss, and the discovery is true either way.
+        if (p.discovered === true) {
+          state.discovery = {
+            name: str(p.name),
+            rank: num(p.rank),
+            tMs: e.t_ms,
+            byParticipantId: e.actor_participant_id,
+          }
+        }
         break
       case 'lookup':
         markChecking(state, p, true)

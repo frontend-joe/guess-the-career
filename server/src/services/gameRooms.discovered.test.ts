@@ -132,3 +132,69 @@ test('the review screen says which names the room gave the database', () => {
   const discovered = round.answers.filter((a) => a.discovered).map((a) => a.name)
   assert.deepEqual(discovered, ['Review Test'])
 })
+
+// ── The banner, and the ping ────────────────────────────────────────────────
+//
+// Two different questions, and they used to have the same answer by accident.
+//
+// The BANNER is about the database: somebody named a footballer nobody had
+// ever recorded, and the gold card says so. That is true whether he went
+// second or thirteenth — he exists either way, and the room made him exist.
+// It only ever fired for a discovery that made the board, because the flag
+// travelled on the reshuffle event and the near-miss event did not carry it.
+//
+// The PING is about whether to interrupt somebody. A near miss is a fact
+// about a name; a name ON the board is the thing anybody watching came for.
+// Only that one is worth lighting up the phones of people who are not looking.
+
+const discoveryOf = (room: Parameters<typeof rooms.roomState>[0]) =>
+  rooms.roomState(room).round?.board.discovery ?? null
+
+test('a discovery below the board still lights the banner', () => {
+  const { room, inst } = openRoom('discovered-6@example.com')
+  const tooLate = striker('Banner Test', 5)
+  rooms.reshuffleForPlayer(inst.id, tooLate, norm('Banner Test'), true)
+
+  const found = discoveryOf(room)
+  assert.ok(found, 'a near miss nobody had recorded is still a discovery')
+  assert.equal(found.name, 'Banner Test')
+  // Eleventh: below the ten, which is what made him a near miss. The client
+  // reads the rank against the target to say "just short of the board".
+  assert.ok(found.rank > 10)
+})
+
+test('a near miss we already knew about lights nothing', () => {
+  const { room, inst } = openRoom('discovered-7@example.com')
+  const known = striker('Quiet Test', 5)
+  rooms.reshuffleForPlayer(inst.id, known, norm('Quiet Test'))
+  assert.equal(discoveryOf(room), null)
+})
+
+test('only a discovery that made the board pings the room', async () => {
+  const pinged: { name: string; rank: number; ordered: boolean }[] = []
+  rooms.onPlayerDiscovered((_roomId, name, rank, ordered) => {
+    pinged.push({ name, rank, ordered })
+  })
+
+  const { inst } = openRoom('discovered-8@example.com')
+  // Below the board: the banner fires, four lock screens do not.
+  rooms.reshuffleForPlayer(inst.id, striker('Tail Test', 5), norm('Tail Test'), true)
+  assert.equal(pinged.length, 0)
+
+  // On the board: worth interrupting somebody for.
+  rooms.reshuffleForPlayer(inst.id, striker('Board Test', 55), norm('Board Test'), true)
+  assert.equal(pinged.length, 1)
+  assert.equal(pinged[0].name, 'Board Test')
+  assert.equal(pinged[0].ordered, true)
+  // A placing, not a row id — the ping reads it back as an ordinal, and only
+  // a ranked board has one to read. Where exactly he landed depends on who
+  // else the earlier tests invented, and is not what this is about.
+  assert.ok(pinged[0].rank >= 1 && pinged[0].rank <= 10)
+
+  // And a correction from data the game already had is housekeeping, however
+  // high up the board it lands.
+  rooms.reshuffleForPlayer(inst.id, striker('Housekeeping Test', 95), norm('Housekeeping Test'))
+  assert.equal(pinged.length, 1)
+
+  rooms.onPlayerDiscovered(() => {})
+})
