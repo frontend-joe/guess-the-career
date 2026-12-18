@@ -550,40 +550,24 @@ export function bumpedText(
  * player" is a notification about Joe; the name is the news, so the name opens
  * the line nobody has to read twice.
  *
- * The rank follows it, then whoever said it, in that order: the place is what
- * makes a discovery a result rather than a curiosity. Only on a ranked board —
- * an unordered pool numbers its answers to store them, and reading one of those
- * numbers back as an ordinal tells a man who just went green in the third slot
- * that he came thirty-sixth.
+ * Two facts and no more. The placing and the room both went in and both came
+ * back out: only a discovery that made the board is pushed at all, so the rank
+ * was telling people something they could already assume, and there is one game
+ * running at a time, so the room was never the question. What is left is the
+ * name and who said it, which is the whole of what anybody wants off a lock
+ * screen.
  */
 export function discoveryText(
   /// Null where the room cannot say who — an unseated host, a guess whose
-  /// participant has since left. The sentence drops the credit rather than
+  /// participant has since left. The line drops the credit rather than
   /// crediting "somebody", which reads like a second mystery player.
   who: string | null,
   name: string,
-  rank: number,
-  ordered: boolean,
-  roomName: string | null,
 ): { title: string; body: string } {
-  const where = roomName?.trim() ? ` in ${roomName.trim()}` : ''
-  const place = ordered ? `${ordinal(rank)} on the board` : 'on the board'
-  const said = who?.trim() ? `, named by ${who.trim()}` : ''
+  const said = who?.trim() ? ` — named by ${who.trim()}` : ''
   return {
     title: 'New player discovered',
-    body: `${name} — ${place}${where}${said}`,
-  }
-}
-
-/** 1st, 2nd, 3rd, 4th. English, so the teens are their own rule. */
-function ordinal(n: number): string {
-  const rest = n % 100
-  if (rest >= 11 && rest <= 13) return `${n}th`
-  switch (n % 10) {
-    case 1: return `${n}st`
-    case 2: return `${n}nd`
-    case 3: return `${n}rd`
-    default: return `${n}th`
+    body: `${name}${said}`,
   }
 }
 
@@ -721,10 +705,8 @@ export async function sendDiscovery(
   actor: Actor,
   who: string | null,
   name: string,
-  rank: number,
-  ordered: boolean,
 ): Promise<void> {
-  await fanOut(room.code, actor, discoveryText(who, name, rank, ordered, room.name), 'discovery')
+  await fanOut(room.code, actor, discoveryText(who, name), 'discovery')
 }
 
 /**

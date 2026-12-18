@@ -184,7 +184,11 @@ onPlayerBumped((roomId, bumped, arrival, byParticipantId) => {
 // lights the same banner for everyone watching and sends nothing: the decision
 // about which ones are worth interrupting people for belongs next to the board
 // that knows, and it is made in onPlayerDiscovered.
-onPlayerDiscovered((roomId, name, rank, ordered, byParticipantId) => {
+// The rank and whether the board is ranked still arrive on the hook and are
+// not used: the ping names the player and whoever said it, and nothing else.
+// Left on the hook because the board is the only place that knows them, and
+// the day the wording wants a placing back it must not have to be rediscovered.
+onPlayerDiscovered((roomId, name, _rank, _ordered, byParticipantId) => {
   const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(roomId) as RoomRow | undefined
   if (!room) return
   // Whoever said it, by name where the room knows it — the same credit the
@@ -198,7 +202,7 @@ onPlayerDiscovered((roomId, name, rank, ordered, byParticipantId) => {
         { user_id: number | null; device_id: number | null; display_name: string | null } | undefined
   const actor: Actor = { userId: by?.user_id ?? null, deviceId: by?.device_id ?? null }
 
-  void sendDiscovery(room, actor, by?.display_name ?? null, name, rank, ordered)
+  void sendDiscovery(room, actor, by?.display_name ?? null, name)
     .catch((err: unknown) => console.warn('push: discovery ping failed:', err))
 })
 
