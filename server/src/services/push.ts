@@ -543,17 +543,18 @@ export function bumpedText(
  *
  * The rarest thing that happens in a round, so it gets the one thing a push
  * can do that a banner cannot: reach the phone that is face-down on the arm of
- * the sofa. The name is the title rather than the body, because the name IS
- * the news — "Joe found a new player" is a notification about Joe, and "Enoch
- * Showumni just got discovered" is the thing worth looking up for. Phrased
- * like bumpedText, and for the same reason: the player is the subject of the
- * sentence, because the player is what happened.
+ * the sofa.
  *
- * The rank rides in the body with whoever said it, in that order: the place is
- * what makes a discovery a result rather than a curiosity. Only on a ranked
- * board — an unordered pool numbers its answers to store them, and reading one
- * of those numbers back as an ordinal tells a man who just went green in the
- * third slot that he came thirty-sixth.
+ * Shaped like the gold banner, which has it right: the label says what kind of
+ * moment this is, and then the name lands on its own line. "Joe found a new
+ * player" is a notification about Joe; the name is the news, so the name opens
+ * the line nobody has to read twice.
+ *
+ * The rank follows it, then whoever said it, in that order: the place is what
+ * makes a discovery a result rather than a curiosity. Only on a ranked board —
+ * an unordered pool numbers its answers to store them, and reading one of those
+ * numbers back as an ordinal tells a man who just went green in the third slot
+ * that he came thirty-sixth.
  */
 export function discoveryText(
   /// Null where the room cannot say who — an unseated host, a guess whose
@@ -567,10 +568,10 @@ export function discoveryText(
 ): { title: string; body: string } {
   const where = roomName?.trim() ? ` in ${roomName.trim()}` : ''
   const place = ordered ? `${ordinal(rank)} on the board` : 'on the board'
-  const said = who?.trim() ? `${who.trim()} named ` : 'Somebody named '
+  const said = who?.trim() ? `, named by ${who.trim()}` : ''
   return {
-    title: `${name} just got discovered`,
-    body: `${said}a footballer the game had never heard of — ${place}${where}`,
+    title: 'New player discovered',
+    body: `${name} — ${place}${where}${said}`,
   }
 }
 

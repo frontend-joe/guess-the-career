@@ -619,20 +619,17 @@ test('an unnamed room says nothing about where it happened', () => {
 
 const { discoveryText } = await import('./push.ts')
 
-test('the discovered name leads, and the placing follows it', () => {
+test('the label is the title and the name opens the line under it', () => {
   const t = discoveryText('Mo', 'Chris Birchall', 3, true, 'The Kitchen')
-  assert.equal(t.title, 'Chris Birchall just got discovered')
-  assert.equal(
-    t.body,
-    'Mo named a footballer the game had never heard of — 3rd on the board in The Kitchen',
-  )
+  assert.equal(t.title, 'New player discovered')
+  assert.equal(t.body, 'Chris Birchall — 3rd on the board in The Kitchen, named by Mo')
 })
 
 test('an unordered pool is not given an ordinal', () => {
   // A rank there is a row id, and reading it back as a placing told a man who
   // had just gone green in the third slot that he came thirty-sixth.
   const t = discoveryText('Mo', 'Freddie Woodman', 36, false, null)
-  assert.equal(t.body, 'Mo named a footballer the game had never heard of — on the board')
+  assert.equal(t.body, 'Freddie Woodman — on the board, named by Mo')
 })
 
 test('the teens are their own rule', () => {
@@ -641,7 +638,7 @@ test('the teens are their own rule', () => {
   assert.match(discoveryText('Mo', 'X', 2, true, null).body, /2nd on the board/)
 })
 
-test('a discovery nobody can be credited with still gets its sentence', () => {
+test('a discovery nobody can be credited with drops the credit, not the name', () => {
   const t = discoveryText(null, 'Chris Birchall', 3, true, '   ')
-  assert.equal(t.body, 'Somebody named a footballer the game had never heard of — 3rd on the board')
+  assert.equal(t.body, 'Chris Birchall — 3rd on the board')
 })
