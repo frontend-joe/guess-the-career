@@ -2593,6 +2593,9 @@ function placeOnUnorderedBoard(
   const clueFor = clueWriter(inst.type, params, ids)
   const surnames = surnamesForFootballers(ids)
 
+  // Read back outside the transaction, so a ping is never sent for a write
+  // that then rolled back.
+  let completed = false
   const rank = sqlite.transaction(() => {
     const { next } = sqlite
       .prepare('SELECT COALESCE(MAX(rank), 0) + 1 AS next FROM game_round_answers WHERE instance_id = ?')
@@ -2652,6 +2655,7 @@ function placeOnUnorderedBoard(
     if (revealed.length >= inst.target) {
       sqlite.prepare("UPDATE game_round_instances SET status = 'complete', ended_at_ms = ? WHERE id = ?").run(tMs, instanceId)
       appendEvent(instanceId, tMs, 'round_end', null, { reason: 'complete', found: inst.target, target: inst.target })
+      completed = true
     }
 
     bumpVersion(inst.room_id)
@@ -2663,6 +2667,10 @@ function placeOnUnorderedBoard(
   if (discovered) {
     playerDiscovered?.(inst.room_id, answer.name, rank, false, guesser?.participant_id ?? null)
   }
+
+  // And the round ending, which happened with nobody's request in flight to
+  // say so. See onRoundCompleted.
+  if (completed) roundCompleted?.(inst.room_id, guesser?.participant_id ?? null)
 
   return {
     belongs: true,
@@ -2882,6 +2890,10 @@ export function reshuffleForPlayer(
   // goals" and told he was wrong.
   if (!inst.ordered) return placeOnUnorderedBoard(inst, fresh[newIndex], rawNorm, discovered)
 
+  // Read back outside the transaction, so a ping is never sent for a write
+  // that then rolled back. See onRoundCompleted.
+  let completed = false
+
   const current = sqlite
     .prepare('SELECT footballer_id, name, on_board, found_at_ms, found_by_participant_id FROM game_round_answers WHERE instance_id = ? AND found_at_ms IS NOT NULL')
     .all(instanceId) as {
@@ -3081,6 +3093,7 @@ export function reshuffleForPlayer(
     if (remaining.n === 0) {
       sqlite.prepare("UPDATE game_round_instances SET status = 'complete', ended_at_ms = ? WHERE id = ?").run(tMs, instanceId)
       appendEvent(instanceId, tMs, 'round_end', null, { reason: 'complete', found: inst.target, target: inst.target })
+      completed = true
     }
 
     bumpVersion(inst.room_id)
@@ -3107,6 +3120,10 @@ export function reshuffleForPlayer(
   if (discovered) {
     playerDiscovered?.(inst.room_id, landed.name, newIndex + 1, true, guesser?.participant_id ?? null)
   }
+
+  // And the round ending, which happened with nobody's request in flight to
+  // say so. See onRoundCompleted.
+  if (completed) roundCompleted?.(inst.room_id, guesser?.participant_id ?? null)
 
   return {
     belongs: true,
@@ -3172,6 +3189,26 @@ export function onPlayerDiscovered(
   ) => void,
 ): void {
   playerDiscovered = fn
+}
+
+/**
+ * The last slot was filled by a late arrival, so the round is over.
+ *
+ * The guess route announces its own completions, and does not need this: it
+ * knows the board filled because the guess that filled it said so. But a name
+ * the database had never heard of is queued for a Wikipedia lookup and comes
+ * back SECONDS LATER, after the request has already answered — and when that
+ * arrival is the tenth answer, the round ended with nobody's request in flight
+ * to say so. Everyone watching saw the board fill; every phone that was face
+ * down heard nothing, which is exactly the case the ping exists for.
+ *
+ * Only from here, never from submitGuess, or a round would be announced twice.
+ */
+let roundCompleted: ((roomId: number, byParticipantId: number | null) => void) | null = null
+export function onRoundCompleted(
+  fn: (roomId: number, byParticipantId: number | null) => void,
+): void {
+  roundCompleted = fn
 }
 
 // ── Giving up ───────────────────────────────────────────────────────────────

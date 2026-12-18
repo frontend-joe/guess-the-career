@@ -470,6 +470,21 @@ test('a finished round names whoever finished it and carries the code', () => {
   )
 })
 
+test('a completion nobody can be credited with still says the round is over', () => {
+  // The background lookup can fill the last slot seconds after the request
+  // that caused it has answered, and a guess whose participant has left the
+  // room has no name to give. The round still finished; it is simply said
+  // without a subject, rather than opening with a space.
+  assert.equal(
+    completeText({ code: 'ABC123', hostName: '', roomName: 'Friday night' }).title,
+    'The round is finished in Friday night',
+  )
+  assert.equal(
+    completeText({ code: 'ABC123', hostName: '   ', roomName: null }).title,
+    'The round is finished',
+  )
+})
+
 // ── Why a phone is silent ───────────────────────────────────────────────────
 //
 // The failure that took three weeks to find: four iPhones that had

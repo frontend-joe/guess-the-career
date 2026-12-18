@@ -595,10 +595,21 @@ export function lastSlotText(roomName: string | null): { title: string; body: st
  * ping of the round and in practice the warning shot for the next.
  */
 export function completeText(invite: Invite): { title: string; body: string } {
+  // A completion the room cannot credit to anybody. The background lookup can
+  // fill the last slot seconds after the request that caused it has answered,
+  // and a guess whose participant has since left the room has no name to give
+  // — which used to open the sentence with a space. The round still finished,
+  // so it is still said; it is simply said without a subject.
+  const who = invite.hostName.trim()
+  const where = invite.roomName?.trim()
+  if (!who) {
+    return {
+      title: where ? `The round is finished in ${where}` : 'The round is finished',
+      body: `Tap to see the board — code ${invite.code}`,
+    }
+  }
   return {
-    title: invite.roomName?.trim()
-      ? `${invite.hostName} finished the round in ${invite.roomName.trim()}`
-      : `${invite.hostName} finished the round`,
+    title: where ? `${who} finished the round in ${where}` : `${who} finished the round`,
     body: `Tap to see the board — code ${invite.code}`,
   }
 }

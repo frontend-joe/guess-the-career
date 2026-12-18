@@ -23,6 +23,7 @@ import {
   onRoomChanged,
   onPlayerBumped,
   onPlayerDiscovered,
+  onRoundCompleted,
   participantsOf,
   postMessage,
   removeParticipant,
@@ -53,6 +54,7 @@ import {
   sendSweep,
   sendBumped,
   sendDiscovery,
+  hostActor,
   sendPlayerReturned,
   sendRoomResumed,
   sendRoundComplete,
@@ -204,6 +206,39 @@ onPlayerDiscovered((roomId, name, _rank, _ordered, byParticipantId) => {
 
   void sendDiscovery(room, actor, by?.display_name ?? null, name)
     .catch((err: unknown) => console.warn('push: discovery ping failed:', err))
+})
+
+// The last slot was filled by a late arrival, so the round is over and no
+// request was in flight to say so.
+//
+// The guess route announces its own completions a few lines below; this is the
+// one path it could never cover. A name the database had never heard of is
+// queued for Wikipedia and comes back seconds after the reply has gone, and
+// when that arrival is the tenth answer the board filled itself in silence —
+// which is exactly the phone-face-down case the ping exists for.
+//
+// Hooked for the same reason the bumped and discovery pings are: the service
+// must be able to say this without importing the push stack.
+onRoundCompleted((roomId, byParticipantId) => {
+  const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(roomId) as RoomRow | undefined
+  if (!room) return
+  // Whoever filled the last slot, excluded and credited — the same two uses
+  // notifyIfComplete makes of them, and the same fallback when the room
+  // cannot say who: the host's name, which is whose game it is.
+  const by = byParticipantId == null
+    ? null
+    : sqlite
+        .prepare('SELECT user_id, device_id, display_name FROM game_participants WHERE id = ?')
+        .get(byParticipantId) as
+        { user_id: number | null; device_id: number | null; display_name: string | null } | undefined
+  const actor: Actor = by
+    ? { userId: by.user_id, deviceId: by.device_id }
+    : hostActor(room.host_user_id)
+
+  void sendRoundComplete(
+    { code: room.code, hostName: by?.display_name ?? '', roomName: room.name },
+    actor,
+  ).catch((err: unknown) => console.warn('push: complete ping failed:', err))
 })
 
 function announce(code: string, kind: string): void {

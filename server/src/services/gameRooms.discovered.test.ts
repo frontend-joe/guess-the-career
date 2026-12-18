@@ -198,3 +198,54 @@ test('only a discovery that made the board pings the room', async () => {
 
   rooms.onPlayerDiscovered(() => {})
 })
+
+// ── The round that ended with nobody's request in flight ────────────────────
+//
+// The guess route announces its own completions: the guess that filled the
+// board said so, in the reply. The one case it could never cover is this one —
+// a name the database had never heard of is queued for Wikipedia and comes back
+// SECONDS AFTER the reply has gone, and when that arrival is the tenth answer
+// the round ended with no request to answer. Everybody watching saw the board
+// fill; every phone that was face down heard nothing.
+
+test('a late arrival that fills the last slot says the round is over', () => {
+  const completions: (number | null)[] = []
+  rooms.onRoundCompleted((_roomId, byParticipantId) => { completions.push(byParticipantId) })
+
+  const { host, inst } = openRoom('discovered-9@example.com')
+  // Nine of the frozen ten, read off the board itself rather than assumed:
+  // every test above invents another striker, so which names this round froze
+  // depends on who came before it.
+  const board = sqlite
+    .prepare('SELECT name FROM game_round_answers WHERE instance_id = ? AND on_board = 1 ORDER BY rank')
+    .all(inst.id) as { name: string }[]
+  board.slice(0, 9).forEach((a, i) => rooms.submitGuess(inst.id, host, `g${i}`, a.name))
+  assert.equal(completions.length, 0, 'nine answers is not a finished round')
+
+  // And the tenth slot is settled by the lookup rather than by a guess: a
+  // stranger with more goals than anybody takes first place, which pushes the
+  // one name still missing off the bottom. Nothing on the board is unfound any
+  // more, so the round is over — and the request that caused it answered
+  // seconds ago.
+  const late = striker('Late Test', 500)
+  rooms.reshuffleForPlayer(inst.id, late, norm('Late Test'), true)
+
+  assert.equal(completions.length, 1)
+  assert.equal(
+    (sqlite.prepare('SELECT status FROM game_round_instances WHERE id = ?').get(inst.id) as { status: string }).status,
+    'complete',
+  )
+
+  rooms.onRoundCompleted(() => {})
+})
+
+test('a late arrival that leaves slots open says nothing', () => {
+  const completions: number[] = []
+  rooms.onRoundCompleted(() => { completions.push(1) })
+
+  const { inst } = openRoom('discovered-10@example.com')
+  rooms.reshuffleForPlayer(inst.id, striker('Early Test', 72), norm('Early Test'), true)
+  assert.equal(completions.length, 0)
+
+  rooms.onRoundCompleted(() => {})
+})
