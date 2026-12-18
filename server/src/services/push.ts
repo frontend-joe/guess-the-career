@@ -544,8 +544,10 @@ export function bumpedText(
  * The rarest thing that happens in a round, so it gets the one thing a push
  * can do that a banner cannot: reach the phone that is face-down on the arm of
  * the sofa. The name is the title rather than the body, because the name IS
- * the news — "Joe found a new player" is a notification about Joe, and "Chris
- * Birchall was not in the game until now" is the thing worth looking up for.
+ * the news — "Joe found a new player" is a notification about Joe, and "Enoch
+ * Showumni just got discovered" is the thing worth looking up for. Phrased
+ * like bumpedText, and for the same reason: the player is the subject of the
+ * sentence, because the player is what happened.
  *
  * The rank rides in the body with whoever said it, in that order: the place is
  * what makes a discovery a result rather than a curiosity. Only on a ranked
@@ -567,7 +569,7 @@ export function discoveryText(
   const place = ordered ? `${ordinal(rank)} on the board` : 'on the board'
   const said = who?.trim() ? `${who.trim()} named ` : 'Somebody named '
   return {
-    title: `New player discovered: ${name}`,
+    title: `${name} just got discovered`,
     body: `${said}a footballer the game had never heard of — ${place}${where}`,
   }
 }

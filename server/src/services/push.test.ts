@@ -621,7 +621,7 @@ const { discoveryText } = await import('./push.ts')
 
 test('the discovered name leads, and the placing follows it', () => {
   const t = discoveryText('Mo', 'Chris Birchall', 3, true, 'The Kitchen')
-  assert.equal(t.title, 'New player discovered: Chris Birchall')
+  assert.equal(t.title, 'Chris Birchall just got discovered')
   assert.equal(
     t.body,
     'Mo named a footballer the game had never heard of — 3rd on the board in The Kitchen',
