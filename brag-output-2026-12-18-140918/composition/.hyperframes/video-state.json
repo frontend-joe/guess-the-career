@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "historyId": "5608f6fd-a2e5-4971-af7a-9424d7b1640e",
+  "currentRevision": "4223d897-6d75-40ee-92cc-1d19c139eda1",
+  "pendingChanges": false,
+  "files": {
+    "assets/fonts/russo-400.woff2": {
+      "hash": "8a6b754cd3bc5ad2bf0d0308bbd9c1b7f6b4ecdd915982ffedf50ed18fed4a46",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/8a/8a6b754cd3bc5ad2bf0d0308bbd9c1b7f6b4ecdd915982ffedf50ed18fed4a46"
+    },
+    "assets/music/happy-beats-business-moves-vol-9-by-ende-dot-app.music-cues.json": {
+      "hash": "369e3a91c96cbcbb504757dee8b2835793dac3396499b69e79db69f9f3d811b4",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/36/369e3a91c96cbcbb504757dee8b2835793dac3396499b69e79db69f9f3d811b4"
+    },
+    "assets/sfx/correct.ogg": {
+      "hash": "d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/d2/d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710"
+    },
+    "assets/sfx/discovery.ogg": {
+      "hash": "d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/d2/d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710"
+    },
+    "assets/sfx/hit.ogg": {
+      "hash": "e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/e0/e07045693e4a2b3d165c424e3dab4c781d9ff8880a386880ac89a51315d7f831"
+    },
+    "assets/sfx/tick.ogg": {
+      "hash": "d0bc0fcba496d73df1da8c145e5330df75f87ab5a4f33a9b71461b006b5c338e",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/d0/d0bc0fcba496d73df1da8c145e5330df75f87ab5a4f33a9b71461b006b5c338e"
+    },
+    "assets/sfx/tile.ogg": {
+      "hash": "05e513fbd42829060eb37855f8c3866722ec5c39a8937c9bfde518cc609effa2",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/05/05e513fbd42829060eb37855f8c3866722ec5c39a8937c9bfde518cc609effa2"
+    },
+    "assets/sfx/whoosh.ogg": {
+      "hash": "d0bc0fcba496d73df1da8c145e5330df75f87ab5a4f33a9b71461b006b5c338e",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/d0/d0bc0fcba496d73df1da8c145e5330df75f87ab5a4f33a9b71461b006b5c338e"
+    },
+    "build.py": {
+      "hash": "8e976efae0a8ba5d1685e33a882e939a7ccb6c4444fe383334859ef78210a209",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/8e/8e976efae0a8ba5d1685e33a882e939a7ccb6c4444fe383334859ef78210a209"
+    },
+    "index.html": {
+      "hash": "8eee649056d665c23aec50afdbdd8f2f94f6d92fe9627fc4b916613f1cd255e6",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/8e/8eee649056d665c23aec50afdbdd8f2f94f6d92fe9627fc4b916613f1cd255e6"
+    },
+    "assets/music/happy-beats-business-moves-vol-9-by-ende-dot-app.mp3": {
+      "hash": "f5793597e520aa8fa9cce91086816fc1e15e3aac0128bcf375df51ba70c0dc63",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/f5/f5793597e520aa8fa9cce91086816fc1e15e3aac0128bcf375df51ba70c0dc63"
+    },
+    "hyperframes.json": {
+      "hash": "3af6ecb4d7f8c0cf28a50880f71291f27406c4548e5db2ea2d57430abd99e0e1",
+      "content": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/3a/3af6ecb4d7f8c0cf28a50880f71291f27406c4548e5db2ea2d57430abd99e0e1"
+    }
+  },
+  "revisions": {
+    "fcc38eee-6d1c-4d4e-b09a-87ebf664f701": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797603311091,
+      "endedAt": 1797603311330,
+      "files": {
+        "build.py": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/15/15f7cfe12fe85c7300c6f8852be2837ecb3a39c3c3c03332ea4c8437acd51514",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/a4/a46091d0a25f6cd89f27c74190b9c8e12e1478ef13fb9ee7a951c7c4c5fd8cfc"
+        },
+        "index.html": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/a0/a03f9c99b1e5e3de6a8bad14f54f8cc21a37d2ae0e852c1c0385e7d55f4c7967",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/c7/c78c043d64ba6493d43a752ac272922da0fc40622d7e2837f950ec59f547df4f"
+        }
+      }
+    },
+    "9a9c9885-bed3-4a59-bd0d-4cb492d08c44": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797603338684,
+      "endedAt": 1797603338732,
+      "files": {
+        "build.py": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/a4/a46091d0a25f6cd89f27c74190b9c8e12e1478ef13fb9ee7a951c7c4c5fd8cfc",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/c0/c0fdce9381b94d1a63370d7ac31f54349f498a15ee902287379598eb16bfdade"
+        },
+        "index.html": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/c7/c78c043d64ba6493d43a752ac272922da0fc40622d7e2837f950ec59f547df4f",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/f2/f247083db3e98eb45f9c91bb4ce916cc1e36de03e6e10c80f6feebfa7342221d"
+        }
+      }
+    },
+    "7f68afe0-cfe1-407a-bbb9-9adec4c63ca5": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797603363328,
+      "endedAt": 1797603363331,
+      "files": {
+        "build.py": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/c0/c0fdce9381b94d1a63370d7ac31f54349f498a15ee902287379598eb16bfdade",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/5f/5ff59d7efb030cb16addb39efc1bc139279c63a6f9c700b1ff9008aef0812987"
+        },
+        "index.html": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/f2/f247083db3e98eb45f9c91bb4ce916cc1e36de03e6e10c80f6feebfa7342221d",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/c0/c0e55ea23b1f91c08a68b4c6adfdc54a430e8b07fc9b5eec82ffaca1d0fb3677"
+        }
+      }
+    },
+    "02e33584-ae0d-4f2a-b399-36fff9516404": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797603375682,
+      "endedAt": 1797603375683,
+      "files": {
+        "hyperframes.json": {
+          "before": null,
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/3a/3af6ecb4d7f8c0cf28a50880f71291f27406c4548e5db2ea2d57430abd99e0e1"
+        }
+      }
+    },
+    "4223d897-6d75-40ee-92cc-1d19c139eda1": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797603457265,
+      "endedAt": 1797603457268,
+      "files": {
+        "build.py": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/5f/5ff59d7efb030cb16addb39efc1bc139279c63a6f9c700b1ff9008aef0812987",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/8e/8e976efae0a8ba5d1685e33a882e939a7ccb6c4444fe383334859ef78210a209"
+        },
+        "index.html": {
+          "before": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/c0/c0e55ea23b1f91c08a68b4c6adfdc54a430e8b07fc9b5eec82ffaca1d0fb3677",
+          "after": "/Users/joeharrison/.cache/hyperframes/history/5608f6fd-a2e5-4971-af7a-9424d7b1640e/blobs/8e/8eee649056d665c23aec50afdbdd8f2f94f6d92fe9627fc4b916613f1cd255e6"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": {
+      "revision": "4223d897-6d75-40ee-92cc-1d19c139eda1",
+      "id": "83cec313-36f5-4217-a841-90ab9992ac59"
+    },
+    "revisions": {
+      "fcc38eee-6d1c-4d4e-b09a-87ebf664f701": [
+        {
+          "id": "c9fc684b-73e9-44e7-b4ef-6264c129ed1d",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797603315962,
+          "contentHash": "37331c82955415193b704438befc18c3dce6e709704f7c718ce2dd05b1facc3e",
+          "revision": "fcc38eee-6d1c-4d4e-b09a-87ebf664f701",
+          "inputFingerprint": "a5d3756c2bab2895270e3171da90a4b7e82fc5a3d1391f6c05b49b42a345f990",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "3dcc49f8-1daa-4dc2-965d-0c0888bfa61a"
+        }
+      ],
+      "9a9c9885-bed3-4a59-bd0d-4cb492d08c44": [
+        {
+          "id": "4343574e-6885-4f79-84d7-1d57602446ff",
+          "scope": "project",
+          "metadata": {
+            "ok": false,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797603342293,
+          "contentHash": "f72768e5cd6896669ececf691957ccaed673de50fdfc03cbed7f9750e9bfe9a3",
+          "revision": "9a9c9885-bed3-4a59-bd0d-4cb492d08c44",
+          "inputFingerprint": "5359f1726a06326d58c8904906ded3f6dd06c5d907fe2283f95681fbde53c091",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "3dcc49f8-1daa-4dc2-965d-0c0888bfa61a"
+        }
+      ],
+      "7f68afe0-cfe1-407a-bbb9-9adec4c63ca5": [
+        {
+          "id": "babfed3c-8c63-49d8-8ea6-8c866fa63a96",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797603366807,
+          "contentHash": "d2a33c6c9d66690475c67c82146fd03c3ab39b03a2e977ecfe97bc4cc1ff42bb",
+          "revision": "7f68afe0-cfe1-407a-bbb9-9adec4c63ca5",
+          "inputFingerprint": "9bdf785f81269b6e34d0edecd9dd608c57ead1503cb346e0f0edbecdeeb242bf",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "3dcc49f8-1daa-4dc2-965d-0c0888bfa61a"
+        }
+      ],
+      "4223d897-6d75-40ee-92cc-1d19c139eda1": [
+        {
+          "id": "83cec313-36f5-4217-a841-90ab9992ac59",
+          "scope": "project",
+          "report": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-18-140918/composition/.hyperframes/artifacts/checks/83cec313-36f5-4217-a841-90ab9992ac59.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797603460691,
+          "contentHash": "d2a33c6c9d66690475c67c82146fd03c3ab39b03a2e977ecfe97bc4cc1ff42bb",
+          "revision": "4223d897-6d75-40ee-92cc-1d19c139eda1",
+          "inputFingerprint": "6bb48878f32b32331020a5755a1dd140538a76e03b89bc12156bd34f7f87eac2",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ]
+    },
+    "unversioned": [
+      {
+        "id": "4f461908-4e73-41de-9d6f-cba3e64b952b",
+        "scope": "project",
+        "report": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-18-140918/composition/.hyperframes/artifacts/checks/4f461908-4e73-41de-9d6f-cba3e64b952b.json",
+        "metadata": {
+          "ok": false,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797603223490,
+        "contentHash": "ba0a04c596101cb891ed2bc536f32d40a8ab7d88593e594f3e59694fed488051",
+        "revision": null,
+        "inputFingerprint": "842fa60c7931ba07644977e522f80e9e82ec30b08a3922a23b07370bf280dd44",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "id": "bbff1162-afee-4dd9-8db3-e0d06a8edd9f",
+        "scope": "project",
+        "report": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-18-140918/composition/.hyperframes/artifacts/checks/bbff1162-afee-4dd9-8db3-e0d06a8edd9f.json",
+        "metadata": {
+          "ok": false,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797603231261,
+        "contentHash": "ba0a04c596101cb891ed2bc536f32d40a8ab7d88593e594f3e59694fed488051",
+        "revision": null,
+        "inputFingerprint": "842fa60c7931ba07644977e522f80e9e82ec30b08a3922a23b07370bf280dd44",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "id": "752d75c8-8c85-4820-9c98-a1f5e5c814f4",
+        "scope": "project",
+        "report": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-18-140918/composition/.hyperframes/artifacts/checks/752d75c8-8c85-4820-9c98-a1f5e5c814f4.json",
+        "metadata": {
+          "ok": false,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797603238956,
+        "contentHash": "ba0a04c596101cb891ed2bc536f32d40a8ab7d88593e594f3e59694fed488051",
+        "revision": null,
+        "inputFingerprint": "842fa60c7931ba07644977e522f80e9e82ec30b08a3922a23b07370bf280dd44",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "b74683ad-0911-4b5d-bc15-5d64986a5e40",
+      "completedAt": 1797603514519,
+      "output": "/Users/joeharrison/source/guess-the-career/brag-output-2026-12-18-140918/brag.mp4",
+      "status": "completed",
+      "revision": "4223d897-6d75-40ee-92cc-1d19c139eda1"
+    },
+    "retainedRevisions": [
+      "4223d897-6d75-40ee-92cc-1d19c139eda1",
+      "02e33584-ae0d-4f2a-b399-36fff9516404"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

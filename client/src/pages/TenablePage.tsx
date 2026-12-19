@@ -335,6 +335,20 @@ export function TenablePage() {
     // one slot, because "Andy Cole" carries a first name the other two
     // contradict. Free text only — tapping a suggestion names one player.
     // In step with sweepAnswers() in the server's gameRooms.ts.
+    // "Johnson" at a board of ten Johnsons matches every one of them, and the
+    // sweep below would hand over the whole round for the word printed at the
+    // top of it. The sweep is right when it takes the Coles out of a board of
+    // C surnames; here the Coles ARE the board. In step with the server, which
+    // refuses the same word in submitGuess and in /verify.
+    if (!picked && round.ownName && norm(name) === norm(round.ownName)) {
+      if (flashTimer.current) clearTimeout(flashTimer.current)
+      setFlash({ text: `"${round.ownName}" is the question — name one of them`, near: false })
+      flashTimer.current = setTimeout(() => setFlash(null), 2600)
+      const w = new Set(wrong[key] ?? new Set<string>()).add(norm(name))
+      setWrong(p => ({ ...p, [key]: w }))
+      persist(key, foundSet, w)
+      return
+    }
     const swept = picked
       ? []
       : answers.filter(

@@ -11,6 +11,7 @@ import {
   impliedCluesFor,
   clueFieldsFor,
   isOrdered,
+  roundOwnName,
   surnamesForFootballers,
   titleFor,
   uniqueNationality,
@@ -817,6 +818,35 @@ function pickAnswer(
 
 // Every open slot the guess names, not just the first of them.
 //
+/**
+ * The guess is the question, word for word.
+ *
+ * "Footballers named Johnson" is a board of ten Johnsons, so shouting
+ * "Johnson" at it names every one of them, and the sweep below — which exists
+ * so that "Cole" at a board of Coles takes the Coles — handed over nine slots
+ * for a word printed at the top of the screen.
+ *
+ * The sweep is still right everywhere else. On a board of C surnames the
+ * Coles are a crowd somebody picked out of a wider field; here they are the
+ * entire field, and the word distinguishes nobody from anybody. So it is a
+ * miss, and it is scored here rather than inside sweepAnswers: letting it
+ * take one slot would be just as unearned, only quieter, and the player would
+ * never learn why the other nine did not come.
+ *
+ * Only the two name rounds can be answered with their own question. They keep
+ * the name under different param keys for reasons of history — see
+ * NAMED_IN_LEAGUE and NAMED_IN_CAREER in tenable.ts.
+ */
+function namesTheWholeRound(type: string, paramsJson: string, raw: string): boolean {
+  let asked: string | null
+  try {
+    asked = roundOwnName(type, JSON.parse(paramsJson) as Record<string, string>)
+  } catch {
+    return false
+  }
+  return asked != null && norm(raw) === norm(asked)
+}
+
 // A board of Premier League surnames starting C has Andy Cole, Ashley Cole
 // and Joe Cole on it, and "Cole" filled one of them per guess — so you typed
 // the same word three times for three answers you had plainly already got.
@@ -1149,7 +1179,13 @@ export function submitGuess(
   // what is already up there, so the reading has to know before it is made.
   const perNation = category === 'football' && uniqueNationality(inst.type)
   const claimed = perNation ? claimedNations(instanceId) : null
-  const match = pickAnswer(raw, answers, category, claimed)
+  // Decided before the answer is picked, because a guess that is the round's
+  // own name reaches every answer on the board. See namesTheWholeRound. It is
+  // a miss, and a miss that must not go on to be looked up: the word is not an
+  // unrecognised player, it is the question, and the three things football
+  // does for a name it does not know would each find a Johnson and act on him.
+  const ownName = namesTheWholeRound(inst.type, inst.params_json, raw)
+  const match = ownName ? null : pickAnswer(raw, answers, category, claimed)
   let verdict: Verdict
   if (!match) verdict = 'miss'
   else if (!match.on_board) verdict = 'near'
@@ -1291,7 +1327,7 @@ export function submitGuess(
     // An unrecognised name is parked for review, and looked up in the
     // background once the answer has already gone back — see
     // learnUnknownName, which is fired after this transaction commits.
-    if (verdict === 'miss' && category === 'football') {
+    if (verdict === 'miss' && category === 'football' && !ownName) {
       sqlite
         .prepare(
           `INSERT INTO game_guess_reviews (instance_id, raw, raw_norm) VALUES (?, ?, ?)
@@ -1308,7 +1344,7 @@ export function submitGuess(
     .get(instanceId) as { status: string }
 
   const named =
-    match || category !== 'football'
+    match || ownName || category !== 'football'
       ? { reported: null, fitting: null }
       : knownForRound(instanceId, raw)
   // The one the round means, and the only one worth acting on: putting him on
@@ -1316,7 +1352,7 @@ export function submitGuess(
   const known = named.fitting
   let checking = false
 
-  if (verdict === 'miss' && category === 'football') {
+  if (verdict === 'miss' && category === 'football' && !ownName) {
     if (known == null) {
       // Nobody has heard of them. Look them up on its own, in the background,
       // after this answer has gone back — nothing waits on Wikipedia.

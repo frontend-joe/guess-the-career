@@ -5,6 +5,7 @@ import { sqlite } from "../db/client.ts";
 import { dbFootballerByName, resolveOrCreateFootballer } from "../services/playerImport.ts";
 import { replaceCareerStatistics } from "../services/footballers.ts";
 import { scrapeWikipedia } from "../services/scraper.ts";
+import { norm } from "../services/nameMatch.ts";
 import {
   TENABLE_TYPES,
   TENABLE_CATEGORIES,
@@ -15,6 +16,7 @@ import {
   getType,
   difficultyOf,
   isOrdered,
+  roundOwnName,
   titleFor,
   rankOf,
   cluesForFootballers,
@@ -618,6 +620,14 @@ tenableRouter.post(
 
     const params = JSON.parse(round.params) as Record<string, string>;
     const metric = asMetric(round.metric);
+
+    // The question typed back as an answer. On a board of ten Johnsons the
+    // word "Johnson" fits every one of them and tells them apart from none,
+    // so it is not a player to go and look up — refused here as well as in
+    // the multiplayer game, because the solo game comes through this door.
+    const own = roundOwnName(round.type, params);
+    if (own && norm(name) === norm(own)) return c.json({ valid: false, reason: "names_the_round" });
+
     const clubHint = params.club ?? params.clubA ?? "";
 
     let fid: number | null = null;
@@ -709,6 +719,9 @@ tenableRouter.get("/schedule/rounds", (c) => {
       ordered: isOrdered(r.type, JSON.parse(r.params)),
       target: ROUND_SIZE,
       answerCount: r.answer_count,
+      // So the solo game can refuse it before it ever asks the server. See
+      // roundOwnName.
+      ownName: roundOwnName(r.type, JSON.parse(r.params)),
     })),
   );
 });

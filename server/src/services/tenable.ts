@@ -2557,6 +2557,25 @@ export function difficultyOf(answerCount: number): Difficulty {
   return "medium";
 }
 
+/**
+ * The name a round's own question is about, when the question is a name.
+ *
+ * Two round types print a name at the top of the board and fill it with
+ * people who share that name, which means the question can be typed in as an
+ * answer — and it reaches every player on the board at once. Everything that
+ * has to refuse that guess asks here, so the multiplayer game, the solo web
+ * game and the verify endpoint cannot drift apart about which word it is.
+ *
+ * The two types keep it under different param keys for reasons of history:
+ * see NAMED_IN_LEAGUE and NAMED_IN_CAREER.
+ */
+export function roundOwnName(type: string, params: Record<string, string>): string | null {
+  const key = type === "surname" ? "surname" : type === "first-name" ? "firstName" : null;
+  if (!key) return null;
+  const asked = params[key];
+  return typeof asked === "string" && asked.trim() !== "" ? asked : null;
+}
+
 export function isOrdered(slug: string, params?: Record<string, string>): boolean {
   const t = getType(slug);
   if (!t) return true;

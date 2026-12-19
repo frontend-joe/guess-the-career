@@ -79,6 +79,12 @@ export interface TenablePlayRound {
   ordered: boolean
   target: number
   answerCount: number
+  /**
+   * The name this round's question is about, when the question is a name.
+   * Typing it back is not an answer: it fits every player on the board and
+   * tells them apart from none. See roundOwnName on the server.
+   */
+  ownName: string | null
 }
 
 export interface TenableRoundAnswers {
