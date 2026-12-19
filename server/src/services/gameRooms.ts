@@ -1543,7 +1543,7 @@ export interface HintResult {
 // The clues this round is currently showing, folded from the event log the
 // same way every client folds it. Reading the hint events directly would miss
 // the corrections a board reshuffle writes into them.
-function foldedHints(inst: InstanceRow): TakenHint[] {
+function foldOf(inst: InstanceRow) {
   const events = sqlite
     .prepare('SELECT seq, t_ms, type, actor_participant_id, payload FROM game_events WHERE instance_id = ? ORDER BY t_ms, seq')
     .all(inst.id) as ReplayEvent[]
@@ -1554,7 +1554,21 @@ function foldedHints(inst: InstanceRow): TakenHint[] {
     category: categoryOf(inst.type),
     metric: inst.metric,
     impliedClues: JSON.parse(inst.implied_clues),
-  }).hints
+  })
+}
+
+function foldedHints(inst: InstanceRow): TakenHint[] {
+  return foldOf(inst).hints
+}
+
+/** The half of an answer row a clue is read off. */
+interface AnswerClue {
+  rank: number
+  on_board: number
+  clue_json: string | null
+  found_at_ms: number | null
+  footballer_id: number | null
+  nationality: string | null
 }
 
 export function takeHint(instanceId: number, participant: ParticipantRow, rank: number): HintResult {
@@ -1566,21 +1580,75 @@ export function takeHint(instanceId: number, participant: ParticipantRow, rank: 
   if (participant.role !== 'host') throw new RoomError('Only the host can take a clue', 403)
   if (inst.status !== 'live') throw new RoomError(`That round is ${inst.status}`, 409)
 
-  // On an unordered round the slot you held is not an answer — the board
-  // fills from the top as people are named — so the clue is about whoever is
-  // still missing rather than about rank N of a squad list.
-  const answer = (inst.ordered
-    ? sqlite
-        .prepare('SELECT rank, on_board, clue_json, found_at_ms, footballer_id FROM game_round_answers WHERE instance_id = ? AND rank = ?')
-        .get(instanceId, rank)
-    : sqlite
+  const fold = foldOf(inst)
+
+  // WHO the clue is about and WHICH ROW it is shown on. On a ranked board
+  // they are the same number, and that is the only reason they were ever one.
+  //
+  // An unordered board — "name any ten of this squad" — has no rank to hold.
+  // Its rows fill from the top in the order people are named, and its answers
+  // are a frozen pool that can be seventy-nine deep, so the Nth row is not the
+  // Nth answer and the two numbers have to be worked out separately. They were
+  // not, and the board could hold exactly one clue because of it:
+  //
+  //   - the ANSWER was always the lowest-ranked one still missing, so the
+  //     second press of the round resolved to the same player, found its own
+  //     clue already taken, and returned `replayed` — no event, no state
+  //     change, nothing on any screen. Ten rows, one clue, and nine buttons
+  //     that did nothing at all;
+  //   - the ROW was that answer's rank in the pool, which the board can only
+  //     show while it is still empty. The first name found takes row 1 and the
+  //     clue goes with it, and a pool rank past ten could never be shown.
+  //
+  // So: the answer is the first one still missing that nobody has had a clue
+  // about yet, which keeps the rule that one player cannot be clued ten times
+  // over. The row is the LOWEST blank one, counting up from the bottom of the
+  // pyramid — because finds fill downwards from the top, clues fill upwards
+  // from the bottom, and the two only meet when the round is over anyway.
+  //
+  // The row the host pressed is not used on these boards. It cannot be: it is
+  // a slot, the clue is about a player, and the host has no way of knowing
+  // which player any given slot is going to turn out to be.
+  let answer: AnswerClue | undefined
+  let clued: number
+  if (inst.ordered) {
+    answer = sqlite
+      .prepare('SELECT rank, on_board, clue_json, found_at_ms, footballer_id, nationality FROM game_round_answers WHERE instance_id = ? AND rank = ?')
+      .get(instanceId, rank) as AnswerClue | undefined
+    clued = rank
+  } else {
+    const cluedAlready = new Set(
+      fold.hints.map((h) => h.footballerId).filter((x): x is number => x != null),
+    )
+    // A country the board has already spent cannot be scored, so the player
+    // wearing it is not an answer any more however blank the row is. Cluing
+    // one hands the room a name it is about to be told is wrong — see the
+    // `spent` block in submitGuess, which is the same rule read the same way.
+    const gone = uniqueNationality(inst.type) ? claimedNations(instanceId) : new Set<string>()
+    answer = (
+      sqlite
         .prepare(
-          `SELECT rank, on_board, clue_json, found_at_ms, footballer_id FROM game_round_answers
-           WHERE instance_id = ? AND on_board = 1 AND found_at_ms IS NULL ORDER BY rank LIMIT 1`,
+          `SELECT rank, on_board, clue_json, found_at_ms, footballer_id, nationality
+           FROM game_round_answers
+           WHERE instance_id = ? AND on_board = 1 AND found_at_ms IS NULL ORDER BY rank`,
         )
-        .get(instanceId)) as
-    | { rank: number; on_board: number; clue_json: string | null; found_at_ms: number | null; footballer_id: number | null }
-    | undefined
+        .all(instanceId) as AnswerClue[]
+    ).find(
+      (a) =>
+        (a.footballer_id == null || !cluedAlready.has(a.footballer_id)) &&
+        !(a.nationality != null && gone.has(a.nationality)),
+    )
+
+    const spokenFor = new Set(fold.hints.map((h) => h.rank))
+    clued = 0
+    for (let r = inst.target; r > fold.revealed.length; r--) {
+      if (!spokenFor.has(r)) { clued = r; break }
+    }
+    // Every blank row already carries one, or every answer still missing has
+    // already been clued. Both mean the same thing to the host and neither is
+    // an error on their part.
+    if (!answer || clued === 0) throw new RoomError('No clue left on this board', 409)
+  }
   if (!answer || !answer.on_board) throw new RoomError('No such slot on this board', 404)
   if (answer.found_at_ms != null) throw new RoomError('That one is already found', 409)
 
@@ -1600,11 +1668,6 @@ export function takeHint(instanceId: number, participant: ParticipantRow, rank: 
   const first = keys[0]
   const clue = first && frozen ? { [first]: frozen[first] } : null
   const hidden = keys.slice(1)
-
-  // The clue belongs to the ANSWER, which on an unordered round is not the
-  // slot that was held. Recording it against the slot would let one squad
-  // member's clue be asked for ten times over, once per row.
-  const clued = answer.rank
 
   // Asking twice is not a second clue, and must not move the version — the
   // board already shows it, and a recording should not blink.
