@@ -891,21 +891,49 @@ const surnameLength: TenableType = {
   },
 };
 
-// ── 3. Common surname (all leagues combined) ─────────────────────────────────
+// ── 3. Common name (all leagues combined) ────────────────────────────
+
+/**
+ * Every name a player answers to, one row each, over a whole career.
+ *
+ * The league-bound sibling of this is NAMED_IN_LEAGUE; this one asks the
+ * question with the league taken off, so a Tomas who played in Portugal and a
+ * Tomas who played in Scotland are on the same board. That is the point of it:
+ * a first name is a thread that runs across every league at once, and a round
+ * that cut it at a border would be a smaller idea.
+ *
+ * Matched through normalize(), so accents do not split a board: Tomáš
+ * Rosický and Tomas Brolin are both answers to "footballers named Tomas",
+ * which is how anybody saying the name out loud means it. The spelling the
+ * title shows is the unaccented one when the database holds one, because that
+ * is the spelling a player will type.
+ *
+ * It reads `tot`, so every query using it declares that CTE first.
+ */
+const NAMED_IN_CAREER = (col: string) => `
+  SELECT tot.fid AS fid, f.first_name AS nm, tot.${col} AS value
+  FROM tot JOIN footballers f ON f.id = tot.fid
+  WHERE f.first_name IS NOT NULL AND f.first_name <> '' AND tot.${col} > 0
+  UNION
+  SELECT tot.fid, f.surname, tot.${col}
+  FROM tot JOIN footballers f ON f.id = tot.fid
+  WHERE f.surname IS NOT NULL AND f.surname <> '' AND tot.${col} > 0
+`;
+
 const surname: TenableType = {
   slug: "surname",
-  label: "Common surname",
-  description: "Players sharing a surname, ranked by career league totals.",
-  example: "Name 10 players with the surname Silva",
-  title: (p, m) => `Players called ${p.surname} (most career ${metricWord(m)})`,
+  label: "Common name",
+  description: "Players sharing a name, first or last, ranked by career league totals.",
+  example: "Name 10 footballers named Tomas",
+  title: (p, m) => `Footballers named ${p.surname} (most career ${metricWord(m)})`,
   candidates(metric) {
     const col = metricCol(metric);
     const rows = sqlite.prepare(
-      `WITH tot AS (${CAREER_LEAGUE_TOTAL})
-       SELECT f.surname AS surname, COUNT(*) AS n
-       FROM tot JOIN footballers f ON f.id = tot.fid
-       WHERE f.surname IS NOT NULL AND f.surname <> '' AND tot.${col} > 0
-       GROUP BY LOWER(f.surname)
+      `WITH tot AS (${CAREER_LEAGUE_TOTAL}), named AS (${NAMED_IN_CAREER(col)})
+       SELECT COALESCE(MIN(CASE WHEN LOWER(nm) = normalize(nm) THEN nm END), MIN(nm)) AS surname,
+              COUNT(DISTINCT fid) AS n
+       FROM named
+       GROUP BY normalize(nm)
        HAVING n >= ${MIN_ANSWERS}
        ORDER BY n DESC`,
     ).all() as { surname: string; n: number }[];
@@ -919,11 +947,14 @@ const surname: TenableType = {
   },
   answers(p, metric, limit = ROUND_SIZE) {
     const col = metricCol(metric);
+    // GROUP BY, because a man called Tomas Tomas matches both halves of the
+    // union and would otherwise hold two slots on his own board.
     return sqlite.prepare(
-      `WITH tot AS (${CAREER_LEAGUE_TOTAL})
-       SELECT ${ANSWER_COLS}, tot.${col} AS value
-       FROM tot JOIN footballers f ON f.id = tot.fid
-       WHERE LOWER(f.surname) = LOWER(?) AND tot.${col} > 0
+      `WITH tot AS (${CAREER_LEAGUE_TOTAL}), named AS (${NAMED_IN_CAREER(col)})
+       SELECT ${ANSWER_COLS}, MAX(named.value) AS value
+       FROM named JOIN footballers f ON f.id = named.fid
+       WHERE normalize(named.nm) = normalize(?)
+       GROUP BY f.id
        ORDER BY value DESC, f.name ASC LIMIT ${limit}`,
     ).all(p.surname) as TenableAnswer[];
   },
