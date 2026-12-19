@@ -393,18 +393,28 @@ const PLAYER_LEAGUE = `
   GROUP BY fid, league
 `;
 
-// Per-player, per-club totals (all competitions' league rows for that club).
 // A whole career in the leagues we hold, by player. Spelled out twice inside
 // the surname round before anything else needed it; one copy now, because two
 // would drift and the rounds that share it would quietly disagree about what
 // a career is.
+//
+// PLAYER_LEAGUE with the league taken off, and that is the whole point of it
+// being written this way rather than reading career_statistics directly, as
+// it used to. A player whose Wikipedia article has no season-by-season table
+// has no career_statistics rows at all, and the league rounds have always
+// read his infobox stints instead — so Seth Johnson was seventh on "Premier
+// League players named Johnson" with 114 appearances while being absent from
+// "Footballers named Johnson" entirely. Not a near miss on that board: no
+// rank at all, because he was in none of its pool. Four of the fifteen
+// Johnsons in the database were in that state.
+//
+// Summing the per-league totals rather than keeping a second source means the
+// two cannot disagree again. The allow-list and the fallback are applied once,
+// up there, where they are explained.
 const CAREER_LEAGUE_TOTAL = `
-  SELECT cs.footballer_id AS fid,
-         SUM(COALESCE(cs.league_apps,0))  AS apps,
-         SUM(COALESCE(cs.league_goals,0)) AS goals
-  FROM career_statistics cs
-  WHERE ${IN_ALLOWED}
-  GROUP BY cs.footballer_id
+  SELECT fid, SUM(apps) AS apps, SUM(goals) AS goals
+  FROM (${PLAYER_LEAGUE})
+  GROUP BY fid
 `;
 
 // Everything a player did, counted, with no allow-list in front of it.
