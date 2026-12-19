@@ -388,6 +388,36 @@ export function searchQueriesFor(name: string, clubHint: string): string[] {
   return queries
 }
 
+/**
+ * Put the articles the round's own question found at the front.
+ *
+ * The hint was already doing half a job. It is asked of Wikipedia — one of
+ * the searches is literally "<name> <club>" — and it is asked again after a
+ * candidate has been scraped, where careerMatchesHint decides whether the
+ * career it came back with has ever heard of the round. What nothing did
+ * with it was ORDER the shortlist, and the shortlist is cut to five.
+ *
+ * So a bare surname spent the whole budget on namesakes. "Jorgensen" shouted
+ * at a Huddersfield board built an eleven-long list in which Mathias
+ * Jørgensen — Zanka, 62 Huddersfield appearances, and the first thing
+ * Wikipedia returns for "Jorgensen Huddersfield Town" — sat seventh, behind
+ * four Danes who had never been near the club. Five were tried, four were
+ * scraped and deleted again, the fifth was kept as a fallback and then thrown
+ * away for not being in the round, and the guess came back red having cost
+ * four scrapes and learned nothing.
+ *
+ * Which is the one fact that was free the whole time: the search that named
+ * the club found him first. Ranking by it costs no fetch and no scrape — the
+ * titles are already in hand — and it only reorders, exactly as
+ * exactTitleFirst does. Applied BEFORE that one, so a title spelled exactly
+ * as typed still outranks everything: the sort is stable, and the two
+ * together read "the article called what they said, then the articles the
+ * round asked for, then the rest".
+ */
+export function hintedFirst(titles: string[], viaHint: Set<string>): string[] {
+  return titles.sort((a, b) => Number(viaHint.has(b)) - Number(viaHint.has(a)))
+}
+
 export function exactTitleFirst(titles: string[], name: string): string[] {
   const typed = stripDiacritics(name)
   const exact = (t: string) => Number(stripDiacritics(t) === typed)
@@ -419,17 +449,25 @@ export async function resolveOrCreateFootballer(
   const nameParts = stripDiacritics(name).split(/\s+/).filter((p) => p.length > 2)
 
   const titles: string[] = []
+  // Which of them the round's own question found. See hintedFirst.
+  const viaHint = new Set<string>()
   for (const q of searchQueriesFor(name, clubHint)) {
+    const asked = clubHint !== '' && q.includes(clubHint)
     for (const title of await wikiSearch(q)) {
       // Dropped BEFORE the five-candidate budget below is spent, not inside
       // it: an article we have already judged is not a man who played
       // association football must not cost the real player his place in the
       // shortlist. "Carrasco" reaches Yannick fifth, behind a singer.
       if (articleRejected(wikiUrlFor(title))) continue
-      if (titleMatchesName(title, nameParts) && !titles.includes(title)) titles.push(title)
+      if (!titleMatchesName(title, nameParts)) continue
+      if (asked) viaHint.add(title)
+      if (!titles.includes(title)) titles.push(title)
     }
     await sleep(120)
   }
+
+  // The club the round is about decides the order before anything is scraped.
+  hintedFirst(titles, viaHint)
 
   // An article titled exactly what somebody typed goes to the front.
   //
