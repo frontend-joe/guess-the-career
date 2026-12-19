@@ -722,21 +722,45 @@ export interface TenableType {
 
 const ANSWER_COLS = `f.id AS footballer_id, f.name, f.nationality, f.photo_url`;
 
-// ── 1. First name × league ───────────────────────────────────────────────────
+// ── 1. Name × league ──────────────────────────────────────────────────────
+
+/**
+ * Every name a player answers to, one row each, within one league.
+ *
+ * A board headed "players named Scott" that held Scott Parker and refused
+ * Alex Scott was answering a narrower question than the one it printed. A
+ * surname is a name. The round keeps its `first-name` slug and its `firstName`
+ * param so the rounds already selected keep working — renaming them would
+ * orphan every one of them — but the question it asks is now the wider one.
+ *
+ * UNION and not UNION ALL: a player whose first name and surname are the same
+ * word is one answer on that board, not two.
+ *
+ * It reads `pl`, so every query using it declares that CTE first.
+ */
+const NAMED_IN_LEAGUE = (col: string) => `
+  SELECT pl.league AS league, pl.fid AS fid, f.first_name AS nm, pl.${col} AS value
+  FROM pl JOIN footballers f ON f.id = pl.fid
+  WHERE f.first_name IS NOT NULL AND f.first_name <> '' AND pl.${col} > 0
+  UNION
+  SELECT pl.league, pl.fid, f.surname, pl.${col}
+  FROM pl JOIN footballers f ON f.id = pl.fid
+  WHERE f.surname IS NOT NULL AND f.surname <> '' AND pl.${col} > 0
+`;
+
 const firstName: TenableType = {
   slug: "first-name",
-  label: "First name",
-  description: "Players sharing a first name, ranked within one league.",
+  label: "Name",
+  description: "Players sharing a name, first or last, ranked within one league.",
   example: "Players named James with the most Premier League goals",
   title: (p, m) => `${p.league} players named ${p.firstName} (most ${metricWord(m)})`,
   candidates(metric) {
     const col = metricCol(metric);
     const rows = sqlite.prepare(
-      `WITH pl AS (${PLAYER_LEAGUE})
-       SELECT pl.league AS league, f.first_name AS firstName, COUNT(*) AS n
-       FROM pl JOIN footballers f ON f.id = pl.fid
-       WHERE f.first_name IS NOT NULL AND f.first_name <> '' AND pl.${col} > 0
-       GROUP BY pl.league, f.first_name
+      `WITH pl AS (${PLAYER_LEAGUE}), named AS (${NAMED_IN_LEAGUE(col)})
+       SELECT league, nm AS firstName, COUNT(*) AS n
+       FROM named
+       GROUP BY league, nm
        HAVING n >= ${MIN_ANSWERS}
        ORDER BY n DESC`,
     ).all() as { league: string; firstName: string; n: number }[];
@@ -751,10 +775,10 @@ const firstName: TenableType = {
   answers(p, metric, limit = ROUND_SIZE) {
     const col = metricCol(metric);
     return sqlite.prepare(
-      `WITH pl AS (${PLAYER_LEAGUE})
-       SELECT ${ANSWER_COLS}, pl.${col} AS value
-       FROM pl JOIN footballers f ON f.id = pl.fid
-       WHERE pl.league = ? AND f.first_name = ? AND pl.${col} > 0
+      `WITH pl AS (${PLAYER_LEAGUE}), named AS (${NAMED_IN_LEAGUE(col)})
+       SELECT ${ANSWER_COLS}, named.value AS value
+       FROM named JOIN footballers f ON f.id = named.fid
+       WHERE named.league = ? AND named.nm = ?
        ORDER BY value DESC, f.name ASC LIMIT ${limit}`,
     ).all(p.league, p.firstName) as TenableAnswer[];
   },
