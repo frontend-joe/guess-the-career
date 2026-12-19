@@ -76,6 +76,20 @@ function firstNamesAgree(g: string, p: string): boolean {
 // `allowTypo: false` asks the same question without the one-edit allowance at
 // the bottom — the whole name, its tail, or the surname, spelled right. Used
 // to tell apart the two ways a match can happen. In step with nameMatch.ts.
+// What is left of a name once the round's own name is taken out of it.
+//
+// On "Footballers named Johnson" every answer ends in Johnson, so the surname
+// — how a player is named everywhere else in this game — is the one part
+// carrying no information, and the first name is what anybody looking at that
+// board would type. In step with nameWithout() in the server's nameMatch.ts.
+function nameWithout(name: string, drop: string): string {
+  const d = norm(drop)
+  return norm(name)
+    .split(' ')
+    .filter(t => t !== d)
+    .join(' ')
+}
+
 function matches(
   guess: string, name: string, surname?: string | null, allowTypo = true,
 ): boolean {
@@ -349,7 +363,15 @@ export function TenablePage() {
       persist(key, foundSet, w)
       return
     }
-    const swept = picked
+    // The other half of the name is a whole name here, and read before the
+    // surname rules because it is the only half that names anybody.
+    const half = !picked && round.ownName
+      ? answers.filter(
+          a => a.footballer_id !== null && !foundSet.has(a.footballer_id)
+            && nameWithout(a.name, round.ownName!) === norm(name),
+        )
+      : []
+    const swept = half.length ? half : picked
       ? []
       : answers.filter(
           a => a.footballer_id !== null && !foundSet.has(a.footballer_id)

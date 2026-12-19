@@ -101,3 +101,29 @@ test('every other round still lets a surname sweep', () => {
   assert.equal(r.verdict, 'hit')
   assert.ok(r.swept.length > 1, 'a board of Johnsonville is not a board about the word Johnson')
 })
+
+test('the first name alone names the man — the surname is the question', () => {
+  const { host, inst } = liveRound(careerRound)
+  const r = rooms.submitGuess(inst.id, host, 'g1', 'Bradley')
+  assert.equal(r.verdict, 'hit')
+  assert.equal(r.name, 'Bradley Johnson')
+  assert.equal(r.swept.length, 1, 'one Bradley on the board, one slot')
+})
+
+test('the full name still works, and is not a second answer', () => {
+  const { host, inst } = liveRound(careerRound)
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Glen').verdict, 'hit')
+  assert.equal(rooms.submitGuess(inst.id, host, 'g2', 'Glen Johnson').verdict, 'duplicate')
+})
+
+test('on the league round the half that is left is the one that names him', () => {
+  const { host, inst } = liveRound(leagueRound)
+  const r = rooms.submitGuess(inst.id, host, 'g1', 'Damien')
+  assert.equal(r.verdict, 'hit')
+  assert.equal(r.name, 'Damien Johnson')
+})
+
+test('a first name wins no slots on a round that is not about a name', () => {
+  const { host, inst } = liveRound(clubRound)
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Bradley').verdict, 'miss')
+})

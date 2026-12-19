@@ -19,7 +19,7 @@ import {
   type Metric,
   type TenableAnswer,
 } from './tenable.ts'
-import { isPlaceExactly, matchesName, matchesPlace, norm, surnameOf } from './nameMatch.ts'
+import { isPlaceExactly, matchesName, matchesPlace, nameWithout, norm, surnameOf } from './nameMatch.ts'
 import { parseAliases } from './general.ts'
 import { reduceEvents, type BoardState, type ReplayEvent, type TakenHint } from './boardReplay.ts'
 import { resolveOrCreateFootballer, careerMatchesHint, rejectArticle } from './playerImport.ts'
@@ -704,11 +704,25 @@ function pickAnswer(
    * the Italian the room actually earned.
    */
   spent: Set<string> | null = null,
+  /**
+   * The name this round's question is about, on the two rounds that have one.
+   *
+   * It turns the other half of every answer into a name in its own right: on
+   * a board of ten Johnsons the surname is the question, so "Bradley" is how
+   * a player names Bradley Johnson, and demanding both words asks them to
+   * type the word printed above the board ten times over. Null everywhere
+   * else, where the surname is still the name.
+   */
+  asked: string | null = null,
 ): AnswerRow | null {
   const prefer = (rows: AnswerRow[]) => rows.find((a) => a.found_at_ms == null) ?? rows[0]
 
   const g = norm(raw)
   const exact = answers.filter((a) => a.name_norm === g)
+
+  // Read as exactly as a whole name is, and before the surname rules, because
+  // it IS a whole name here — everything the round left the player to say.
+  const halves = asked && g ? answers.filter((a) => nameWithout(a.name, asked) === g) : []
 
   // Places are matched whole, with their authored aliases; people are matched
   // by the surname rules. See matchesPlace for why the two cannot be the same
@@ -764,7 +778,7 @@ function pickAnswer(
   const free = (a: AnswerRow) => !spent || !a.nationality || !spent.has(a.nationality)
   const open = (rows: AnswerRow[]) =>
     rows.find((a) => a.on_board && a.found_at_ms == null && free(a))
-  const live = open(exact) ?? open(fuzzy)
+  const live = open(exact) ?? open(halves) ?? open(fuzzy)
   if (live) return live
 
   // Nothing open fits, so fall back to the old order and let the near-miss
@@ -773,6 +787,7 @@ function pickAnswer(
   // An exact name may still come back as a duplicate — typing "Pedro" when
   // Pedro is up there deserves to be told so.
   if (exact.length) return prefer(exact)
+  if (halves.length) return prefer(halves)
 
   // A SPELLING is not allowed to, and this is the whole fix. Forgiving a typo
   // exists to get a name onto the board; once the answer is already found,
@@ -819,32 +834,37 @@ function pickAnswer(
 // Every open slot the guess names, not just the first of them.
 //
 /**
- * The guess is the question, word for word.
+ * The name a round's question is about, on the two rounds that have one.
  *
- * "Footballers named Johnson" is a board of ten Johnsons, so shouting
- * "Johnson" at it names every one of them, and the sweep below — which exists
- * so that "Cole" at a board of Coles takes the Coles — handed over nine slots
- * for a word printed at the top of the screen.
+ * It does two jobs, and they are the same observation from either end.
+ *
+ * Typed in on its own it is the question read back: "Footballers named
+ * Johnson" is a board of ten Johnsons, so shouting "Johnson" at it names
+ * every one of them, and the sweep below — which exists so that "Cole" at a
+ * board of Coles takes the Coles — handed over nine slots for a word printed
+ * at the top of the screen.
  *
  * The sweep is still right everywhere else. On a board of C surnames the
  * Coles are a crowd somebody picked out of a wider field; here they are the
  * entire field, and the word distinguishes nobody from anybody. So it is a
- * miss, and it is scored here rather than inside sweepAnswers: letting it
- * take one slot would be just as unearned, only quieter, and the player would
- * never learn why the other nine did not come.
+ * miss, and it is scored in submitGuess rather than inside sweepAnswers:
+ * letting it take one slot would be just as unearned, only quieter, and the
+ * player would never learn why the other nine did not come.
+ *
+ * And taken OUT of an answer it leaves the half that does name somebody —
+ * see nameWithout, and pickAnswer's `asked`. The word carrying none of the
+ * information is exactly the word the player should not have to type.
  *
  * Only the two name rounds can be answered with their own question. They keep
  * the name under different param keys for reasons of history — see
  * NAMED_IN_LEAGUE and NAMED_IN_CAREER in tenable.ts.
  */
-function namesTheWholeRound(type: string, paramsJson: string, raw: string): boolean {
-  let asked: string | null
+function askedNameOf(type: string, paramsJson: string): string | null {
   try {
-    asked = roundOwnName(type, JSON.parse(paramsJson) as Record<string, string>)
+    return roundOwnName(type, JSON.parse(paramsJson) as Record<string, string>)
   } catch {
-    return false
+    return null
   }
-  return asked != null && norm(raw) === norm(asked)
 }
 
 // A board of Premier League surnames starting C has Andy Cole, Ashley Cole
@@ -872,10 +892,17 @@ function sweepAnswers(
   answers: AnswerRow[],
   category: string,
   match: AnswerRow,
+  /** See pickAnswer: on a name round the other half of the name is the name. */
+  asked: string | null = null,
 ): AnswerRow[] {
   if (category !== 'football') return [match]
+  const g = norm(raw)
   const named = answers.filter(
-    (a) => a.on_board && a.found_at_ms == null && matchesName(raw, a.name, a.surname_norm, false),
+    (a) =>
+      a.on_board &&
+      a.found_at_ms == null &&
+      (matchesName(raw, a.name, a.surname_norm, false) ||
+        (asked != null && g !== '' && nameWithout(a.name, asked) === g)),
   )
   // Empty when the guess only reached its answer through the typo rule, which
   // is exactly the case that must not sweep.
@@ -1180,12 +1207,13 @@ export function submitGuess(
   const perNation = category === 'football' && uniqueNationality(inst.type)
   const claimed = perNation ? claimedNations(instanceId) : null
   // Decided before the answer is picked, because a guess that is the round's
-  // own name reaches every answer on the board. See namesTheWholeRound. It is
+  // own name reaches every answer on the board. See askedNameOf. It is
   // a miss, and a miss that must not go on to be looked up: the word is not an
   // unrecognised player, it is the question, and the three things football
   // does for a name it does not know would each find a Johnson and act on him.
-  const ownName = namesTheWholeRound(inst.type, inst.params_json, raw)
-  const match = ownName ? null : pickAnswer(raw, answers, category, claimed)
+  const asked = askedNameOf(inst.type, inst.params_json)
+  const ownName = asked != null && norm(raw) === norm(asked)
+  const match = ownName ? null : pickAnswer(raw, answers, category, claimed, asked)
   let verdict: Verdict
   if (!match) verdict = 'miss'
   else if (!match.on_board) verdict = 'near'
@@ -1235,7 +1263,8 @@ export function submitGuess(
   // in the loop that used to ask for it, because the guess event is written
   // first and now has to say how many it took. sweepAnswers is a filter over
   // rows already in hand — no query, nothing to reorder.
-  const reached = verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match) : []
+  const reached =
+    verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match, asked) : []
   const swept = withinSlots(claimed ? oneEach(reached, claimed) : reached, match, instanceId)
 
   const stateVersion = sqlite.transaction(() => {

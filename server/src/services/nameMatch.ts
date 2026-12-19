@@ -19,6 +19,27 @@ export function norm(s: string): string {
   return normalizeName(s).trim()
 }
 
+/**
+ * What is left of a name once the round's own name is taken out of it.
+ *
+ * On "Footballers named Johnson" every answer ends in Johnson, so the surname
+ * rule — which is how a player is named everywhere else in this game — is
+ * the one part of the name that carries no information. The half that does is
+ * the first name, and it is what anybody looking at that board would type.
+ *
+ * Returns "" for a player whose whole name is the round's name, which is a
+ * guess that cannot be made rather than one that matches everybody.
+ *
+ * Kept in step with the copy in client/src/pages/TenablePage.tsx.
+ */
+export function nameWithout(name: string, drop: string): string {
+  const d = norm(drop)
+  return norm(name)
+    .split(' ')
+    .filter((t) => t !== d)
+    .join(' ')
+}
+
 export function surnameOf(normalized: string): string {
   return normalized.split(' ').at(-1) ?? ''
 }
