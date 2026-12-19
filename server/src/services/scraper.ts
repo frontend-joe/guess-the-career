@@ -4214,6 +4214,32 @@ export function seasonLeague(divisionRaw: string, year: number, country: ClubCou
 }
 
 /**
+ * Whether a header cell names the column the division is in.
+ *
+ * A seasons page is only readable if this column is found, and when it is not
+ * the whole table is skipped and the club ends up with no seasons at all —
+ * which is indistinguishable from a club that has no seasons article, so
+ * nothing complains.
+ *
+ * "List of Middlesbrough F.C. seasons" heads it "Div (Level)", and nothing
+ * here matched that. Boro therefore had not one season on record, and the cost
+ * lands on the players whose article has no career-statistics table of their
+ * own: their spells are placed in a league by club_seasons and nothing else.
+ * Joseph-Désiré Job is ranked second on "Cameroonian Premier League players"
+ * off six years at Middlesbrough, and his clue card could not tell the room
+ * which club that was.
+ *
+ * The parenthetical is spelled out rather than wildcarded. A column headed
+ * "Div (Level)" is the division; a column headed "League (goals)" is not, and
+ * accepting anything in brackets would take it.
+ */
+export function isDivisionHeader(text: string): boolean {
+  return /^(div(ision)?|league|tier|competition)(\s*\(\s*(level|tier)s?\s*\))?$/i.test(
+    text.trim(),
+  )
+}
+
+/**
  * Which division a club played in each season, from its "List of <club>
  * seasons" page. Returns one row per season, with `league` set to the canonical
  * name for the five leagues we build rounds from and to the raw division text
@@ -4254,7 +4280,7 @@ export async function scrapeClubSeasons(
       row.forEach((cell, i) => {
         const t = cell?.text?.trim() ?? ''
         if (seasonCol < 0 && /^season$/i.test(t)) seasonCol = i
-        if (divCol < 0 && /^(division|league|tier|competition)$/i.test(t)) divCol = i
+        if (divCol < 0 && isDivisionHeader(t)) divCol = i
       })
     }
     if (seasonCol < 0 || divCol < 0) return
