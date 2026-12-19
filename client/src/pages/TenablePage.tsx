@@ -132,11 +132,23 @@ function matches(
   // Fernando six times. A player genuinely known by one word has that word as
   // their whole name (Kaká, Doni), which the exact match above already takes.
   // In step with nameMatch.ts.
-  // One typo in the surname is forgiven, but NOT when both names carry a
+  // A typo in the surname is forgiven, but NOT when both names carry a
   // first name and the two disagree — "Leighton Baines" was being credited
   // to John Barnes, whose surname is one edit away.
-  if (allowTypo && gl.length >= 4 && damerau(gl, core) === 1) return firstNamesAgree(g, p)
+  if (allowTypo && damerau(gl, core) <= typoBudget(gl, core)) return firstNamesAgree(g, p)
   return false
+}
+
+// How many edits a surname forgives: none under four letters, one up to seven,
+// two from eight when the first letter agrees. In step with nameMatch.ts,
+// which carries the full reasoning — the short version is that "Mkhtharyan" is
+// nobody but Mkhitaryan, while baines and barnes are one apart and are two
+// different men.
+function typoBudget(guessSurname: string, recorded: string): number {
+  const len = Math.min(guessSurname.length, recorded.length)
+  if (len < 4) return 0
+  if (len >= 8 && guessSurname[0] === recorded[0]) return 2
+  return 1
 }
 
 function ordinal(n: number): string {

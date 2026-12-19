@@ -23,9 +23,10 @@ export function surnameOf(normalized: string): string {
   return normalized.split(' ').at(-1) ?? ''
 }
 
-// Exact match, or a surname match tolerant of one transposition/typo.
+// Exact match, or a surname match tolerant of a transposition/typo or two.
 // Surnames under 4 characters get no latitude, but an exact one still counts
-// when it is the whole surname — see the guard below.
+// when it is the whole surname — see the guard below. How much latitude the
+// rest get depends on how long they are: see typoBudget.
 /**
  * `allowTypo: false` asks the same question without the one-edit allowance at
  * the bottom — the whole name, the tail of it, or the surname, spelled right.
@@ -156,8 +157,45 @@ export function matchesName(
   // This is the one place the server knowingly differs from the solo game's
   // matches(), which has no second name to compare because it is matching
   // against a board the browser already holds.
-  if (allowTypo && gl.length >= 4 && damerau(gl, core) === 1) return firstNamesAgree(g, p, true)
+  if (allowTypo && damerau(gl, core) <= typoBudget(gl, core)) return firstNamesAgree(g, p, true)
   return false
+}
+
+/**
+ * How many edits a surname forgives: none under four letters, one up to seven,
+ * two from eight.
+ *
+ * One edit was the whole allowance, and it is the right number for a short
+ * name — baines and barnes are one apart and are two different men, so a
+ * second edit there would start handing people each other's answers.
+ *
+ * A long foreign name is the opposite case. Nobody who shouts "Mkhtharyan" at
+ * a Dortmund board means anybody but Mkhitaryan: it is ten letters, eight of
+ * them in the right place, and the two that are wrong are the two nobody has
+ * ever been sure of. The same is true of Birchall typed Burchill. Both came
+ * back red, which says no player of that name exists, and the room then has
+ * to argue about spelling instead of football.
+ *
+ * Eight is where the second edit stops being dangerous: two wrong letters in
+ * eight is a slip, and two wrong letters in five is a different name. Measured
+ * on the SHORTER of the two, so a guess cannot buy latitude it did not bring —
+ * "Mkhit" against "Mkhitaryan" is a fragment, not a typo, and five letters of
+ * fragment should not get a long name's budget.
+ *
+ * And the first letter has to agree. People lose the middle of a name they
+ * have only ever heard — the h in Mkhitaryan, the vowels in Birchall — and
+ * essentially nobody misses the letter they started typing with. Measured
+ * against the 3,797 players in the database, the second edit puts 61 pairs of
+ * real surnames within reach of each other; requiring the initial to hold cuts
+ * that to about twenty, and the ones it throws out are the dangerous shape:
+ * Harrison and Morrison, Mitrovic and Petrovic, Ferreira and Torreira — two
+ * different men who happen to rhyme, rather than one man typed badly.
+ */
+function typoBudget(guessSurname: string, recorded: string): number {
+  const len = Math.min(guessSurname.length, recorded.length)
+  if (len < 4) return 0
+  if (len >= 8 && guessSurname[0] === recorded[0]) return 2
+  return 1
 }
 
 // The words that mark a surname as multi-part, so the final word on its own is

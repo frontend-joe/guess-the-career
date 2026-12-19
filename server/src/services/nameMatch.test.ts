@@ -243,3 +243,55 @@ test('a man known by one name is reached by it, and still by his surname', () =>
   assert.ok(!matchesName('Gabriel', 'Gabriel Martinelli', 'Martinelli'))
   assert.ok(!matchesName('Gabriel Jesus', 'Gabriel', 'Magalhães'))
 })
+
+// ── A long name typed badly ─────────────────────────────────────────────────
+//
+// One edit is the right allowance for a short surname and the wrong one for a
+// name nobody has ever been sure how to spell. "Mkhtharyan" came back red at a
+// Dortmund board with Mkhitaryan on it — ten letters, eight of them in the
+// right place — and red says no player of that name exists, so the room ends up
+// arguing about spelling instead of football. Same for Birchall typed
+// Burchill, on a Trinidadian Championship board he was tenth on.
+//
+// From eight letters, two edits are forgiven. Below that, one: baines and
+// barnes are one apart and are two different men.
+
+test('a long surname forgives two slips', () => {
+  assert.ok(matchesName('Mkhtharyan', 'Henrikh Mkhitaryan', 'Mkhitaryan'))
+  assert.ok(matchesName('Burchill', 'Chris Birchall', 'Birchall'))
+  // And the first name still has to not contradict, as it always did.
+  assert.ok(!matchesName('Marcus Mkhtharyan', 'Henrikh Mkhitaryan', 'Mkhitaryan'))
+})
+
+test('a short surname still forgives only one', () => {
+  // Seven letters: one edit, as before.
+  assert.ok(matchesName('Terrier', 'Martin Terrier', 'Terrier'))
+  assert.ok(!matchesName('Tarrior', 'Martin Terrier', 'Terrier'))
+  // A bare surname one edit out has always been accepted and still is — it is
+  // the contradicting first name that refuses it, which is unchanged.
+  assert.ok(matchesName('Barnes', 'Leighton Baines', 'Baines'))
+  assert.ok(!matchesName('John Barnes', 'Leighton Baines', 'Baines'))
+})
+
+test('the second edit is only for a name that starts the same way', () => {
+  // People lose the middle of a name they have only ever heard. Essentially
+  // nobody misses the letter they started typing with — and two long surnames
+  // that differ at the front are two men who happen to rhyme.
+  assert.ok(!matchesName('Morrison', 'Steve Harrison', 'Harrison'))
+  assert.ok(!matchesName('Petrovic', 'Stefan Mitrovic', 'Mitrovic'))
+  assert.ok(!matchesName('Torreira', 'David Ferreira', 'Ferreira'))
+})
+
+test('a fragment of a long name is not a typo of it', () => {
+  // Measured on the shorter of the two, so a guess cannot buy latitude it did
+  // not bring: five letters of fragment does not get a ten-letter budget.
+  assert.ok(!matchesName('Mkhit', 'Henrikh Mkhitaryan', 'Mkhitaryan'))
+  assert.ok(!matchesName('Mkhita', 'Henrikh Mkhitaryan', 'Mkhitaryan'))
+})
+
+test('the strict reading forgives nothing, however long the name', () => {
+  // What pickAnswer uses to tell a spelling from a name. A misspelling must
+  // never claim a slot that is already filled.
+  assert.ok(!matchesName('Mkhtharyan', 'Henrikh Mkhitaryan', 'Mkhitaryan', false))
+  assert.ok(matchesName('Mkhitaryan', 'Henrikh Mkhitaryan', 'Mkhitaryan', false))
+})
