@@ -393,33 +393,9 @@ const PLAYER_LEAGUE = `
   GROUP BY fid, league
 `;
 
-// A whole career in the leagues we hold, by player. Spelled out twice inside
-// the surname round before anything else needed it; one copy now, because two
-// would drift and the rounds that share it would quietly disagree about what
-// a career is.
-//
-// PLAYER_LEAGUE with the league taken off, and that is the whole point of it
-// being written this way rather than reading career_statistics directly, as
-// it used to. A player whose Wikipedia article has no season-by-season table
-// has no career_statistics rows at all, and the league rounds have always
-// read his infobox stints instead — so Seth Johnson was seventh on "Premier
-// League players named Johnson" with 114 appearances while being absent from
-// "Footballers named Johnson" entirely. Not a near miss on that board: no
-// rank at all, because he was in none of its pool. Four of the fifteen
-// Johnsons in the database were in that state.
-//
-// Summing the per-league totals rather than keeping a second source means the
-// two cannot disagree again. The allow-list and the fallback are applied once,
-// up there, where they are explained.
-const CAREER_LEAGUE_TOTAL = `
-  SELECT fid, SUM(apps) AS apps, SUM(goals) AS goals
-  FROM (${PLAYER_LEAGUE})
-  GROUP BY fid
-`;
-
 // Everything a player did, counted, with no allow-list in front of it.
 //
-// CAREER_LEAGUE_TOTAL counts only the five leagues, and ALLOWED_CLUBS only
+// PLAYER_LEAGUE counts only the five leagues, and ALLOWED_CLUBS only
 // clubs that have played in them. Both are right for a round whose question
 // is about those leagues, and wrong for one that is not: "Brazilian
 // goalkeepers" has no business excluding Rogério Ceni for spending his
@@ -430,6 +406,55 @@ const CAREER_TOTAL_ANY = `
          SUM(COALESCE(cs.total_goals, cs.league_goals, 0)) AS goals
   FROM career_statistics cs
   GROUP BY cs.footballer_id
+`;
+
+// A player's whole senior career as his infobox states it.
+//
+// Wikipedia's infobox counts LEAGUE appearances only, one line per spell, so
+// this is a smaller number than the career-statistics table gives — and it is
+// the only number at all for the quarter of players whose article has no such
+// table. Loan spells are their own lines and the parent club's line excludes
+// them, so summing every senior line double-counts nobody. International caps
+// are a different stint_type and are not a club career.
+const CAREER_STINT_TOTAL = `
+  SELECT footballer_id AS fid,
+         SUM(COALESCE(apps,  0)) AS apps,
+         SUM(COALESCE(goals, 0)) AS goals
+  FROM career_stints
+  WHERE stint_type = 'senior'
+  GROUP BY footballer_id
+`;
+
+/**
+ * The best career total the two sources can give, player by player.
+ *
+ * "Footballers named Thomas (most career appearances)" is the one round whose
+ * question names no league and no club, so there is nothing to scope the count
+ * to — and it was scoped anyway, to the six divisions in ALLOWED_LEAGUES, by
+ * reusing the league-scoped total. Thomas Vermaelen played 420 games and the board
+ * credited him with 153: Arsenal, Barcelona and Roma, with six years at Ajax
+ * and two at Vissel Kobe struck out, along with every cup and European night
+ * anywhere. Sixteenth on a board he belongs in the top half of, under a title
+ * that says "career".
+ *
+ * Counting the statistics table alone is not the fix either. It does not exist
+ * for roughly a quarter of players, and on that same board Partey, Gravesen,
+ * Helveg, Helmer, Michael Thomas and Geoff Thomas have no row in it — six of
+ * the ten would have vanished to repair the one.
+ *
+ * So take whichever source says more. Where both exist the table wins, because
+ * it counts cups and the infobox does not; where only the infobox exists it is
+ * the whole answer rather than a zero. Per column, because a career can be
+ * fully described for appearances and not for goals.
+ */
+const CAREER_BEST_TOTAL = `
+  SELECT fid, MAX(apps) AS apps, MAX(goals) AS goals
+  FROM (
+    SELECT fid, apps, goals FROM (${CAREER_TOTAL_ANY})
+    UNION ALL
+    SELECT fid, apps, goals FROM (${CAREER_STINT_TOTAL})
+  )
+  GROUP BY fid
 `;
 
 // A club somebody was only ever a boy at.
@@ -939,7 +964,7 @@ const surname: TenableType = {
   candidates(metric) {
     const col = metricCol(metric);
     const rows = sqlite.prepare(
-      `WITH tot AS (${CAREER_LEAGUE_TOTAL}), named AS (${NAMED_IN_CAREER(col)})
+      `WITH tot AS (${CAREER_BEST_TOTAL}), named AS (${NAMED_IN_CAREER(col)})
        SELECT COALESCE(MIN(CASE WHEN LOWER(nm) = normalize(nm) THEN nm END), MIN(nm)) AS surname,
               COUNT(DISTINCT fid) AS n
        FROM named
@@ -960,7 +985,7 @@ const surname: TenableType = {
     // GROUP BY, because a man called Tomas Tomas matches both halves of the
     // union and would otherwise hold two slots on his own board.
     return sqlite.prepare(
-      `WITH tot AS (${CAREER_LEAGUE_TOTAL}), named AS (${NAMED_IN_CAREER(col)})
+      `WITH tot AS (${CAREER_BEST_TOTAL}), named AS (${NAMED_IN_CAREER(col)})
        SELECT ${ANSWER_COLS}, MAX(named.value) AS value
        FROM named JOIN footballers f ON f.id = named.fid
        WHERE normalize(named.nm) = normalize(?)
