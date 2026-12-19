@@ -166,3 +166,43 @@ test('a ranked board still clues the row it was asked about', () => {
   // And asking twice is still a replay rather than a second clue.
   assert.equal(rooms.takeHint(inst.id, host, 4).replayed, true)
 })
+
+test('revealing more of a clue describes the man it was about', () => {
+  const { host, inst } = round()
+  const clue = rooms.takeHint(inst.id, host, 4)
+  // Whoever the board chose. Row 10, pool rank 1: the two numbers are
+  // different, which is the whole point.
+  assert.equal(clue.rank, 10)
+  assert.equal(Object.values(clue.clue ?? {})[0], 'England')
+
+  // Tony Adams is the only Englishman the clue can be about, so his initials
+  // are the test of whether the reveal followed the player or the row.
+  const letters = rooms.takeInitials(inst.id, host, clue.rank)
+  assert.equal(letters.initials, 'TA')
+})
+
+test('a clue still reveals after the player it describes is named', () => {
+  const { host, inst } = round()
+  const clue = rooms.takeHint(inst.id, host, 4)
+
+  // Somebody says him. The clue's row is still blank — finds fill from the
+  // top — so the host is still looking at a card with Reveal buttons on it,
+  // and they have to do something.
+  rooms.submitGuess(inst.id, host, 'g1', 'Tony Adams')
+  assert.equal(rooms.takeInitials(inst.id, host, clue.rank).initials, 'TA')
+})
+
+test('a revealed fact comes off the right player, not the right row', () => {
+  // Only Tony Adams has a position on file, and he is pool rank 1 while his
+  // clue sits on row 10. Reading by the row finds the player ranked tenth,
+  // whose position is null — and a null reveal is a Reveal button that
+  // changes nothing, which is exactly what it looked like on the phone.
+  sqlite.prepare("UPDATE footballers SET position = 'Centre-back' WHERE name = 'Tony Adams'").run()
+  const { host, inst } = round()
+
+  const clue = rooms.takeHint(inst.id, host, 2)
+  assert.ok(clue.hidden.includes('position'), `hidden was ${JSON.stringify(clue.hidden)}`)
+
+  const more = rooms.revealClueField(inst.id, host, clue.rank, 'position')
+  assert.equal(more.clue?.position, 'Centre-back')
+})

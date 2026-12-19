@@ -1718,6 +1718,40 @@ export function takeHint(instanceId: number, participant: ParticipantRow, rank: 
  * caller. A phone asking for a fact must not be able to decide what the fact
  * says.
  */
+/**
+ * The answer a clue already on the board is about.
+ *
+ * A clue's rank is the ROW it is shown on. On a ranked board that is also the
+ * answer's rank, which is the only reason these two ever read the answer
+ * straight off it. An unordered board separates them — see takeHint — so the
+ * row says nothing about who the clue describes, and reading by it hands out
+ * facts belonging to whichever player happens to be that deep in the pool.
+ * Quietly: the wrong man's position is still a position, and his nulls look
+ * exactly like a Reveal button that will not fire.
+ *
+ * The clue has carried `footballerId` since it was first written, so that a
+ * board rewritten underneath it could follow the player rather than the slot.
+ * Same question, same answer. Rank stays as the fallback, for an authored
+ * answer with no footballer behind it and for clues taken before the event
+ * carried one.
+ */
+function cluedAnswer(
+  instanceId: number,
+  taken: TakenHint,
+  rank: number,
+  cols: string,
+): Record<string, unknown> | undefined {
+  return (
+    taken.footballerId != null
+      ? sqlite
+          .prepare(`SELECT ${cols} FROM game_round_answers WHERE instance_id = ? AND footballer_id = ?`)
+          .get(instanceId, taken.footballerId)
+      : sqlite
+          .prepare(`SELECT ${cols} FROM game_round_answers WHERE instance_id = ? AND rank = ?`)
+          .get(instanceId, rank)
+  ) as Record<string, unknown> | undefined
+}
+
 export function revealClueField(
   instanceId: number,
   participant: ParticipantRow,
@@ -1743,13 +1777,19 @@ export function revealClueField(
   }
   if (!taken.hidden.includes(key)) throw new RoomError('Nothing like that on this clue', 404)
 
-  const answer = sqlite
-    .prepare('SELECT clue_json, on_board, found_at_ms, footballer_id FROM game_round_answers WHERE instance_id = ? AND rank = ?')
-    .get(instanceId, rank) as
+  const answer = cluedAnswer(instanceId, taken, rank, 'clue_json, on_board, found_at_ms, footballer_id') as
     | { clue_json: string | null; on_board: number; found_at_ms: number | null; footballer_id: number | null }
     | undefined
   if (!answer || !answer.on_board) throw new RoomError('No such slot on this board', 404)
-  if (answer.found_at_ms != null) throw new RoomError('That one is already found', 409)
+  // On a ranked board the row IS the answer, so finding them fills the row and
+  // there is nothing left on it to give away. On an unordered board it is not:
+  // the clue's row stays blank until the finds climb that far, so the host can
+  // be looking at a card full of Reveal buttons for somebody the room has
+  // already named. Refusing there leaves them pressing a button that never
+  // answers, to protect a secret the board is showing anyway.
+  if (answer.found_at_ms != null && inst.ordered) {
+    throw new RoomError('That one is already found', 409)
+  }
 
   const frozen = answer.clue_json
     ? (JSON.parse(answer.clue_json) as Record<string, string | number | null>)
@@ -1837,7 +1877,8 @@ export function takeInitials(
   if (inst.status !== 'live') throw new RoomError(`That round is ${inst.status}`, 409)
 
   // The rank comes off a clue the client is already looking at, so it is the
-  // answer's rank — the one takeHint resolved — and not a slot somebody held.
+  // row that clue is on — which is not the answer's rank on an unordered
+  // board. See cluedAnswer.
   const taken = foldedHints(inst).find((h) => h.rank === rank)
   if (!taken) throw new RoomError('No clue on that slot yet', 409)
   if (taken.initials) {
@@ -1845,13 +1886,15 @@ export function takeInitials(
     return { rank, initials: taken.initials, stateVersion: room.state_version, replayed: true }
   }
 
-  const answer = sqlite
-    .prepare('SELECT name, on_board, found_at_ms, footballer_id FROM game_round_answers WHERE instance_id = ? AND rank = ?')
-    .get(instanceId, rank) as
+  const answer = cluedAnswer(instanceId, taken, rank, 'name, on_board, found_at_ms, footballer_id') as
     | { name: string; on_board: number; found_at_ms: number | null; footballer_id: number | null }
     | undefined
   if (!answer || !answer.on_board) throw new RoomError('No such slot on this board', 404)
-  if (answer.found_at_ms != null) throw new RoomError('That one is already found', 409)
+  // Found since the clue was taken is a refusal only where the row and the
+  // answer are the same thing — see revealClueField.
+  if (answer.found_at_ms != null && inst.ordered) {
+    throw new RoomError('That one is already found', 409)
+  }
 
   const initials = initialsOf(answer.name)
   const stateVersion = sqlite.transaction(() => {
