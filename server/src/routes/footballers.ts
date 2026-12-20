@@ -716,13 +716,15 @@ footballersRouter.get('/:id/derived-spells', (c) => {
 
 // The client starts a job with a short POST and polls GET /backfill/status.
 //   POST /api/footballers/backfill/:type/start
-//        (type = photos | career-stats | repair | club-seasons | positions | youth)
+//        (type = photos | career-stats | repair | club-seasons | positions | youth
+//                | squad-numbers)
 //   GET  /api/footballers/backfill/status
 //   POST /api/footballers/backfill/stop
 footballersRouter.post('/backfill/:type/start', (c) => {
   const type = c.req.param('type')
   if (type !== 'photos' && type !== 'career-stats' && type !== 'repair'
-      && type !== 'club-seasons' && type !== 'positions' && type !== 'youth') {
+      && type !== 'club-seasons' && type !== 'positions' && type !== 'youth'
+      && type !== 'squad-numbers') {
     return c.json({ error: 'Unknown backfill type' }, 400)
   }
   // onlyMissing (default true) resumes where a previous run left off.

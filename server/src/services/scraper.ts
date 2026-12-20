@@ -2880,6 +2880,17 @@ function parseStatCell(raw: string): number | null {
 interface GridCell {
   text: string;
   href: string | null;
+  /**
+   * The first link in the cell that a reader would call a link: one with text
+   * of its own.
+   *
+   * `href` takes the first anchor of any kind, and in a squad table that is
+   * routinely the wrong one — a flag icon is an anchor wrapped round an image
+   * with no text, so a Player cell written "{{flagicon|ENG}} [[Ollie
+   * Watkins]]" hands back the article on England. Requiring text skips every
+   * flag, badge and kit icon without having to know what any of them are.
+   */
+  namedHref: string | null;
 }
 
 // Expand an HTML table into a dense 2D grid, honouring rowspan/colspan so every
@@ -2902,7 +2913,14 @@ function tableToGrid($: CheerioAPI, table: cheerio.Cheerio<AnyNode>): GridCell[]
       const rowspan = Math.max(1, parseInt($td.attr("rowspan") || "1", 10) || 1);
       const text = cellText($td);
       const href = $td.find("a").first().attr("href") || null;
-      const cell: GridCell = { text, href };
+      const namedHref =
+        $td
+          .find("a")
+          .toArray()
+          .map((a) => $(a))
+          .find(($a) => $a.text().trim() !== "")
+          ?.attr("href") || null;
+      const cell: GridCell = { text, href, namedHref };
       for (let k = 0; k < colspan; k++) {
         const c = col + k;
         row[c] = cell;
@@ -4309,4 +4327,149 @@ export async function scrapeClubSeasons(
   })
 
   return best
+}
+
+// ── Squad numbers ───────────────────────────────────────────────────────────
+
+export interface SquadNumberRow {
+  number: number
+  player_name: string
+  /** The player's Wikipedia article, which is how the row finds its footballer. */
+  player_url: string | null
+}
+
+/**
+ * How Wikipedia writes the season that began in `year`.
+ *
+ * "2023–24", with an en dash, except where the second year ends in 00 and the
+ * abbreviation would read "2000–00" — those seasons are spelled out in full.
+ */
+export function seasonLabel(year: number): string {
+  const next = year + 1
+  return next % 100 === 0
+    ? `${year}–${next}`
+    : `${year}–${String(next % 100).padStart(2, '0')}`
+}
+
+/**
+ * Whether a header cell names the column a squad number is in.
+ *
+ * Both of the layouts below head it "No.", so this is deliberately tight: a
+ * squad table is full of numeric columns — apps, goals, starts, rank — and a
+ * loose match would hand back a player's appearance count as his shirt.
+ */
+function isSquadNumberHeader(text: string): boolean {
+  return /^(no\.?|number|squad no\.?|shirt no\.?|#)$/i.test(text.trim())
+}
+
+function isPlayerHeader(text: string): boolean {
+  return /^(player|name)$/i.test(text.trim())
+}
+
+/**
+ * The player's name, with the squad table's annotations taken off.
+ *
+ * Squad tables append the player's current situation to his name — "Marlon
+ * Harewood (on loan to Wolverhampton Wanderers)", "(captain)", "(vice-captain)"
+ * — and that trailing clause is not part of anybody's name. It only matters
+ * for the rows that resolve to no article, since a row with one takes its
+ * display name from our own record instead; those are exactly the rows with
+ * nothing else to fall back on.
+ */
+export function cleanSquadPlayerName(raw: string): string {
+  return raw
+    .replace(/\s*\((?:on loan|loan|captain|vice-captain|c|vc)\b[^)]*\)/gi, '')
+    .replace(/\s*\[[^\]]*\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Every shirt number a club handed out in one season, from that season's own
+ * Wikipedia article.
+ *
+ * This is the only place the number lives. A player's own article carries a
+ * `clubnumber` for the club he is at right now and nothing for any spell
+ * before it, so "who wore the Villa 9 before Durán" cannot be answered by
+ * reading players at all — it has to be read club by club, season by season.
+ *
+ * Two layouts, thirty years apart, and the parser does not care which it got
+ * because both render a table whose header says "No." and "Player":
+ *
+ *   - Older seasons use the {{fs player}} template, which comes out as
+ *     `table.wikitable.football-squad`.
+ *   - Newer ones drop the template and write an "Appearances" wikitable with
+ *     a squad-number column.
+ *
+ * Returns every table that matches, merged, because a season article routinely
+ * carries the first-team squad and then the appearance record separately, and
+ * a player who left in January is often in only one of them. Returns [] for a
+ * season with no article, which is not an error — plenty of club-seasons have
+ * never been written up.
+ */
+export async function scrapeSquadNumbers(
+  clubWikiUrl: string,
+  year: number,
+): Promise<SquadNumberRow[]> {
+  const title = clubWikiUrl.split('/wiki/')[1]
+  if (!title) throw new Error(`Invalid Wikipedia URL: ${clubWikiUrl}`)
+
+  const pageUrl =
+    `https://en.wikipedia.org/wiki/${encodeURIComponent(
+      `${seasonLabel(year)} ${decodeURIComponent(title)} season`.replace(/ /g, '_'),
+    )}`
+  const res = await fetch(pageUrl, { headers: { 'User-Agent': WIKI_USER_AGENT } })
+  if (res.status === 404) return []
+  if (!res.ok) throw new Error(`Wikipedia error ${res.status} for ${pageUrl}`)
+
+  const $ = cheerio.load(await res.text())
+
+  // Keyed by number AND player: a shirt changes hands mid-season often enough
+  // (a January signing takes the number of the man he replaced) that keying on
+  // the number alone would silently drop one of them.
+  const found = new Map<string, SquadNumberRow>()
+
+  $('table.wikitable').each((_, table) => {
+    const grid = tableToGrid($, $(table))
+    if (grid.length < 2) return
+
+    // Same two-row header scan as the seasons page: an Appearances table nests
+    // Apps/Starts under each competition, which pushes the real labels down.
+    let numCol = -1
+    let playerCol = -1
+    for (const row of grid.slice(0, 2)) {
+      row.forEach((cell, i) => {
+        const t = cell?.text?.trim() ?? ''
+        if (numCol < 0 && isSquadNumberHeader(t)) numCol = i
+        if (playerCol < 0 && isPlayerHeader(t)) playerCol = i
+      })
+    }
+    if (numCol < 0 || playerCol < 0) return
+
+    for (const row of grid.slice(1)) {
+      const raw = (row[numCol]?.text ?? '').trim()
+      // Squad numbers run 1–99. Anything else is a rank column that happened
+      // to be headed "No.", or a footnote marker, or an empty cell.
+      if (!/^\d{1,2}$/.test(raw)) continue
+      const number = parseInt(raw, 10)
+      if (number < 1 || number > 99) continue
+
+      const cell = row[playerCol]
+      const player_name = cleanSquadPlayerName(cell?.text ?? '')
+      if (!player_name || player_name.length > 60) continue
+
+      const href = cell?.namedHref ?? null
+      const player_url = href?.includes('/wiki/')
+        ? `https://en.wikipedia.org/wiki/${href.split('/wiki/')[1].split('#')[0]}`
+        : null
+
+      found.set(`${number}:${player_url ?? player_name}`, {
+        number,
+        player_name,
+        player_url,
+      })
+    }
+  })
+
+  return [...found.values()]
 }

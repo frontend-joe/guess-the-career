@@ -1,4 +1,5 @@
 import { normalizeName, sqlite } from "../db/client.ts";
+import { coveredRun } from "./squadNumbers.ts";
 import { normalizeClubAlias } from "../services/scraper.ts";
 import { generalType } from "./general.ts";
 import { deriveList, getListDef, listSummaries } from "./randomLists.ts";
@@ -2394,6 +2395,111 @@ const recordSales = recordTransferType({
   noun: "biggest sales",
 });
 
+// ── Shirt number × club ─────────────────────────────────────
+
+/**
+ * "Aston Villa's last 10 number 9s" — the shirt, backwards through time.
+ *
+ * Every other ordered type here ranks by a number that is true of a player
+ * forever: his appearances, his goals, his fee. This one ranks by WHEN, and
+ * that makes it the first board whose correctness depends on what we have not
+ * read as much as on what we have. A missing appearance mis-sorts a ranking;
+ * a missing SEASON deletes a man from a sequence and shifts everybody below
+ * him up into a rank that belongs to someone else. The room would name a real
+ * Villa number 9 and watch him go red.
+ *
+ * So the round is confined to `coveredRun` — the unbroken stretch of seasons
+ * we have actually read for that club — and refuses to exist outside it. That
+ * is also why a squad entry with no matching footballer is still counted: we
+ * cannot show him a photo or take his name as a guess, but we know the shirt
+ * was his that year, and dropping him would quietly promote the next man.
+ */
+const clubShirt: TenableType = {
+  slug: "club-shirt",
+  label: "Shirt number",
+  description: "The players who most recently wore one shirt at one club.",
+  example: "Aston Villa's last 10 number 9s",
+  ordered: true,
+  metricless: true,
+  title: (p) => `${possessive(p.club)} last 10 number ${p.number}s`,
+  candidates() {
+    const out: Candidate[] = [];
+    const clubs = sqlite
+      .prepare(`SELECT DISTINCT club FROM squad_numbers ORDER BY club`)
+      .all() as { club: string }[];
+
+    for (const { club } of clubs) {
+      const run = coveredRun(club);
+      if (!run) continue;
+      const rows = sqlite
+        .prepare(
+          `SELECT number, COUNT(DISTINCT COALESCE(player_url, player_name)) AS n
+           FROM squad_numbers
+           WHERE club = ? AND season_year BETWEEN ? AND ?
+           GROUP BY number
+           HAVING n >= ${MIN_ANSWERS}
+           ORDER BY number`,
+        )
+        .all(club, run.from, run.to) as { number: number; n: number }[];
+
+      for (const r of rows) {
+        const params = { club, number: String(r.number) };
+        out.push({
+          type: this.slug,
+          params,
+          metric: "goals" as Metric,
+          title: this.title(params, "goals"),
+          // The board only ever shows ten, and the pool behind it is however
+          // many seasons happen to be covered — reporting the deeper number
+          // would promise a round that is longer than the round.
+          answer_count: ROUND_SIZE,
+        });
+      }
+    }
+    return out;
+  },
+  answers(p, _metric, limit = ROUND_SIZE) {
+    const run = coveredRun(p.club);
+    if (!run) return [];
+    // One row per player: his LAST season in the shirt, which is both what
+    // ranks him and what the badge shows. Ranked rather than grouped so that
+    // the season on the badge is demonstrably his last one, rather than
+    // whichever row a GROUP BY happened to leave standing.
+    return sqlite
+      .prepare(
+        `SELECT footballer_id, name, nationality, photo_url, value, display
+         FROM (
+           SELECT f.id AS footballer_id,
+                  -- Our own name for him when we have him. When we do not,
+                  -- the fullest spelling the squad tables ever gave: they
+                  -- write "Sinclair" as readily as "Scott Sinclair", and a
+                  -- surname on its own is no label for a board.
+                  COALESCE(f.name, FIRST_VALUE(sn.player_name) OVER (
+                    PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                    ORDER BY LENGTH(sn.player_name) DESC, sn.player_name ASC
+                    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+                  )) AS name,
+                  f.nationality AS nationality,
+                  f.photo_url AS photo_url,
+                  sn.season_year AS value,
+                  sn.season AS display,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                    ORDER BY sn.season_year DESC
+                  ) AS rn
+           FROM squad_numbers sn
+           LEFT JOIN footballers f ON f.wikipedia_url = sn.player_url
+           WHERE sn.club = ? AND sn.number = ?
+             AND sn.season_year BETWEEN ? AND ?
+         )
+         WHERE rn = 1
+         ORDER BY value DESC, name ASC
+         LIMIT ${limit}`,
+      )
+      .all(p.club, parseInt(p.number, 10), run.from, run.to) as TenableAnswer[];
+  },
+};
+
 export const TENABLE_TYPES: TenableType[] = [
   surnameInitial,
   surnameLength,
@@ -2419,6 +2525,7 @@ export const TENABLE_TYPES: TenableType[] = [
   randomList,
   recordSignings,
   recordSales,
+  clubShirt,
   firstName,
   surname,
   generalType,
@@ -2475,7 +2582,23 @@ function dataStamp(): string {
   const c = sqlite
     .prepare("SELECT COUNT(*) AS n FROM career_statistics")
     .get() as { n: number };
-  return `${f.n}:${f.u}:${c.n}`;
+  // Squad numbers are written by a club crawl that touches neither table
+  // above, and the shirt rounds live or die on them: a season fetched for the
+  // first time can open a round, and a season that turns out to be a hole can
+  // close one. Both the rows and the CHECKS count, because filling a gap
+  // changes which rounds are safe to offer without adding a single row.
+  const sq = sqlite
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM squad_numbers) AS rows,
+              (SELECT COUNT(*) FROM squad_number_checks) AS checks,
+              (SELECT COALESCE(SUM(players_found), 0) FROM squad_number_checks) AS found,
+              (SELECT COALESCE(MAX(checked_at), '') FROM squad_number_checks) AS at`,
+    )
+    .get() as { rows: number; checks: number; found: number; at: string };
+  // SUM as well as COUNT: a re-read that finds a season has become unreadable
+  // changes neither the number of checks nor the number of rows it had
+  // already stored, and that is precisely the case that must close a round.
+  return `${f.n}:${f.u}:${c.n}:${sq.rows}:${sq.checks}:${sq.found}:${sq.at}`;
 }
 
 function freshCache(): Map<string, Candidate[]> {
@@ -2820,6 +2943,7 @@ const CLUB_ROUND_TYPES = [
   "club-position",
   "club-foreign-position",
   "club-home-position",
+  "club-shirt",
 ];
 
 /** The clubs a round has already named in its question, if any. */
@@ -2905,6 +3029,9 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
   // clue card would spend a clue restating the question.
   if (["club-position", "nationality-position", "club-foreign-position", "club-home-position"].includes(type))
     implied.push("position");
+  // "Aston Villa's last 10 number 9s" has already said what the shirt is, and
+  // the shirt clue reads "9" on every answer — ten clues that say nothing.
+  if (type === "club-shirt") implied.push("squadNumber");
   return implied;
 }
 

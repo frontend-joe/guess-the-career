@@ -4,6 +4,7 @@ import { footballers, career_statistics, career_stints } from "../db/schema.ts";
 import { scrapeWikipedia } from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
+import { refreshSquadNumbers } from "./squadNumbers.ts";
 import { rebuildClubs } from "./clubs.ts";
 import { setAppMeta } from "./appMeta.ts";
 
@@ -15,7 +16,8 @@ import { setAppMeta } from "./appMeta.ts";
 // POST and polls a short GET for progress.
 
 export type BackfillType =
-  | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth";
+  | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
+  | "squad-numbers";
 
 // A `position` this long is never a real position — it's the whole nested
 // infobox splatted in by the pre-fix descendant-scoped row parser. Real
@@ -215,6 +217,80 @@ function selectClubSeasonTargets(onlyMissing: boolean): { name: string; url: str
     .all() as { name: string; url: string }[];
 }
 
+/**
+ * Where a squad-number crawl starts, and why it stops there.
+ *
+ * 1993–94 is the first season English clubs wore permanent squad numbers;
+ * before it the number was the position and the same eleven shirts went out
+ * every week, so there is no "who wore the 9" to ask about. The continental
+ * leagues followed within a few years. Nothing earlier is worth a fetch.
+ */
+const SQUAD_FIRST_YEAR = 1993;
+
+/**
+ * How many clubs the crawl covers.
+ *
+ * Unlike every other job here the unit of work is a club AND a season, so the
+ * page count is the product of the two: this is sixty clubs times thirty-odd
+ * seasons, which is already a couple of thousand fetches. Ranked by how often
+ * a club turns up in the career statistics we hold, so the sixty are the ones
+ * players have actually heard of — a board headed "Braintree Town number 9s"
+ * would be nobody's round even if the data were perfect.
+ */
+const SQUAD_CLUB_LIMIT = 60;
+
+/** The season currently under way: 2026–27 counts as 2026 from July. */
+function currentSeasonYear(): number {
+  const now = new Date();
+  return now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+}
+
+function selectSquadNumberTargets(
+  onlyMissing: boolean,
+): { name: string; url: string; year: number }[] {
+  const clubs = sqlite
+    .prepare(
+      `SELECT c.name AS name, c.wikipedia_url AS url, COUNT(*) AS n
+       FROM clubs c
+       JOIN career_statistics cs
+         ON REPLACE(cs.club, ' (loan)', '') = c.name
+       WHERE c.wikipedia_url IS NOT NULL
+       GROUP BY c.id
+       ORDER BY n DESC
+       LIMIT ${SQUAD_CLUB_LIMIT}`,
+    )
+    .all() as { name: string; url: string; n: number }[];
+
+  const done = new Set<string>();
+  if (onlyMissing) {
+    // Only a check that found something is worth skipping. A season recorded
+    // as empty is retried, because an empty season is a hole in the run and a
+    // hole is what stops the round being offered at all — it has far more
+    // riding on it than a club with no seasons article does.
+    for (
+      const r of sqlite
+        .prepare(
+          `SELECT club, season_year FROM squad_number_checks
+           WHERE players_found > 0 AND error IS NULL`,
+        )
+        .all() as { club: string; season_year: number }[]
+    ) done.add(`${r.club}:${r.season_year}`);
+  }
+
+  const out: { name: string; url: string; year: number }[] = [];
+  const last = currentSeasonYear();
+  for (const club of clubs) {
+    // Newest first: the run that matters is the one ending at today, so a
+    // cancelled job still leaves a usable window rather than a stranded
+    // stretch of the nineties.
+    for (let y = last; y >= SQUAD_FIRST_YEAR; y--) {
+      if (done.has(`${club.name}:${y}`)) continue;
+      out.push({ name: club.name, url: club.url, year: y });
+    }
+  }
+  return out;
+}
+
 // Start a backfill. Returns false if one is already running.
 export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
   if (job.running) return false;
@@ -250,6 +326,24 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
             if (n > 0) job.updated += 1;
           } catch (e) {
             recordFailure(club.name, e);
+          }
+          job.done += 1;
+          await new Promise<void>((r) => setTimeout(r, 600));
+        }
+        return;
+      }
+
+      if (type === "squad-numbers") {
+        const seasons = selectSquadNumberTargets(onlyMissing);
+        job.total = seasons.length;
+        for (const s of seasons) {
+          if (cancelRequested) break;
+          job.currentName = `${s.name} ${s.year}`;
+          try {
+            const n = await refreshSquadNumbers(s.name, s.url, s.year);
+            if (n > 0) job.updated += 1;
+          } catch (e) {
+            recordFailure(`${s.name} ${s.year}`, e);
           }
           job.done += 1;
           await new Promise<void>((r) => setTimeout(r, 600));

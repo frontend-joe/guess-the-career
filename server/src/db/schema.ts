@@ -684,6 +684,31 @@ export const club_seasons = sqliteTable('club_seasons', {
 
 export type ClubSeason = typeof club_seasons.$inferSelect
 
+// Who wore which shirt. See migrations/0137_squad_numbers.sql — the number
+// lives only on the club's season article, never on the player's own.
+export const squad_numbers = sqliteTable('squad_numbers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  club: text('club').notNull(),
+  season: text('season').notNull(),
+  season_year: integer('season_year').notNull(),
+  number: integer('number').notNull(),
+  player_name: text('player_name').notNull(),
+  player_url: text('player_url'),
+  source_url: text('source_url'),
+})
+
+// Which club-seasons have been fetched, so a round can prove its run of
+// seasons is unbroken before it offers an ordered board.
+export const squad_number_checks = sqliteTable('squad_number_checks', {
+  club: text('club').notNull(),
+  season_year: integer('season_year').notNull(),
+  checked_at: text('checked_at').notNull(),
+  players_found: integer('players_found').notNull(),
+  error: text('error'),
+})
+
+export type SquadNumber = typeof squad_numbers.$inferSelect
+
 // Native-app sessions. Only the SHA-256 of a refresh token is ever stored; see
 // migrations/0086_auth_refresh_tokens.sql for the rotation/replay rules.
 export const auth_refresh_tokens = sqliteTable('auth_refresh_tokens', {
