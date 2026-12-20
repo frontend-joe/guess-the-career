@@ -4334,8 +4334,44 @@ export async function scrapeClubSeasons(
 export interface SquadNumberRow {
   number: number
   player_name: string
-  /** The player's Wikipedia article, which is how the row finds its footballer. */
+  /**
+   * The player's Wikipedia article, percent-encoded — the spelling
+   * `footballers` overwhelmingly stores.
+   */
   player_url: string | null
+  /**
+   * The same article in raw unicode, or null when that is the same string.
+   *
+   * A squad page's href gives "/wiki/Jhon_Durán" and we store him as
+   * "Jhon_Dur%C3%A1n", so one spelling alone links roughly two names in three
+   * for a sport this full of accents. See wikiUrlVariants, which learned the
+   * same lesson from a duplicated Lothar Matthäus.
+   */
+  player_url_alt: string | null
+}
+
+/**
+ * The two spellings a Wikipedia article URL comes in, percent-encoded first.
+ *
+ * `alt` is null when the title is plain ASCII and the two forms are the same
+ * string, so a caller can store it without inventing a duplicate.
+ */
+export function wikiUrlSpellings(
+  url: string,
+): { url: string; alt: string | null } {
+  const [base, slug] = url.split('/wiki/')
+  if (!slug) return { url, alt: null }
+  let decoded = slug
+  try {
+    decoded = decodeURIComponent(slug)
+  } catch {
+    // A stray % is not percent-encoding; take the slug as written.
+  }
+  // %2F stays a slash: a subpage title is a path, not an escaped character.
+  const encoded = encodeURIComponent(decoded).replace(/%2F/gi, '/')
+  const raw = `${base}/wiki/${decoded}`
+  const canonical = `${base}/wiki/${encoded}`
+  return { url: canonical, alt: raw === canonical ? null : raw }
 }
 
 /**
@@ -4459,14 +4495,17 @@ export async function scrapeSquadNumbers(
       if (!player_name || player_name.length > 60) continue
 
       const href = cell?.namedHref ?? null
-      const player_url = href?.includes('/wiki/')
-        ? `https://en.wikipedia.org/wiki/${href.split('/wiki/')[1].split('#')[0]}`
-        : null
+      const spellings = href?.includes('/wiki/')
+        ? wikiUrlSpellings(
+          `https://en.wikipedia.org/wiki/${href.split('/wiki/')[1].split('#')[0]}`,
+        )
+        : { url: null, alt: null }
 
-      found.set(`${number}:${player_url ?? player_name}`, {
+      found.set(`${number}:${spellings.url ?? player_name}`, {
         number,
         player_name,
-        player_url,
+        player_url: spellings.url,
+        player_url_alt: spellings.alt,
       })
     }
   })

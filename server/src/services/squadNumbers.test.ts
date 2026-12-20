@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { seasonLabel, cleanSquadPlayerName } from './scraper.ts'
+import { seasonLabel, cleanSquadPlayerName, wikiUrlSpellings } from './scraper.ts'
 
 // "Aston Villa's last 10 number 9s" — a board ordered by WHEN rather than by
 // how many, which is the first thing here that a gap in the data can corrupt
@@ -21,16 +21,17 @@ const tenable = await import('./tenable.ts')
 const CLUB = 'Aston Villa'
 
 function wore(year: number, number: number, name: string, opts: { url?: string | null } = {}): void {
-  const url = opts.url === undefined
+  const raw = opts.url === undefined
     ? `https://en.wikipedia.org/wiki/${name.replace(/ /g, '_')}`
     : opts.url
+  const sp = raw ? wikiUrlSpellings(raw) : { url: null, alt: null }
   sqlite
     .prepare(
       `INSERT OR IGNORE INTO squad_numbers
-         (club, season, season_year, number, player_name, player_url)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+         (club, season, season_year, number, player_name, player_url, player_url_alt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(CLUB, seasonLabel(year), year, number, name, url)
+    .run(CLUB, seasonLabel(year), year, number, name, sp.url, sp.alt)
 }
 
 function checked(year: number, playersFound = 30, error: string | null = null): void {
@@ -170,4 +171,49 @@ test('a squad table annotation is not part of a name', () => {
   assert.equal(cleanSquadPlayerName('Ollie Watkins'), 'Ollie Watkins')
   // A bracket that is part of nothing of the sort stays put.
   assert.equal(cleanSquadPlayerName('Danny Ings'), 'Danny Ings')
+})
+
+test('an accent is not a different player', () => {
+  // The squad page links to "Jhon_Durán" and we store him as
+  // "Jhon_Dur%C3%A1n". Equality on either spelling alone loses him.
+  const sp = wikiUrlSpellings('https://en.wikipedia.org/wiki/Jhon_Durán')
+  assert.equal(sp.url, 'https://en.wikipedia.org/wiki/Jhon_Dur%C3%A1n')
+  assert.equal(sp.alt, 'https://en.wikipedia.org/wiki/Jhon_Durán')
+
+  // Either way round: the percent-encoded href gives the same pair.
+  const back = wikiUrlSpellings('https://en.wikipedia.org/wiki/Jhon_Dur%C3%A1n')
+  assert.deepEqual(back, sp)
+
+  // A plain ASCII title has only the one spelling, and must not invent a
+  // second — an alt equal to the url would be a duplicate join target.
+  assert.equal(wikiUrlSpellings('https://en.wikipedia.org/wiki/Danny_Ings').alt, null)
+})
+
+test('the accented player finds his footballer however he was spelled', () => {
+  // Stored percent-encoded, as the live table overwhelmingly is.
+  const id = (sqlite
+    .prepare(
+      `INSERT INTO footballers (name, wikipedia_url, nationality)
+       VALUES ('Jhon Durán', 'https://en.wikipedia.org/wiki/Jhon_Dur%C3%A1n', 'Colombia')
+       RETURNING id`,
+    )
+    .get() as { id: number }).id
+
+  checked(2027)
+  wore(2027, 9, 'Jhon Durán')
+  const top = board()[0]!
+  assert.equal(top.name, 'Jhon Durán')
+  assert.equal(top.footballer_id, id, 'the raw-unicode link found the encoded row')
+
+  // And the legacy spelling, which a dozen rows here still use.
+  const legacy = (sqlite
+    .prepare(
+      `INSERT INTO footballers (name, wikipedia_url, nationality)
+       VALUES ('Bertrand Traoré', 'https://en.wikipedia.org/wiki/Bertrand_Traoré', 'Burkina Faso')
+       RETURNING id`,
+    )
+    .get() as { id: number }).id
+  checked(2028)
+  wore(2028, 9, 'Bertrand Traoré')
+  assert.equal(board()[0]!.footballer_id, legacy)
 })

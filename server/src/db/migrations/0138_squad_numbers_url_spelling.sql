@@ -1,0 +1,26 @@
+-- Wikipedia answers to a title under two spellings, and so does this database.
+--
+-- A squad page links to "Jhon_Durán" in raw unicode; we store him as
+-- "Jhon_Dur%C3%A1n". String equality misses, so the first Villa number 9s
+-- board came back with Durán, Traoré and Wesley unlinked — no photo, no
+-- nationality, no footballer behind the name — while all three were sitting
+-- in the table the whole time. In a sport where a good third of the names
+-- carry an accent that is not an edge case, it is most of the data.
+--
+-- wikiUrlVariants() has existed for this since a second Lothar Matthäus
+-- appeared on one board, and the lesson there was the same: do not pick a
+-- winning spelling, carry both. player_url holds the percent-encoded form,
+-- which is what footballers overwhelmingly stores; player_url_alt holds the
+-- raw-unicode one, and is null when they are the same string.
+--
+-- Both are matched in the join, and the round's ROW_NUMBER partitions by
+-- player_url, so even where the two spellings have somehow become two
+-- footballer rows the board still shows the man once.
+ALTER TABLE squad_numbers ADD COLUMN player_url_alt TEXT;
+
+-- The rows already stored keep a null alt and are repaired by re-crawling,
+-- not here. Percent-encoding is not something SQL can do, so there is no
+-- UPDATE that can derive the second spelling from the first — copying
+-- player_url across would only store the same string twice and look like a
+-- repair that had happened. The crawl that writes these rows is a few minutes
+-- long and runs again anyway.

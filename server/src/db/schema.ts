@@ -694,6 +694,7 @@ export const squad_numbers = sqliteTable('squad_numbers', {
   number: integer('number').notNull(),
   player_name: text('player_name').notNull(),
   player_url: text('player_url'),
+  player_url_alt: text('player_url_alt'),
   source_url: text('source_url'),
 })
 

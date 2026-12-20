@@ -2488,7 +2488,11 @@ const clubShirt: TenableType = {
                     ORDER BY sn.season_year DESC
                   ) AS rn
            FROM squad_numbers sn
-           LEFT JOIN footballers f ON f.wikipedia_url = sn.player_url
+           -- Both spellings, because the squad page and this database do not
+           -- agree on how to write an accent. See migration 0138.
+           LEFT JOIN footballers f
+             ON f.wikipedia_url = sn.player_url
+             OR f.wikipedia_url = sn.player_url_alt
            WHERE sn.club = ? AND sn.number = ?
              AND sn.season_year BETWEEN ? AND ?
          )

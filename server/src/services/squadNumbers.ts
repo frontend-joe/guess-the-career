@@ -35,8 +35,9 @@ export async function refreshSquadNumbers(
       .run(club, year);
     const insert = sqlite.prepare(
       `INSERT OR IGNORE INTO squad_numbers
-         (club, season, season_year, number, player_name, player_url, source_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (club, season, season_year, number, player_name, player_url,
+          player_url_alt, source_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const r of rows) {
       insert.run(
@@ -46,6 +47,7 @@ export async function refreshSquadNumbers(
         r.number,
         r.player_name,
         r.player_url,
+        r.player_url_alt,
         sourceUrl,
       );
     }
