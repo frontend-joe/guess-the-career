@@ -41,13 +41,38 @@ export function rebuildClubs(): number {
   const tx = sqlite.transaction(() => {
     // Snapshot existing kit colours, keyed by canonical (alias-normalized) name.
     const existing = sqlite
-      .prepare(`SELECT name, ${KIT_COLS.join(", ")} FROM clubs`)
-      .all() as KitRow[];
+      .prepare(`SELECT name, wikipedia_url, ${KIT_COLS.join(", ")} FROM clubs`)
+      .all() as (KitRow & { wikipedia_url: string | null })[];
     const kitByCanonical = new Map<string, KitRow>();
     for (const row of existing) {
       if (!row.home_body) continue;
       const canonical = normalizeClubAlias(row.name).toLowerCase();
       if (!kitByCanonical.has(canonical)) kitByCanonical.set(canonical, row);
+    }
+
+    // The same for the article URL, and for a sharper reason than kits.
+    //
+    // Nothing that writes this column checks where it leads. The trigger on
+    // career_stints takes the first spelling it ever sees and never revisits
+    // it; the rebuild below takes MIN(club_wikipedia_url), and MIN is
+    // lexicographic, so "Liverpool_F.C" beats "Liverpool_F.C." outright. A
+    // player's infobox linking the club through a redirect is enough for
+    // either to stick.
+    //
+    // Such a URL opens the club's own page perfectly well — which is why it
+    // has never looked broken — and builds a season title that 404s. That is
+    // how Liverpool, Spurs, West Ham and Leeds came to have no squad numbers
+    // while the crawl reported every season fetched without incident.
+    //
+    // A URL we already hold is therefore better evidence than one derived
+    // here, because the club-urls backfill has resolved it against Wikipedia
+    // and this query has only sorted strings. New clubs still take the stint
+    // URL; that job tidies them up on its next run.
+    const urlByCanonical = new Map<string, string>();
+    for (const row of existing) {
+      if (!row.wikipedia_url) continue;
+      const canonical = normalizeClubAlias(row.name).toLowerCase();
+      if (!urlByCanonical.has(canonical)) urlByCanonical.set(canonical, row.wikipedia_url);
     }
 
     sqlite.prepare(`DELETE FROM clubs`).run();
@@ -73,6 +98,11 @@ export function rebuildClubs(): number {
     for (const [canonical, kit] of kitByCanonical) {
       upd.run(...KIT_COLS.map((col) => kit[col]), canonical);
     }
+
+    const updUrl = sqlite.prepare(
+      `UPDATE clubs SET wikipedia_url = ? WHERE LOWER(name) = ?`,
+    );
+    for (const [canonical, url] of urlByCanonical) updUrl.run(url, canonical);
   });
   tx();
 

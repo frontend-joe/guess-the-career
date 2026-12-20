@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { db, sqlite } from "../db/client.ts";
 import { footballers, career_statistics, career_stints } from "../db/schema.ts";
-import { scrapeWikipedia, resolveWikiUrl } from "./scraper.ts";
+import { scrapeWikipedia, resolveWikiUrl, resolveWikiUrls } from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
 import { refreshSquadNumbers } from "./squadNumbers.ts";
@@ -18,7 +18,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "squad-numbers" | "squad-players";
+  | "squad-numbers" | "squad-players" | "club-urls";
 
 // A `position` this long is never a real position — it's the whole nested
 // infobox splatted in by the pre-fix descendant-scoped row parser. Real
@@ -356,6 +356,39 @@ function selectSquadPlayerTargets(): { name: string; url: string }[] {
     .all(...SQUAD_PLAYER_CLUBS) as { name: string; url: string }[];
 }
 
+/**
+ * Point every club at the article its URL actually leads to.
+ *
+ * Several of the biggest clubs in the database are stored under a title that
+ * only works because Wikipedia forgives it: "Liverpool_F.C" with no closing
+ * dot, "West_Ham_United" with no suffix, "Real_Madrid" and
+ * "Paris_Saint-Germain" without theirs. Each one opens the club's own article
+ * through a redirect, so nothing has ever looked broken — but anything that
+ * BUILDS a title from one, rather than fetching it, gets a 404. That is how
+ * four of the biggest clubs in the game ended up with no squad numbers while
+ * the crawl reported every season fetched without incident.
+ *
+ * The squad crawl now resolves per club at run time, which fixed the symptom.
+ * This fixes the record, so the next thing to build a URL from a club does not
+ * have to rediscover it.
+ *
+ * Only redirects are followed, so a club always ends up at the same article it
+ * already pointed to, spelled the way Wikipedia spells it. A title that has
+ * stopped existing is left exactly as it is: that is a different problem and
+ * not one to guess at.
+ */
+function selectClubUrlTargets(onlyMissing: boolean): { name: string; url: string }[] {
+  return sqlite
+    .prepare(
+      `SELECT name, wikipedia_url AS url
+       FROM clubs
+       WHERE wikipedia_url IS NOT NULL
+         ${onlyMissing ? `AND name IN (SELECT DISTINCT REPLACE(club, ' (loan)', '') FROM career_statistics)` : ``}
+       ORDER BY name`,
+    )
+    .all() as { name: string; url: string }[];
+}
+
 // Start a backfill. Returns false if one is already running.
 export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
   if (job.running) return false;
@@ -421,6 +454,32 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
           }
           job.done += 1;
           await new Promise<void>((r) => setTimeout(r, 600));
+        }
+        return;
+      }
+
+      if (type === "club-urls") {
+        const all = selectClubUrlTargets(onlyMissing);
+        job.total = all.length;
+        for (let i = 0; i < all.length; i += 50) {
+          if (cancelRequested) break;
+          const chunk = all.slice(i, i + 50);
+          job.currentName = chunk[0]?.name ?? null;
+          try {
+            const moved = await resolveWikiUrls(chunk.map((c) => c.url));
+            const update = sqlite.prepare(
+              `UPDATE clubs SET wikipedia_url = ? WHERE name = ? AND wikipedia_url = ?`,
+            );
+            for (const c of chunk) {
+              const to = moved.get(c.url);
+              if (!to || to === c.url) continue;
+              update.run(to, c.name, c.url);
+              job.updated += 1;
+            }
+          } catch (e) {
+            recordFailure(chunk[0]?.name ?? "batch", e);
+          }
+          job.done += chunk.length;
         }
         return;
       }

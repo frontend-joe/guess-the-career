@@ -4514,6 +4514,85 @@ export async function scrapeSquadNumbers(
 }
 
 /**
+ * Follow redirects for many articles at once.
+ *
+ * The API resolves fifty titles a request, so two thousand clubs cost forty
+ * requests rather than two thousand. Returns only the entries that actually
+ * moved; a title that is already canonical, or that no longer exists, is
+ * absent rather than mapped to itself.
+ */
+export async function resolveWikiUrls(
+  urls: string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const byTitle = new Map<string, string>()
+  for (const u of urls) {
+    const slug = u.split('/wiki/')[1]
+    if (!slug) continue
+    let decoded = slug
+    try {
+      decoded = decodeURIComponent(slug)
+    } catch {
+      // A stray % is not percent-encoding; take the slug as written.
+    }
+    byTitle.set(decoded.replace(/_/g, ' '), u)
+  }
+
+  const titles = [...byTitle.keys()]
+  for (let i = 0; i < titles.length; i += 50) {
+    const batch = titles.slice(i, i + 50)
+    const api =
+      `https://en.wikipedia.org/w/api.php?action=query&titles=${
+        encodeURIComponent(batch.join('|'))
+      }&redirects=1&format=json`
+    let data: {
+      query?: {
+        normalized?: { from: string; to: string }[]
+        redirects?: { from: string; to: string }[]
+        pages?: Record<string, { title?: string; missing?: string }>
+      }
+    }
+    try {
+      const res = await fetch(api, { headers: { 'User-Agent': WIKI_USER_AGENT } })
+      if (!res.ok) continue
+      data = await res.json() as typeof data
+    } catch {
+      continue
+    }
+
+    const hop = new Map<string, string>()
+    for (const n of data.query?.normalized ?? []) hop.set(n.from, n.to)
+    for (const r of data.query?.redirects ?? []) hop.set(r.from, r.to)
+    const live = new Set(
+      Object.values(data.query?.pages ?? {})
+        .filter((pg) => pg.missing === undefined && pg.title)
+        .map((pg) => pg.title!),
+    )
+
+    for (const from of batch) {
+      // Normalisation and redirects can chain; the cap is paranoia about a
+      // redirect loop, which Wikipedia does occasionally have.
+      let to = from
+      for (let k = 0; k < 5; k++) {
+        const next = hop.get(to)
+        if (!next || next === to) break
+        to = next
+      }
+      if (to === from || !live.has(to)) continue
+      const original = byTitle.get(from)
+      if (!original) continue
+      out.set(
+        original,
+        `https://en.wikipedia.org/wiki/${encodeURIComponent(to.replace(/ /g, '_'))}`,
+      )
+    }
+
+    await new Promise<void>((r) => setTimeout(r, 300))
+  }
+  return out
+}
+
+/**
  * The article a club URL actually leads to, following redirects.
  *
  * Season pages are addressed by the club's canonical title — "2023–24
