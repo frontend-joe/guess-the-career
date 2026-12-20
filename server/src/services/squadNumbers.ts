@@ -1,5 +1,10 @@
 import { sqlite } from "../db/client.ts";
-import { scrapeSquadNumbers, seasonLabel } from "./scraper.ts";
+import {
+  scrapeSquadNumbers,
+  seasonLabel,
+  resolveWikiUrls,
+  wikiUrlSpellings,
+} from "./scraper.ts";
 
 /**
  * One club-season's shirt numbers, stored and linked to the players we hold.
@@ -21,6 +26,20 @@ export async function refreshSquadNumbers(
     throw e;
   }
 
+  // A squad page links the same player under whatever title the editor
+  // typed, and a redirect is as good as the article to a reader. The
+  // 2000-01 Liverpool page has Šmicer twice — once as "Vladimir Smicer",
+  // once as "Vladimír Šmicer" — and to us those were two different sevens.
+  // Fifteen per cent of the big clubs' boards had someone on twice.
+  //
+  // One batched lookup for the whole squad, so a season costs a second
+  // request rather than forty. Resolved here rather than repaired later:
+  // the duplicate is invisible until it reaches a board, and by then the
+  // board has been published.
+  const moved = await resolveWikiUrls(
+    [...new Set(rows.map((r) => r.player_url).filter((u): u is string => !!u))],
+  );
+
   const season = seasonLabel(year);
   const sourceUrl = `https://en.wikipedia.org/wiki/${
     encodeURIComponent(
@@ -40,14 +59,18 @@ export async function refreshSquadNumbers(
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const r of rows) {
+      const canonical = r.player_url ? moved.get(r.player_url) : undefined;
+      const spellings = canonical
+        ? wikiUrlSpellings(canonical)
+        : { url: r.player_url, alt: r.player_url_alt };
       insert.run(
         club,
         season,
         year,
         r.number,
         r.player_name,
-        r.player_url,
-        r.player_url_alt,
+        spellings.url,
+        spellings.alt,
         sourceUrl,
       );
     }
