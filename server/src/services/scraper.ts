@@ -4512,3 +4512,42 @@ export async function scrapeSquadNumbers(
 
   return [...found.values()]
 }
+
+/**
+ * The article a club URL actually leads to, following redirects.
+ *
+ * Season pages are addressed by the club's canonical title — "2023–24
+ * Liverpool F.C. season" — and the URL we hold for a club is not reliably
+ * that title. Several of the biggest clubs in the database are stored with a
+ * truncated one: "Liverpool_F.C" with no closing dot, "West_Ham_United" with
+ * no suffix at all. Both open the club's own article perfectly well, because
+ * Wikipedia redirects them, and both build a season title that is a 404.
+ *
+ * That failure is silent by design — a club with no season article is the
+ * ordinary case, so a 404 is not an error — which is how Liverpool, Spurs,
+ * West Ham and Leeds came to have no squad numbers at all while the crawl
+ * reported every one of their thirty-odd seasons as fetched without incident.
+ *
+ * Resolved once per club by the crawl, never per season.
+ */
+export async function resolveWikiUrl(url: string): Promise<string> {
+  const title = url.split('/wiki/')[1]
+  if (!title) return url
+  const api =
+    `https://en.wikipedia.org/w/api.php?action=query&titles=${
+      encodeURIComponent(decodeURIComponent(title))
+    }&redirects=1&format=json`
+  try {
+    const res = await fetch(api, { headers: { 'User-Agent': WIKI_USER_AGENT } })
+    if (!res.ok) return url
+    const data = await res.json() as {
+      query?: { pages?: Record<string, { title?: string; missing?: string }> }
+    }
+    const page = Object.values(data.query?.pages ?? {})[0]
+    if (!page?.title || page.missing !== undefined) return url
+    return `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`
+  } catch {
+    // The crawl is worth attempting with what we were given.
+    return url
+  }
+}

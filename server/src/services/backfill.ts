@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { db, sqlite } from "../db/client.ts";
 import { footballers, career_statistics, career_stints } from "../db/schema.ts";
-import { scrapeWikipedia } from "./scraper.ts";
+import { scrapeWikipedia, resolveWikiUrl } from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
 import { refreshSquadNumbers } from "./squadNumbers.ts";
@@ -306,17 +306,45 @@ function selectSquadNumberTargets(
  * it narrows by itself every time it runs and a rerun picks up only what
  * failed or what a later crawl added.
  *
- * Every missing player, not only the ten currently on a board. Working out
- * who is on a board means reproducing the round's own ranking here, and a
- * second copy of that logic would drift from the first; and a board is a
- * moving target anyway, since next season's squad pushes a new man onto it.
+ * Every missing player at those clubs, not only the ten currently on a
+ * board. Working out who is on a board means reproducing the round's own
+ * ranking here, and a second copy of that logic would drift from the first;
+ * and a board is a moving target anyway, since next season's squad pushes a
+ * new man onto it. Scoping by club bounds the job without that risk.
  */
+/**
+ * The clubs whose squads are worth importing players for.
+ *
+ * Every squad player we do not hold is 9,700 names, which would triple the
+ * footballers table with reserves and one-appearance fillers from sixty
+ * clubs — and the table is not the shirt rounds' private property. Every
+ * other round type derives from it, so thousands of obscure players would
+ * start qualifying surname, nationality and position boards that are better
+ * off without them.
+ *
+ * So: the ten biggest English clubs and the elite of Europe, where the squad
+ * list is made of players a room has actually heard of. Named rather than
+ * ranked by a query, because "elite" is a judgement and a judgement should be
+ * written down where it can be argued with.
+ */
+const SQUAD_PLAYER_CLUBS = [
+  // England
+  "Arsenal", "Aston Villa", "Chelsea", "Everton", "Liverpool",
+  "Manchester City", "Manchester United", "Newcastle United",
+  "Nottingham Forest", "Tottenham Hotspur",
+  // Europe
+  "AC Milan", "Ajax", "Atletico Madrid", "Barcelona", "Bayern Munich",
+  "Benfica", "Dortmund", "Inter Milan", "Juventus", "Lyon",
+  "Paris Saint-Germain", "Porto", "Real Madrid", "Roma", "Sevilla",
+];
+
 function selectSquadPlayerTargets(): { name: string; url: string }[] {
   return sqlite
     .prepare(
       `SELECT MIN(sn.player_name) AS name, sn.player_url AS url
        FROM squad_numbers sn
        WHERE sn.player_url IS NOT NULL
+         AND sn.club IN (${SQUAD_PLAYER_CLUBS.map(() => "?").join(", ")})
          AND NOT EXISTS (
            SELECT 1 FROM footballers f
            WHERE f.wikipedia_url = sn.player_url
@@ -325,7 +353,7 @@ function selectSquadPlayerTargets(): { name: string; url: string }[] {
        GROUP BY sn.player_url
        ORDER BY COUNT(*) DESC`,
     )
-    .all() as { name: string; url: string }[];
+    .all(...SQUAD_PLAYER_CLUBS) as { name: string; url: string }[];
 }
 
 // Start a backfill. Returns false if one is already running.
@@ -373,11 +401,20 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
       if (type === "squad-numbers") {
         const seasons = selectSquadNumberTargets(onlyMissing);
         job.total = seasons.length;
+        // One redirect lookup per club, not per season: the title a season
+        // page is addressed by is the club's canonical one, and the URL we
+        // hold is not reliably that. See resolveWikiUrl.
+        const resolved = new Map<string, string>();
         for (const s of seasons) {
           if (cancelRequested) break;
           job.currentName = `${s.name} ${s.year}`;
           try {
-            const n = await refreshSquadNumbers(s.name, s.url, s.year);
+            let url = resolved.get(s.name);
+            if (url === undefined) {
+              url = await resolveWikiUrl(s.url);
+              resolved.set(s.name, url);
+            }
+            const n = await refreshSquadNumbers(s.name, url, s.year);
             if (n > 0) job.updated += 1;
           } catch (e) {
             recordFailure(`${s.name} ${s.year}`, e);
