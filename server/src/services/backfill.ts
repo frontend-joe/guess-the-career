@@ -5,6 +5,7 @@ import { scrapeWikipedia } from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
 import { refreshSquadNumbers } from "./squadNumbers.ts";
+import { importFootballerByUrl } from "./footballers.ts";
 import { rebuildClubs } from "./clubs.ts";
 import { setAppMeta } from "./appMeta.ts";
 
@@ -17,7 +18,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "squad-numbers";
+  | "squad-numbers" | "squad-players";
 
 // A `position` this long is never a real position — it's the whole nested
 // infobox splatted in by the pre-fix descendant-scoped row parser. Real
@@ -291,6 +292,42 @@ function selectSquadNumberTargets(
   return out;
 }
 
+/**
+ * Squad players we have a Wikipedia article for and no footballer row.
+ *
+ * A shirt round names whoever wore the shirt, whether or not we hold him, so
+ * that a man we have never scraped still occupies his rank rather than
+ * promoting everyone below him. He plays perfectly well like that — the name
+ * is what gets guessed, and Wesley went green on the first Villa board — but
+ * his clue card has nothing on it and says so: "No career on file for this
+ * one." The article is right there in the squad row; this fetches it.
+ *
+ * There is no resume flag: the job's targets ARE the ones still missing, so
+ * it narrows by itself every time it runs and a rerun picks up only what
+ * failed or what a later crawl added.
+ *
+ * Every missing player, not only the ten currently on a board. Working out
+ * who is on a board means reproducing the round's own ranking here, and a
+ * second copy of that logic would drift from the first; and a board is a
+ * moving target anyway, since next season's squad pushes a new man onto it.
+ */
+function selectSquadPlayerTargets(): { name: string; url: string }[] {
+  return sqlite
+    .prepare(
+      `SELECT MIN(sn.player_name) AS name, sn.player_url AS url
+       FROM squad_numbers sn
+       WHERE sn.player_url IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM footballers f
+           WHERE f.wikipedia_url = sn.player_url
+              OR f.wikipedia_url = sn.player_url_alt
+         )
+       GROUP BY sn.player_url
+       ORDER BY COUNT(*) DESC`,
+    )
+    .all() as { name: string; url: string }[];
+}
+
 // Start a backfill. Returns false if one is already running.
 export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
   if (job.running) return false;
@@ -344,6 +381,23 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
             if (n > 0) job.updated += 1;
           } catch (e) {
             recordFailure(`${s.name} ${s.year}`, e);
+          }
+          job.done += 1;
+          await new Promise<void>((r) => setTimeout(r, 600));
+        }
+        return;
+      }
+
+      if (type === "squad-players") {
+        const missing = selectSquadPlayerTargets();
+        job.total = missing.length;
+        for (const m of missing) {
+          if (cancelRequested) break;
+          job.currentName = m.name;
+          try {
+            if (await importFootballerByUrl(m.url)) job.updated += 1;
+          } catch (e) {
+            recordFailure(m.name, e);
           }
           job.done += 1;
           await new Promise<void>((r) => setTimeout(r, 600));

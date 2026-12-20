@@ -238,3 +238,75 @@ export async function applyScrapeResult(
   // His surname is not up to us. What we call him is.
   await applyNameSplit(id, result.name, result.nationality, true);
 }
+
+/**
+ * Create a footballer from their Wikipedia article, if we do not have them.
+ *
+ * Returns the id either way, or null if the article could not be read. Both
+ * spellings of the URL are checked before scraping — see wikiUrlSpellings —
+ * because "Jhon_Durán" and "Jhon_Dur%C3%A1n" are the same man, and importing
+ * him twice is worse than not importing him at all.
+ *
+ * The new player gets their career statistics and senior stints immediately
+ * rather than waiting on a backfill, so they are usable by every round the
+ * moment they exist.
+ */
+export async function importFootballerByUrl(url: string): Promise<number | null> {
+  const { scrapeWikipedia, wikiUrlSpellings } = await import("./scraper.ts");
+  const spellings = wikiUrlSpellings(url);
+  const forms = [spellings.url, spellings.alt].filter((u): u is string => !!u);
+
+  const existing = sqlite
+    .prepare(
+      `SELECT id FROM footballers
+       WHERE wikipedia_url IN (${forms.map(() => "?").join(", ")}) LIMIT 1`,
+    )
+    .get(...forms) as { id: number } | undefined;
+  if (existing) return existing.id;
+
+  const scraped = await scrapeWikipedia(url);
+
+  // The scrape returns its own canonical URL, which may differ again from the
+  // one we asked with — a redirect, or the other spelling. Last chance to
+  // find them before the unique constraint does it for us.
+  const [byScraped] = await db
+    .select({ id: footballers.id })
+    .from(footballers)
+    .where(eq(footballers.wikipedia_url, scraped.wikipedia_url))
+    .limit(1);
+  if (byScraped) return byScraped.id;
+
+  const [created] = await db
+    .insert(footballers)
+    .values({
+      name: scraped.name,
+      wikipedia_url: scraped.wikipedia_url,
+      nationality: scraped.nationality,
+      position: scraped.position,
+      all_positions: scraped.all_positions ?? null,
+      born: scraped.born,
+      photo_url: scraped.photo_url ?? null,
+    })
+    .returning();
+
+  await replaceCareerStatistics(created.id, scraped.league_stats ?? []);
+  await applyNameSplit(created.id, scraped.name, scraped.nationality);
+
+  const senior = scraped.stints.filter((s) => s.stint_type === "senior");
+  if (senior.length > 0) {
+    await db.insert(career_stints).values(
+      senior.map((s, i) => ({
+        footballer_id: created.id,
+        sort_order: i,
+        years: s.years,
+        club: s.club,
+        club_wikipedia_url: s.club_wikipedia_url ?? null,
+        apps: s.apps ?? null,
+        goals: s.goals ?? null,
+        stint_type: "senior" as const,
+      })),
+    );
+  }
+
+  return created.id;
+}
