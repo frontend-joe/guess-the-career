@@ -2475,7 +2475,7 @@ const clubShirt: TenableType = {
                   -- write "Sinclair" as readily as "Scott Sinclair", and a
                   -- surname on its own is no label for a board.
                   COALESCE(f.name, FIRST_VALUE(sn.player_name) OVER (
-                    PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                    PARTITION BY COALESCE('f' || f.id, sn.player_url, sn.player_name)
                     ORDER BY LENGTH(sn.player_name) DESC, sn.player_name ASC
                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
                   )) AS name,
@@ -2498,14 +2498,14 @@ const clubShirt: TenableType = {
                   printf(
                     '%02d–%02d',
                     MIN(sn.season_year) OVER (
-                      PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                      PARTITION BY COALESCE('f' || f.id, sn.player_url, sn.player_name)
                     ) % 100,
                     (MAX(sn.season_year) OVER (
-                      PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                      PARTITION BY COALESCE('f' || f.id, sn.player_url, sn.player_name)
                     ) + 1) % 100
                   ) AS display,
                   ROW_NUMBER() OVER (
-                    PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                    PARTITION BY COALESCE('f' || f.id, sn.player_url, sn.player_name)
                     ORDER BY sn.season_year DESC
                   ) AS rn
            FROM squad_numbers sn
@@ -2514,6 +2514,13 @@ const clubShirt: TenableType = {
            LEFT JOIN footballers f
              ON f.wikipedia_url = sn.player_url
              OR f.wikipedia_url = sn.player_url_alt
+             -- And by name when the squad table left him unlinked, because a
+             -- season that writes "Dida" in plain text is still the same Dida
+             -- the linked seasons point at. MIN(id) rather than a bare name
+             -- match so a duplicated footballer row cannot fan this out.
+             OR (sn.player_url IS NULL AND f.id = (
+                   SELECT MIN(f2.id) FROM footballers f2
+                   WHERE f2.name = sn.player_name))
            WHERE sn.club = ? AND sn.number = ?
              AND sn.season_year BETWEEN ? AND ?
          )

@@ -261,3 +261,23 @@ test('the accented player finds his footballer however he was spelled', () => {
   wore(2028, 9, 'Bertrand Traoré')
   assert.equal(board()[0]!.footballer_id, legacy)
 })
+
+test('a season that left him unlinked is still the same man', () => {
+  // Milan's 2006–07 squad table writes "Dida" in plain text while every other
+  // season links him, so the board showed Dida twice: once keyed on the
+  // article URL and once on the bare name. Two entries, one goalkeeper, and a
+  // top ten that was really a top nine.
+  const id = footballer('Dida')
+  for (let y = 2004; y <= 2009; y++) {
+    if (y === 2006) wore(y, 1, 'Dida', { club: SPANS, url: null })
+    else wore(y, 1, 'Dida', { club: SPANS })
+  }
+
+  const keeper = tenable
+    .answersForRound('club-shirt', { club: SPANS, number: '1' }, 'goals', 10)
+  assert.deepEqual(keeper.map((a) => a.name), ['Dida'])
+  assert.equal(keeper[0]!.footballer_id, id)
+  // And the unlinked season counts towards the span rather than sitting
+  // outside it.
+  assert.equal(keeper[0]!.display, '04–10')
+})
