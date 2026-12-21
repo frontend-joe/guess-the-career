@@ -6,6 +6,11 @@ import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "
 import { refreshClubSeasons } from "./clubSeasons.ts";
 import { refreshSquadNumbers } from "./squadNumbers.ts";
 import { importFootballerByUrl } from "./footballers.ts";
+import {
+  duplicateNameGroups,
+  mergeFootballer,
+  articleTitle,
+} from "./mergeDuplicates.ts";
 import { rebuildClubs } from "./clubs.ts";
 import { setAppMeta } from "./appMeta.ts";
 
@@ -18,7 +23,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "squad-numbers" | "squad-players" | "club-urls";
+  | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players";
 
 // A `position` this long is never a real position — it's the whole nested
 // infobox splatted in by the pre-fix descendant-scoped row parser. Real
@@ -478,6 +483,43 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
             }
           } catch (e) {
             recordFailure(chunk[0]?.name ?? "batch", e);
+          }
+          job.done += chunk.length;
+        }
+        return;
+      }
+
+      // Name clashes, resolved through Wikipedia's redirect table and merged
+      // where two rows turn out to be one man. See mergeDuplicates.ts.
+      if (type === "duplicate-players") {
+        const groups = duplicateNameGroups();
+        job.total = groups.length;
+        // Batched across groups, because 1,100 titles at one lookup each is
+        // 1,100 requests and at fifty a time it is twenty-two.
+        for (let i = 0; i < groups.length; i += 25) {
+          if (cancelRequested) break;
+          const chunk = groups.slice(i, i + 25);
+          job.currentName = chunk[0]?.[0]?.name ?? null;
+          try {
+            const rows = chunk.flat();
+            const moved = await resolveWikiUrls(rows.map((r) => r.wikipedia_url));
+            for (const group of chunk) {
+              const byArticle = new Map<string, typeof group>();
+              for (const r of group) {
+                const url = moved.get(r.wikipedia_url) ?? r.wikipedia_url;
+                const key = articleTitle(url);
+                byArticle.set(key, [...(byArticle.get(key) ?? []), r]);
+              }
+              for (const same of byArticle.values()) {
+                if (same.length < 2) continue;
+                // Lowest id keeps; it is the row that has been curated.
+                const [keeper, ...dups] = [...same].sort((a, b) => a.id - b.id);
+                for (const d of dups) mergeFootballer(keeper.id, d.id);
+                job.updated += dups.length;
+              }
+            }
+          } catch (e) {
+            recordFailure(chunk[0]?.[0]?.name ?? "batch", e);
           }
           job.done += chunk.length;
         }

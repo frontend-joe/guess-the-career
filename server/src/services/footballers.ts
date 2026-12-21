@@ -252,8 +252,16 @@ export async function applyScrapeResult(
  * moment they exist.
  */
 export async function importFootballerByUrl(url: string): Promise<number | null> {
-  const { scrapeWikipedia, wikiUrlSpellings } = await import("./scraper.ts");
-  const spellings = wikiUrlSpellings(url);
+  const { scrapeWikipedia, wikiUrlSpellings, resolveWikiUrl } = await import(
+    "./scraper.ts"
+  );
+  // Through Wikipedia's redirect table FIRST, because a squad page links a
+  // player by whatever title that season filed him under and the scrape below
+  // echoes back the URL it was handed rather than the article it landed on.
+  // Scott_Parker_(footballer) is Scott_Parker, and asking after the scrape is
+  // asking a question whose answer is always the one we already had.
+  const canonical = await resolveWikiUrl(url);
+  const spellings = wikiUrlSpellings(canonical);
   const forms = [spellings.url, spellings.alt].filter((u): u is string => !!u);
 
   const existing = sqlite
@@ -264,11 +272,11 @@ export async function importFootballerByUrl(url: string): Promise<number | null>
     .get(...forms) as { id: number } | undefined;
   if (existing) return existing.id;
 
-  const scraped = await scrapeWikipedia(url);
+  const scraped = await scrapeWikipedia(canonical);
 
-  // The scrape returns its own canonical URL, which may differ again from the
-  // one we asked with — a redirect, or the other spelling. Last chance to
-  // find them before the unique constraint does it for us.
+  // Belt and braces: the scrape reports a URL of its own, and if it ever
+  // starts reporting the article rather than the request this still catches
+  // a man we already have.
   const [byScraped] = await db
     .select({ id: footballers.id })
     .from(footballers)
