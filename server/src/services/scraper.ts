@@ -830,9 +830,20 @@ export async function scrapeWikipedia(url: string): Promise<ScrapeResult> {
   let birthplaceRaw: string | null = null;
   let fullName: string | null = null;
 
-  // Pattern 1: "Representing" header (th.adr) used on many modern footballer pages.
-  // The country name lives in .country-name a (link text is just "Brazil", "France", etc.)
-  const representingTh = infobox.find("th.adr").first();
+  // Pattern 1: "Representing" header (th.adr) used on many modern footballer
+  // pages. The country name lives in .country-name a (link text is just
+  // "Brazil", "France", etc.)
+  //
+  // The word "Representing" is the whole test, not decoration. An infobox
+  // that breaks a career into club sections gives each section header the
+  // same hCard markup — th.adr, .country-name, the lot — so taking the first
+  // th.adr on the page made Chris Löwe a Borussia Dortmund and Antônio da
+  // Silva a VfB Stuttgart. Those two then stood on a Dortmund board headed
+  // "10 different nationalities" as nationalities of their own.
+  const representingTh = infobox
+    .find("th.adr")
+    .filter((_, th) => /^representing\b/i.test($(th).text().trim()))
+    .first();
   if (representingTh.length) {
     const countryLink = representingTh.find(".country-name a").first();
     const text = countryLink.text().trim();
