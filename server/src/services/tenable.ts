@@ -2482,7 +2482,28 @@ const clubShirt: TenableType = {
                   f.nationality AS nationality,
                   f.photo_url AS photo_url,
                   sn.season_year AS value,
-                  sn.season AS display,
+                  -- How long he had the shirt, not when he gave it back.
+                  --
+                  -- The badge used to show his last season alone, which told
+                  -- you nothing about whether the shirt was his for a decade
+                  -- or for a fortnight. Ronaldo's second spell reads 21–23 and
+                  -- Beckham's reads 97–03, and the difference between those
+                  -- two is most of what there is to say about a number 7.
+                  --
+                  -- Two digits each end, so it still crosses a century
+                  -- legibly: 1996–97 through 2000–01 is 96–01. The second
+                  -- year is the season's END — a man who had it for the
+                  -- single season 2009–10 reads 09–10, exactly as the season
+                  -- itself used to.
+                  printf(
+                    '%02d–%02d',
+                    MIN(sn.season_year) OVER (
+                      PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                    ) % 100,
+                    (MAX(sn.season_year) OVER (
+                      PARTITION BY COALESCE(sn.player_url, sn.player_name)
+                    ) + 1) % 100
+                  ) AS display,
                   ROW_NUMBER() OVER (
                     PARTITION BY COALESCE(sn.player_url, sn.player_name)
                     ORDER BY sn.season_year DESC

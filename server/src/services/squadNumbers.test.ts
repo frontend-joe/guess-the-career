@@ -20,7 +20,12 @@ const tenable = await import('./tenable.ts')
 
 const CLUB = 'Aston Villa'
 
-function wore(year: number, number: number, name: string, opts: { url?: string | null } = {}): void {
+function wore(
+  year: number,
+  number: number,
+  name: string,
+  opts: { url?: string | null; club?: string } = {},
+): void {
   const raw = opts.url === undefined
     ? `https://en.wikipedia.org/wiki/${name.replace(/ /g, '_')}`
     : opts.url
@@ -31,10 +36,15 @@ function wore(year: number, number: number, name: string, opts: { url?: string |
          (club, season, season_year, number, player_name, player_url, player_url_alt)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(CLUB, seasonLabel(year), year, number, name, sp.url, sp.alt)
+    .run(opts.club ?? CLUB, seasonLabel(year), year, number, name, sp.url, sp.alt)
 }
 
-function checked(year: number, playersFound = 30, error: string | null = null): void {
+function checked(
+  year: number,
+  playersFound = 30,
+  error: string | null = null,
+  club: string = CLUB,
+): void {
   sqlite
     .prepare(
       `INSERT INTO squad_number_checks (club, season_year, checked_at, players_found, error)
@@ -44,7 +54,7 @@ function checked(year: number, playersFound = 30, error: string | null = null): 
          players_found = excluded.players_found,
          error         = excluded.error`,
     )
-    .run(CLUB, year, playersFound, error)
+    .run(club, year, playersFound, error)
 }
 
 function footballer(name: string): number {
@@ -86,8 +96,42 @@ test('the shirt runs backwards through time, newest first', () => {
   assert.deepEqual(names, [...NINES].reverse().slice(0, 10))
 })
 
-test('the badge says which season, not which year', () => {
-  assert.equal(board()[0]!.display, '2025–26')
+test('the badge says how long he had the shirt', () => {
+  // Harvey Elliott has had it for the one season, which reads as that season
+  // did: 2025–26 is 25–26.
+  assert.equal(board()[0]!.display, '25–26')
+})
+
+// A club of its own, so the spans below can run across years the shared
+// fixture above has no business knowing about.
+const SPANS = 'Manchester United'
+
+test('a long spell and a short one do not look alike', () => {
+  // The badge used to show the last season alone, so a man who held the
+  // shirt for seven years and a man who held it for one were shown the same
+  // way. Beckham had the 7 from 1997–98 to 2002–03; Owen had it for a season.
+  for (let y = 1996; y <= 2026; y++) checked(y, 30, null, SPANS)
+  for (let y = 1997; y <= 2002; y++) wore(y, 7, 'David Beckham', { club: SPANS })
+  wore(2009, 7, 'Michael Owen', { club: SPANS })
+  for (let y = 2021; y <= 2022; y++) wore(y, 7, 'Cristiano Ronaldo', { club: SPANS })
+
+  const by = new Map(
+    tenable
+      .answersForRound('club-shirt', { club: SPANS, number: '7' }, 'goals', 10)
+      .map((a) => [a.name, a.display]),
+  )
+  assert.equal(by.get('David Beckham'), '97–03')
+  assert.equal(by.get('Cristiano Ronaldo'), '21–23')
+  // One season still reads exactly as that season did.
+  assert.equal(by.get('Michael Owen'), '09–10')
+})
+
+test('two digits still cross a century', () => {
+  // 1996–97 through 2000–01 is 96–01, not 96–1 and not 1996–2001.
+  for (let y = 1996; y <= 2000; y++) wore(y, 77, 'Teddy Sheringham', { club: SPANS })
+  const span = tenable
+    .answersForRound('club-shirt', { club: SPANS, number: '77' }, 'goals', 10)[0]!
+  assert.equal(span.display, '96–01')
 })
 
 test('another shirt at the same club is another round', () => {
