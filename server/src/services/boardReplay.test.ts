@@ -358,3 +358,31 @@ test('a fact for a slot with no clue is dropped', () => {
   const out = reduceEvents([LOG[0], ev(2, 100, 'clue_field', { rank: 3, key: 'club', value: 'Milan' })])
   assert.deepEqual(out.hints, [])
 })
+
+test('a near miss on a shirt round carries the badge, not the metric', () => {
+  // The chip composes its own text from value + unit, and on a shirt round
+  // the value is a season year: pairing it with the round's metric read
+  // "13th (1997 goals)" one row under a badge that said 97-99. The badge
+  // travels with the rank now, so the two cannot disagree.
+  const s = reduceEvents([
+    ev(1, 0, 'round_start', { title: "Arsenal's last 10 number 9s", target: 10, ordered: true, metric: 'goals' }),
+    ev(2, 1000, 'guess', { raw: 'Anelka', verdict: 'miss', matchedRank: null }, 7),
+    ev(3, 2000, 'near_miss', {
+      name: 'Nicolas Anelka', rank: 13, value: 1997, unit: null,
+      display: '97–99', neared: ['Anelka'],
+    }),
+  ])
+  assert.equal(s.guesses[0].verdict, 'near')
+  assert.equal(s.guesses[0].display, '97–99')
+})
+
+test('an ordinary round still has no badge to read', () => {
+  // Nothing composed where nothing was sent: a goals round's number IS the
+  // stat, and inventing a display string for it would be the same bug the
+  // other way round.
+  const s = reduceEvents([
+    ...LOG.slice(0, 2),
+    ev(3, 2000, 'near_miss', { name: 'Craig Moore', rank: 13, value: 31, neared: ['Nobody'] }),
+  ])
+  assert.equal(s.guesses.find((g) => g.raw === 'Zanetti')?.display, null)
+})

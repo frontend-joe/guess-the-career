@@ -71,6 +71,13 @@ struct ReplayGuess: Codable, Equatable {
     /// placing on its own.
     let value: Double?
     let unit: String?
+    /// How the board badge reads that number, for the rounds where the raw
+    /// number is not a stat. A shirt round's value is a season year, so the
+    /// chip paired it with the round's metric and read "13th (1997 goals)";
+    /// the badge beside him on the board said 97-99. Optional so an older
+    /// phone still decodes, and nil on every round where the number can
+    /// speak for itself.
+    let display: String?
     /// The server has gone to Wikipedia about this name and has not come
     /// back. Optional so a phone on an older build than the server still
     /// decodes, and because a round played before this existed has none —

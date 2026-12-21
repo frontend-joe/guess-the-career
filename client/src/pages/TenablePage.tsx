@@ -403,11 +403,15 @@ export function TenablePage() {
       else if (res.rank) {
         // Just off the board — tell them how close.
         const who = res.footballer?.name ?? name
-        const stat = formatValue({ value: res.value ?? 0, unit: res.unit ?? undefined })
-        const unit = res.unit ? '' : ` ${res.metric === 'apps' ? 'apps' : 'goals'}`
+        // The board's own words where it has them: a shirt round's number is
+        // a season year, and appending the metric to it read "1997 goals".
+        const stat = res.display
+          ? res.display
+          : formatValue({ value: res.value ?? 0, unit: res.unit ?? undefined })
+            + (res.unit ? '' : ` ${res.metric === 'apps' ? 'apps' : 'goals'}`)
         if (flashTimer.current) clearTimeout(flashTimer.current)
         setFlash({
-          text: `So close! ${who} is ${ordinal(res.rank)} — ${stat}${unit}`,
+          text: `So close! ${who} is ${ordinal(res.rank)} — ${stat}`,
           near: res.nearMiss ?? false,
         })
         flashTimer.current = setTimeout(() => setFlash(null), 3600)

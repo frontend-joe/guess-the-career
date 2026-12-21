@@ -2850,11 +2850,16 @@ export function rankOf(
   params: Record<string, string>,
   metric: Metric,
   footballerId: number,
-): { rank: number; value: number; unit?: string } | null {
+): { rank: number; value: number; unit?: string; display?: string } | null {
   const all = answersForRound(type, params, metric, 200);
   const i = all.findIndex((a) => a.footballer_id === footballerId);
   if (i < 0) return null;
-  return { rank: i + 1, value: all[i].value, unit: all[i].unit };
+  // `display` as well as the raw number, because on some rounds the number
+  // cannot speak for itself. A shirt round's value is a season year, and the
+  // chip pairing it with the round's metric read "13th (1997 goals)" — which
+  // is not a wrong number so much as a number wearing somebody else's name.
+  // The badge beside him on the board says 97-99; the chip now says the same.
+  return { rank: i + 1, value: all[i].value, unit: all[i].unit, display: all[i].display };
 }
 
 // ── Clues ────────────────────────────────────────────────────────────────────

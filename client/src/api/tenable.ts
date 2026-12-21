@@ -189,6 +189,9 @@ export interface TenableVerifyResult {
   rank?: number | null
   value?: number | null
   unit?: string | null
+  /// How the board badge reads that number, when the number is not a stat —
+  /// a shirt round's value is a season year. Null where it speaks for itself.
+  display?: string | null
   metric?: Metric
   nearMiss?: boolean
   footballerId?: number

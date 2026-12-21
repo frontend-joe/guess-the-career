@@ -64,6 +64,12 @@ export interface ReplayGuess {
   /// rather than with a wrong one.
   value: number | null
   unit: string | null
+  /// How the board badge reads that number, when the number is not a stat.
+  /// A shirt round's value is a season year, so the chip said "13th (1997
+  /// goals)"; the badge beside him said 97-99 and this is how the chip comes
+  /// to say it too. Null on every round where the number speaks for itself,
+  /// and on any guess logged before the server recorded it.
+  display: string | null
   tMs: number
   byParticipantId: number | null
   /**
@@ -294,11 +300,12 @@ function nearMiss(state: BoardState, p: Record<string, unknown>): void {
   const rank = nullableNum(p.rank)
   const value = nullableNum(p.value)
   const unit = nullableStr(p.unit)
+  const display = nullableStr(p.display)
   state.guesses = state.guesses.map((g) =>
     // A guess already scored higher than this keeps what it had: a hit is not
     // demoted by a fact about somebody else's chip.
     neared.has(g.raw) && g.verdict === 'miss'
-      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, checking: false }
+      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, display, checking: false }
       : g,
   )
 }
@@ -535,6 +542,7 @@ export function reduceEvents(
           matchedRank: nullableNum(p.matchedRank),
           value: nullableNum(p.value),
           unit: typeof p.unit === 'string' && p.unit !== '' ? p.unit : null,
+          display: nullableStr(p.display),
           tMs: e.t_ms,
           byParticipantId: e.actor_participant_id,
           // Set by the lookup event that follows, never by the guess itself:

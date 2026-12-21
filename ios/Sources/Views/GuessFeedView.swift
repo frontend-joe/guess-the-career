@@ -253,6 +253,13 @@ struct GuessFeedView: View {
     /// the server logged the number.
     private func placing(_ guess: ReplayGuess) -> String {
         guard let rank = guess.matchedRank else { return "" }
+        // The board's own words first. On a shirt round the number is a
+        // season year and the metric is goals, so composing the two gave
+        // "13th (1997 goals)" — a true number wearing somebody else's name,
+        // sitting one row under a badge that read 97-99.
+        if let display = guess.display, !display.isEmpty {
+            return "\(ordinal(rank)) (\(display))"
+        }
         guard let value = guess.value, let stat = stat(value, unit: guess.unit) else {
             return ordinal(rank)
         }

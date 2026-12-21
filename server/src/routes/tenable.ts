@@ -677,6 +677,7 @@ tenableRouter.post(
       rank: placing?.rank ?? null,
       value: placing?.value ?? null,
       unit: placing?.unit ?? null,
+      display: placing?.display ?? null,
       metric,
       nearMiss: placing ? placing.rank <= NEAR_MISS_WINDOW : false,
       // The refreshed board, so the client can re-render after a displacement.

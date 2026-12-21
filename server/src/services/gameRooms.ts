@@ -1304,6 +1304,9 @@ export function submitGuess(
       // whole room's, and the recording's.
       value: match?.value ?? null,
       unit: match?.unit ?? null,
+      // And how the badge reads it, for the rounds where the raw number is
+      // not a stat: a shirt round's value is a season year. See rankOf.
+      display: match?.display ?? null,
       // Only when there was more than one, so an ordinary guess writes the
       // payload it always wrote. Present means "this was a sweep", and the
       // replay does not have to count reveals sharing a timestamp to guess
@@ -2967,6 +2970,7 @@ function placeInTail(
       rank,
       value: answer.value,
       unit: answer.unit ?? null,
+      display: answer.display ?? null,
       footballerId: answer.footballer_id,
       // The raws rather than a re-match, so the fold has one place that
       // decides which chips turn orange and the recording cannot disagree
