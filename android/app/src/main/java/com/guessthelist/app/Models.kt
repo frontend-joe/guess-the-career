@@ -82,6 +82,12 @@ data class ReplayGuess(
      *  the server logged it has none, and the chip shows the placing alone. */
     val value: Double? = null,
     val unit: String? = null,
+    /** How the board badge reads that number, for the rounds where the raw
+     *  number is not a stat. A shirt round's value is a season year, so the
+     *  chip paired it with the round's metric and read "13th (1997 goals)"
+     *  under a badge that said 97-99. Null where the number speaks for
+     *  itself, and on a phone older than the server. */
+    val display: String? = null,
     /** The server has gone to Wikipedia about this name and has not come
      *  back. Null on a phone older than the server and on a round played
      *  before this existed — both of which mean "not waiting". */

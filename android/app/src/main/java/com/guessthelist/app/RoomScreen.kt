@@ -1123,6 +1123,10 @@ private fun GuessPill(
  *  server logged the number. */
 private fun placing(model: RoomViewModel, guess: ReplayGuess): String {
     val rank = guess.matchedRank ?: return ""
+    // The board's own words first. On a shirt round the number is a season
+    // year and the metric is goals, so composing the two gave "13th (1997
+    // goals)" one row under a badge that read 97-99.
+    guess.display?.takeIf { it.isNotEmpty() }?.let { return "${ordinal(rank)} ($it)" }
     val stat = guess.value?.let { stat(model, it, guess.unit) } ?: return ordinal(rank)
     return "${ordinal(rank)} ($stat)"
 }
