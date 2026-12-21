@@ -137,3 +137,52 @@ export function mergeFootballer(keeperId: number, dupId: number): void {
     sqlite.prepare(`DELETE FROM footballers WHERE id = ?`).run(dupId)
   })()
 }
+
+/**
+ * Point a footballer at the article his link redirects to, or merge him into
+ * whoever is already there.
+ *
+ * The other half of the Scott Parker problem. That one was a squad page
+ * linking a player under an old title and the importer taking the bait; this
+ * one is the row we have had for years holding the old title itself —
+ * Julio_Baptista, which Wikipedia has long since redirected to Júlio
+ * Baptista. Nothing about him was wrong, but the squad crawl stores the
+ * canonical title, so the join found nobody and his slot on the Arsenal 9s
+ * board had no career behind it and no clue to give.
+ *
+ * Returns what happened, because the two outcomes are worth counting apart:
+ * a link brought up to date is housekeeping, and a merge is two rows becoming
+ * one.
+ */
+export function retargetFootballer(
+  id: number,
+  canonical: string,
+  alt: string | null,
+): 'moved' | 'merged' | 'kept' {
+  const current = sqlite
+    .prepare(`SELECT wikipedia_url FROM footballers WHERE id = ?`)
+    .get(id) as { wikipedia_url: string } | undefined
+  if (!current || current.wikipedia_url === canonical) return 'kept'
+
+  // Either spelling: the table holds both, and the accent is the whole
+  // difference between them. See wikiUrlSpellings.
+  const forms = [canonical, alt].filter((u): u is string => !!u)
+  const taken = sqlite
+    .prepare(
+      `SELECT id FROM footballers
+       WHERE wikipedia_url IN (${forms.map(() => '?').join(', ')}) AND id != ?
+       LIMIT 1`,
+    )
+    .get(...forms, id) as { id: number } | undefined
+
+  if (taken) {
+    // Both rows are the same man. The lower id is the curated one.
+    const keeper = Math.min(id, taken.id)
+    const dup = Math.max(id, taken.id)
+    mergeFootballer(keeper, dup)
+    return 'merged'
+  }
+
+  sqlite.prepare(`UPDATE footballers SET wikipedia_url = ? WHERE id = ?`).run(canonical, id)
+  return 'moved'
+}

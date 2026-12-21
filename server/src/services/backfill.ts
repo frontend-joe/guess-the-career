@@ -1,7 +1,12 @@
 import { and, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { db, sqlite } from "../db/client.ts";
 import { footballers, career_statistics, career_stints } from "../db/schema.ts";
-import { scrapeWikipedia, resolveWikiUrl, resolveWikiUrls } from "./scraper.ts";
+import {
+  scrapeWikipedia,
+  resolveWikiUrl,
+  resolveWikiUrls,
+  wikiUrlSpellings,
+} from "./scraper.ts";
 import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
 import { refreshSquadNumbers } from "./squadNumbers.ts";
@@ -10,6 +15,7 @@ import {
   duplicateNameGroups,
   mergeFootballer,
   articleTitle,
+  retargetFootballer,
 } from "./mergeDuplicates.ts";
 import { rebuildClubs } from "./clubs.ts";
 import { setAppMeta } from "./appMeta.ts";
@@ -23,7 +29,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players";
+  | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players" | "player-urls";
 
 // A `position` this long is never a real position — it's the whole nested
 // infobox splatted in by the pre-fix descendant-scoped row parser. Real
@@ -394,6 +400,19 @@ function selectClubUrlTargets(onlyMissing: boolean): { name: string; url: string
     .all() as { name: string; url: string }[];
 }
 
+// Every player we hold a link for, newest first: the recent imports are the
+// ones most likely to have been filed under whatever title a squad page used.
+function selectPlayerUrlTargets(): { id: number; name: string; url: string }[] {
+  return sqlite
+    .prepare(
+      `SELECT id, name, wikipedia_url AS url
+       FROM footballers
+       WHERE wikipedia_url IS NOT NULL AND wikipedia_url != ''
+       ORDER BY id DESC`,
+    )
+    .all() as { id: number; name: string; url: string }[];
+}
+
 // Start a backfill. Returns false if one is already running.
 export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
   if (job.running) return false;
@@ -520,6 +539,33 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
             }
           } catch (e) {
             recordFailure(chunk[0]?.[0]?.name ?? "batch", e);
+          }
+          job.done += chunk.length;
+        }
+        return;
+      }
+
+      // The other half of the redirect problem: a row we have had for years
+      // holding a title Wikipedia has since renamed. See retargetFootballer.
+      if (type === "player-urls") {
+        const all = selectPlayerUrlTargets();
+        job.total = all.length;
+        for (let i = 0; i < all.length; i += 50) {
+          if (cancelRequested) break;
+          const chunk = all.slice(i, i + 50);
+          job.currentName = chunk[0]?.name ?? null;
+          try {
+            const moved = await resolveWikiUrls(chunk.map((p) => p.url));
+            for (const p of chunk) {
+              const to = moved.get(p.url);
+              if (!to || to === p.url) continue;
+              const sp = wikiUrlSpellings(to);
+              if (retargetFootballer(p.id, sp.url, sp.alt) !== "kept") {
+                job.updated += 1;
+              }
+            }
+          } catch (e) {
+            recordFailure(chunk[0]?.name ?? "batch", e);
           }
           job.done += chunk.length;
         }

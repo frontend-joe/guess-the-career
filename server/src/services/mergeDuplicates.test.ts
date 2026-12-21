@@ -13,9 +13,8 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'merge-dupes-test-')
 
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
-const { duplicateNameGroups, mergeFootballer, articleTitle } = await import(
-  './mergeDuplicates.ts'
-)
+const { duplicateNameGroups, mergeFootballer, articleTitle, retargetFootballer } =
+  await import('./mergeDuplicates.ts')
 
 function player(name: string, url: string, extra: Record<string, unknown> = {}): number {
   const cols = ['name', 'wikipedia_url', ...Object.keys(extra)]
@@ -146,5 +145,55 @@ test('a man with no namesake is not a group', () => {
   assert.equal(
     duplicateNameGroups().some((g) => g[0]!.name === 'Gareth Southgate'),
     false,
+  )
+})
+
+test('a link to a renamed article is brought up to date', () => {
+  // Julio_Baptista has redirected to Júlio Baptista for years. Nothing about
+  // the row was wrong, but the squad crawl stores the canonical title, so his
+  // slot on the Arsenal 9s board had no career behind it.
+  const id = player('Júlio Baptista', 'https://en.wikipedia.org/wiki/Julio_Baptista')
+  const out = retargetFootballer(
+    id,
+    'https://en.wikipedia.org/wiki/J%C3%BAlio_Baptista',
+    'https://en.wikipedia.org/wiki/Júlio_Baptista',
+  )
+  assert.equal(out, 'moved')
+  const row = sqlite
+    .prepare(`SELECT wikipedia_url FROM footballers WHERE id = ?`)
+    .get(id) as { wikipedia_url: string }
+  assert.equal(row.wikipedia_url, 'https://en.wikipedia.org/wiki/J%C3%BAlio_Baptista')
+})
+
+test('a link that redirects onto somebody we already have is a merge', () => {
+  // Moving it would hit the unique constraint, and the right answer was never
+  // to move it: two rows naming one article are one man.
+  const keeper = player('Eduardo', 'https://en.wikipedia.org/wiki/Eduardo_(footballer,_born_1983)')
+  const stale = player('Eduardo da Silva', 'https://en.wikipedia.org/wiki/Eduardo_da_Silva')
+  stint(stale, 'Arsenal')
+
+  const out = retargetFootballer(
+    stale,
+    'https://en.wikipedia.org/wiki/Eduardo_(footballer,_born_1983)',
+    null,
+  )
+  assert.equal(out, 'merged')
+  // The newcomer goes; the lower id is the curated one.
+  const left = sqlite
+    .prepare(`SELECT id FROM footballers WHERE id IN (?, ?)`)
+    .all(keeper, stale) as { id: number }[]
+  assert.deepEqual(left.map((r) => r.id), [keeper])
+  // And his Arsenal years came with him.
+  const clubs = sqlite
+    .prepare(`SELECT club FROM career_stints WHERE footballer_id = ?`)
+    .all(keeper) as { club: string }[]
+  assert.deepEqual(clubs.map((c) => c.club), ['Arsenal'])
+})
+
+test('a link that already points at the article is left alone', () => {
+  const id = player('Davor Šuker', 'https://en.wikipedia.org/wiki/Davor_%C5%A0uker')
+  assert.equal(
+    retargetFootballer(id, 'https://en.wikipedia.org/wiki/Davor_%C5%A0uker', null),
+    'kept',
   )
 })
