@@ -443,6 +443,89 @@ export function reportParticipant(
     .run(roomId, reporter.id, targetId, lastMessage?.id ?? null, reason, note)
 }
 
+/**
+ * Rooms that have been ended, newest first, with enough to recognise one.
+ *
+ * For reopenRoom: a host who ended the wrong game knows what it was called
+ * and roughly when, not which of several codes it ran under.
+ */
+export function endedRooms(limit = 20): {
+  code: string
+  name: string | null
+  ended_at: string | null
+  rounds: number
+}[] {
+  return sqlite
+    .prepare(
+      `SELECT r.code, r.name, r.ended_at,
+              (SELECT COUNT(*) FROM game_round_instances i
+                WHERE i.room_id = r.id AND i.started_at_ms IS NOT NULL) AS rounds
+         FROM game_rooms r
+        WHERE r.status = 'ended'
+        ORDER BY r.ended_at DESC
+        LIMIT ?`,
+    )
+    .all(limit) as { code: string; name: string | null; ended_at: string | null; rounds: number }[]
+}
+
+/**
+ * Undo endRoom.
+ *
+ * Ending a game destroys nothing — it flips the room's status and marks the
+ * rounds that had not finished — so the undo is the same two writes read
+ * backwards, and the boards, guesses, events and messages were never touched.
+ *
+ * A round that had already started comes back live with its original
+ * started_at_ms. That stamp is the zero point every event on the round is
+ * measured from, and restamping it would move the whole replay; the cost is
+ * that the gap between ending and reopening shows up in the replay as a long
+ * quiet stretch, which is true, and better than a replay that lies.
+ *
+ * A round that never started goes back to pending, for the host to run when
+ * they choose. The room itself is live if any round ever started and lobby if
+ * none did, which is the same rule startRound uses in the other direction.
+ */
+export function reopenRoom(roomId: number): { rounds: number } {
+  return sqlite.transaction(() => {
+    const started = (sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM game_round_instances
+          WHERE room_id = ? AND started_at_ms IS NOT NULL`,
+      )
+      .get(roomId) as { n: number }).n
+
+    sqlite
+      .prepare('UPDATE game_rooms SET status = ?, ended_at = NULL WHERE id = ?')
+      .run(started > 0 ? 'live' : 'lobby', roomId)
+
+    sqlite
+      .prepare(
+        `UPDATE game_round_instances SET status = 'pending'
+          WHERE room_id = ? AND status = 'abandoned' AND started_at_ms IS NULL`,
+      )
+      .run(roomId)
+
+    // The round that was being played when the game ended, if there was one:
+    // the LAST round this room ever started, and still abandoned. Anything
+    // older that is abandoned was abandoned by an earlier ending and is not
+    // this undo's business, and if the host ended between rounds the last one
+    // started is complete, so nothing matches and nothing comes back live —
+    // which is right, because there was no live round to restore.
+    sqlite
+      .prepare(
+        `UPDATE game_round_instances SET status = 'live'
+          WHERE id = (SELECT id FROM game_round_instances
+                       WHERE room_id = ? AND started_at_ms IS NOT NULL
+                       ORDER BY started_at_ms DESC LIMIT 1)
+            AND status = 'abandoned'`,
+      )
+      .run(roomId)
+
+    bumpVersion(roomId)
+    return { rounds: started }
+  })()
+}
+
 export function endRoom(roomId: number): void {
   sqlite.transaction(() => {
     sqlite.prepare("UPDATE game_rooms SET status = 'ended', ended_at = datetime('now') WHERE id = ?").run(roomId)

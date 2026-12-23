@@ -13,6 +13,7 @@ import {
   RoomError,
   createRoom,
   endRoom,
+  endedRooms,
   freezeRound,
   giveUp,
   allowGuess,
@@ -27,6 +28,7 @@ import {
   participantsOf,
   postMessage,
   removeParticipant,
+  reopenRoom,
   reportParticipant,
   resolvePendingReviews,
   roomByCode,
@@ -937,6 +939,27 @@ roomsRouter.post('/:code/end', async (c) => {
   endRoom(room.id)
   announce(room.code, 'room_ended')
   return c.json({ ok: true })
+})
+
+// GET /api/rooms/admin/ended — the games that have been ended, newest first.
+//
+// Unauthenticated, like the other admin endpoints on this server, and the
+// pair to the reopen below: it hands back nothing but a code, a name and a
+// date, which is what somebody who ended the wrong game needs to find it.
+roomsRouter.get('/admin/ended', (c) => c.json({ data: endedRooms() }))
+
+// POST /api/rooms/:code/reopen — undo an ending.
+//
+// Host-gated would be the obvious shape and is the wrong one: the host who
+// hit End game by accident has already been put back in the lobby, and there
+// is no screen left to press an undo from. So this is an admin endpoint, as
+// unauthenticated as the rest of them, and the game code is what you need to
+// know to use it.
+roomsRouter.post('/:code/reopen', async (c) => {
+  const room = mustFindRoom(c.req.param('code'))
+  const { rounds } = reopenRoom(room.id)
+  announce(room.code, 'room_reopened')
+  return c.json({ ok: true, code: room.code, rounds })
 })
 
 // GET /api/rooms/:code/livekit-token — the credential to dial into the call.
