@@ -471,6 +471,14 @@ export function endedRooms(limit = 20): {
 /**
  * Undo endRoom.
  *
+ * No route reaches this. It was exposed for ten minutes to undo one ending
+ * and then taken down again, because the only shape that works is an
+ * unauthenticated one — a host who has just ended a game is back in the
+ * lobby with no screen left to press an undo from — and a game anybody with
+ * the code can resurrect is not a trade worth making standing. The function
+ * and its tests stay: next time it is one route away, and the knowledge of
+ * WHICH statuses go back is the part that took the thinking.
+ *
  * Ending a game destroys nothing — it flips the room's status and marks the
  * rounds that had not finished — so the undo is the same two writes read
  * backwards, and the boards, guesses, events and messages were never touched.
