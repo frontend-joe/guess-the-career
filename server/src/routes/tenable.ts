@@ -626,7 +626,24 @@ tenableRouter.post(
     // so it is not a player to go and look up — refused here as well as in
     // the multiplayer game, because the solo game comes through this door.
     const own = roundOwnName(round.type, params);
-    if (own && norm(name) === norm(own)) return c.json({ valid: false, reason: "names_the_round" });
+    // ...unless it is somebody's WHOLE name. Víctor, of Atlético Mineiro, is
+    // on the board of Victors and has nothing else to be typed. See the
+    // mononym note in submitGuess: the two doors have to agree about this.
+    // Whether he is actually an answer to this round is decided below, the
+    // same way it is for anyone else.
+    // dbFootballerByName and not a LIKE: the word is "Victor" and the man is
+    // "Víctor", so the accent-folding the matcher already does is the whole
+    // job. The name it finds is read back and compared, because that function
+    // is happy to return a player the word only partly names, and a partial
+    // name is precisely what is being refused here.
+    const mononymId = own ? dbFootballerByName(own) : null;
+    const mononym =
+      mononymId == null
+        ? null
+        : (sqlite.prepare(`SELECT name FROM footballers WHERE id = ?`).get(mononymId) as
+            { name: string } | undefined) ?? null;
+    if (own && norm(name) === norm(own) && (!mononym || norm(mononym.name) !== norm(own)))
+      return c.json({ valid: false, reason: "names_the_round" });
 
     const clubHint = params.club ?? params.clubA ?? "";
 

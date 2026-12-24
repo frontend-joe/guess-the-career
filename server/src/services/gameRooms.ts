@@ -1304,7 +1304,20 @@ export function submitGuess(
   // does for a name it does not know would each find a Johnson and act on him.
   const asked = askedNameOf(inst.type, inst.params_json)
   const ownName = asked != null && norm(raw) === norm(asked)
-  const match = ownName ? null : pickAnswer(raw, answers, category, claimed, asked)
+  // The one exception, and the board of Victors found it: Víctor, 602 games
+  // for Atlético Mineiro, who has no other name. The word that distinguishes
+  // nobody from anybody is the whole of his, so the refusal above left a slot
+  // on that board no guess could ever take — not a hard round, an impossible
+  // one, and the clue sheet could not help either because his initials are
+  // the question.
+  //
+  // He takes his own slot and only his. The sweep is skipped for him below:
+  // everything it would reach is a different Victor with a surname, and those
+  // are exactly the nine the refusal is still right about.
+  const mononym = ownName
+    ? (answers.find((a) => a.on_board && norm(a.name) === norm(raw)) ?? null)
+    : null
+  const match = ownName ? mononym : pickAnswer(raw, answers, category, claimed, asked)
   let verdict: Verdict
   if (!match) verdict = 'miss'
   else if (!match.on_board) verdict = 'near'
@@ -1355,7 +1368,9 @@ export function submitGuess(
   // first and now has to say how many it took. sweepAnswers is a filter over
   // rows already in hand — no query, nothing to reorder.
   const reached =
-    verdict === 'hit' && match ? sweepAnswers(raw, answers, category, match, asked) : []
+    verdict === 'hit' && match
+      ? (mononym ? [match] : sweepAnswers(raw, answers, category, match, asked))
+      : []
   const swept = withinSlots(claimed ? oneEach(reached, claimed) : reached, match, instanceId)
 
   const stateVersion = sqlite.transaction(() => {

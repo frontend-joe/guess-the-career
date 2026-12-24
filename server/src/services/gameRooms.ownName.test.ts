@@ -127,3 +127,71 @@ test('a first name wins no slots on a round that is not about a name', () => {
   const { host, inst } = liveRound(clubRound)
   assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Bradley').verdict, 'miss')
 })
+
+// ── The man whose whole name is the question ────────────────────────────────
+//
+// Víctor, 602 games for Atlético Mineiro, has no other name. On the board of
+// Victors the refusal above left his slot unguessable: the only word that
+// reaches him is the one the round throws away, and the clue sheet is no help
+// either because his initials ARE the question. So he is the exception, and
+// only he — the other nine still have surnames to be told apart by.
+
+const VICTORS: [string, string | null, string][] = [
+  ['Víctor', null, 'Víctor'],
+  ['Víctor Valdés', 'Víctor', 'Valdés'],
+  ['Victor Lindelöf', 'Victor', 'Lindelöf'],
+  ['Victor Moses', 'Victor', 'Moses'],
+  ['Victor Wanyama', 'Victor', 'Wanyama'],
+  ['Víctor Ruiz', 'Víctor', 'Ruiz'],
+  ['Victor Pálsson', 'Victor', 'Pálsson'],
+  ['Víctor Sánchez', 'Víctor', 'Sánchez'],
+  ['Víctor Ibarbo', 'Víctor', 'Ibarbo'],
+  ['Víctor Vázquez', 'Víctor', 'Vázquez'],
+]
+
+VICTORS.forEach(([name, first, last], i) => {
+  const id = (sqlite
+    .prepare(
+      `INSERT INTO footballers (name, first_name, surname, wikipedia_url, nationality)
+       VALUES (?, ?, ?, ?, 'Spain') RETURNING id`,
+    )
+    .get(name, first, last, `https://en.wikipedia.org/wiki/V${i}`) as { id: number }).id
+  sqlite
+    .prepare(
+      `INSERT INTO career_statistics
+         (footballer_id, club, division, league, season, league_apps, league_goals)
+       VALUES (?, 'Victoria', 'La Liga', 'La Liga', '2020-21', ?, 0)`,
+    )
+    .run(id, 600 - i * 10)
+})
+
+const victorRound = roundOf('surname', { surname: 'Victor' },
+  'Footballers named Victor (most career appearances)')
+
+test('the word takes the man whose whole name it is', () => {
+  const { host, inst } = liveRound(victorRound)
+  const r = rooms.submitGuess(inst.id, host, 'g1', 'Victor')
+  assert.equal(r.verdict, 'hit')
+  assert.equal(r.name, 'Víctor', 'the mononym, not one of the others')
+  assert.equal(r.swept.length, 1, 'his slot and nobody else’s')
+})
+
+test('and having taken it, the word is spent', () => {
+  const { host, inst } = liveRound(victorRound)
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Victor').verdict, 'hit')
+  const again = rooms.submitGuess(inst.id, host, 'g2', 'Victor')
+  assert.equal(again.verdict, 'duplicate', 'not a fresh sweep of the other nine')
+})
+
+test('the other nine are still told apart by their surnames', () => {
+  const { host, inst } = liveRound(victorRound)
+  const r = rooms.submitGuess(inst.id, host, 'g1', 'Wanyama')
+  assert.equal(r.verdict, 'hit')
+  assert.equal(r.name, 'Victor Wanyama')
+  assert.equal(r.swept.length, 1)
+})
+
+test('a board with no mononym on it refuses the word as before', () => {
+  const { host, inst } = liveRound(careerRound)
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Johnson').verdict, 'miss')
+})
