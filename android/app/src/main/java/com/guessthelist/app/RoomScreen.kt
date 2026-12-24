@@ -582,10 +582,21 @@ fun RoomScreen(model: RoomViewModel) {
     }
 
     if (picking) {
+        val freezing = model.freezingRoundId
         RoundPickerDialog(
-            onDismiss = { picking = false },
-            onPick = { model.freezeRound(it); picking = false },
+            freezing = freezing,
+            // No backing out mid-freeze: the round is already being built and
+            // closing the dialog would just hide that it is.
+            onDismiss = { if (freezing == null) picking = false },
+            onPick = { model.freezeRound(it) },
         )
+        // Closed when the round is BUILT, not when it is tapped. The spinner
+        // in the row is the only thing telling the host their pick landed, so
+        // it has to outlive the tap.
+        var started by remember { mutableStateOf(false) }
+        LaunchedEffect(freezing) {
+            if (freezing != null) started = true else if (started) picking = false
+        }
     }
 
     if (showingHistory) {
@@ -1229,7 +1240,7 @@ private fun verdictColour(verdict: String): Color = when (verdict) {
 // plus a category to filter within, because Tenable is more than one game now
 // and the geography rounds are not findable by typing a club name.
 @Composable
-private fun RoundPickerDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+private fun RoundPickerDialog(freezing: Int?, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     var categories by remember { mutableStateOf<List<TenableCategory>>(emptyList()) }
     var category by remember { mutableStateOf("football") }
     var rounds by remember { mutableStateOf<List<PoolRound>>(emptyList()) }
@@ -1253,7 +1264,9 @@ private fun RoundPickerDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose a round") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = freezing == null) { Text("Cancel") }
+        },
         text = {
             Column {
                 // Only worth drawing once there is a choice to make.
@@ -1289,9 +1302,17 @@ private fun RoundPickerDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
                 } else {
                     LazyColumn(Modifier.fillMaxHeight(0.7f)) {
                         items(matches) { round ->
-                            TextButton(onClick = { onPick(round.roundId) }) {
+                            TextButton(
+                                onClick = { onPick(round.roundId) },
+                                enabled = freezing == null,
+                            ) {
                               Row(
-                                Modifier.fillMaxWidth(),
+                                // Everything else fades back: one round is
+                                // being built and the others are not choices
+                                // any more until it is.
+                                Modifier
+                                    .fillMaxWidth()
+                                    .alpha(if (freezing == null || freezing == round.roundId) 1f else 0.4f),
                                 verticalAlignment = Alignment.CenterVertically,
                               ) {
                                 Column(Modifier.weight(1f)) {
@@ -1319,7 +1340,18 @@ private fun RoundPickerDialog(onDismiss: () -> Unit, onPick: (Int) -> Unit) {
                                         )
                                     }
                                 }
-                                round.grade?.let { GradeBadge(it) }
+                                // The spinner takes the badge's place rather
+                                // than sitting beside it, so the row that is
+                                // working is the row that was tapped and the
+                                // list does not reflow under a thumb.
+                                if (freezing == round.roundId) {
+                                    CircularProgressIndicator(
+                                        Modifier.padding(start = 8.dp).size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    round.grade?.let { GradeBadge(it) }
+                                }
                               }
                             }
                         }

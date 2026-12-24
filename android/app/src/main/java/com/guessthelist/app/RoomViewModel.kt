@@ -677,7 +677,22 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
 
     // A new round is a new argument. Whatever the last one turned down is no
     // longer anybody's decision to make.
-    fun freezeRound(roundId: Int) = act { rejectedGuess = null; Api.freezeRound(it, roundId) }
+    /** Which round is being frozen right now, if any.
+     *
+     *  Picking one is not instant — the server derives the ten answers at
+     *  that moment, and the slowest boards take a few seconds. Until this
+     *  existed the dialog shut on the tap and the room sat unchanged, so the
+     *  pick looked like it had been dropped. */
+    var freezingRoundId by mutableStateOf<Int?>(null); private set
+
+    fun freezeRound(roundId: Int) {
+        if (freezingRoundId != null || seat == null) return
+        rejectedGuess = null
+        freezingRoundId = roundId
+        // finally, not after the call: a round that fails to freeze must still
+        // give the dialog back, or the host is stuck looking at a spinner.
+        act { try { Api.freezeRound(it, roundId) } finally { freezingRoundId = null } }
+    }
 
     /** The round WAITING to be started, which is not always the one on the
      *  board: after a round finishes the board keeps its answers up while the

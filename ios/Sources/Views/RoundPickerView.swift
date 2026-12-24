@@ -13,6 +13,11 @@ struct RoundPickerView: View {
     @State private var rounds: [PoolRound] = []
     @State private var query = ""
     @State private var loading = true
+    // Which round is being frozen. Picking one is not instant — the server
+    // derives the ten answers at that moment, and the slowest boards take a
+    // few seconds — and until this existed the tap looked like it had missed:
+    // the list just sat there.
+    @State private var freezing: Int?
 
     private var matches: [PoolRound] {
         let q = query.trimmed.lowercased()
@@ -46,8 +51,11 @@ struct RoundPickerView: View {
                     } else {
                         List(matches) { round in
                             Button {
+                                guard freezing == nil else { return }
+                                freezing = round.roundId
                                 Task {
                                     await store.freezeRound(roundId: round.roundId)
+                                    freezing = nil
                                     dismiss()
                                 }
                             } label: {
@@ -73,10 +81,27 @@ struct RoundPickerView: View {
                                     }
                                 }
                                 Spacer(minLength: 8)
-                                if let grade = round.grade { gradeBadge(grade) }
+                                // The spinner takes the badge's place rather
+                                // than sitting next to it, so the row that is
+                                // working is the row you tapped and the list
+                                // does not reflow under your thumb.
+                                if freezing == round.roundId {
+                                    ProgressView()
+                                } else if let grade = round.grade {
+                                    gradeBadge(grade)
                                 }
+                                }
+                                // Everything else fades back: one round is
+                                // being built and the others are not choices
+                                // any more until it is.
+                                .opacity(freezing == nil || freezing == round.roundId ? 1 : 0.4)
                             }
                         }
+                        // No second tap while the first is still working: it
+                        // would freeze a different round over the top of this
+                        // one and the host would get whichever answer landed
+                        // last.
+                        .disabled(freezing != nil)
                     }
                 }
                 // Searchable lives out here, not on the List: the List is gone
