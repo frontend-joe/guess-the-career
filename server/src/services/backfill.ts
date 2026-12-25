@@ -609,11 +609,25 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
           } else if (type === "youth") {
             // The youth rows and nothing else. A full re-import would answer
             // a question nobody asked — this job exists to fill a silence,
-            // not to rewrite a player who is otherwise fine — and the rows
-            // it adds cannot collide, because a player who had any was never
-            // a target.
+            // not to rewrite a player who is otherwise fine.
+            //
+            // The old youth rows go first. They are normally none, because
+            // the default target list is players who have none — but ?all=true
+            // hands this job every player with an article, and on that run the
+            // insert sat straight on top of a youth career that was already
+            // there. Marco Branca ended up signing for Grosseto twice. Writing
+            // the scrape over whatever is there makes the job safe to re-run,
+            // which is what anyone passing ?all=true thinks they are doing.
             const youth = result.stints.filter((st) => st.stint_type === "youth");
             if (youth.length > 0) {
+              await db
+                .delete(career_stints)
+                .where(
+                  and(
+                    eq(career_stints.footballer_id, player.id),
+                    eq(career_stints.stint_type, "youth"),
+                  ),
+                );
               await db.insert(career_stints).values(
                 youth.map((st, i) => ({ ...st, sort_order: i, footballer_id: player.id })),
               );
