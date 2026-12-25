@@ -190,7 +190,10 @@ private fun Career(title: String, stints: List<CardStint>, counts: String? = "Ap
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                stint.years,
+                // A question mark where Wikipedia left the years blank — and
+                // it does, for a youth spell nobody wrote down. An empty cell
+                // reads as data we lost rather than a date nobody has.
+                stint.years.ifBlank { "?" },
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(66.dp),
