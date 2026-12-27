@@ -12,7 +12,7 @@ import {
   getCategory,
   cachedCandidateCount,
   candidatesForType,
-  canonicalClubName,
+  canonicalClubNames,
   answersForRound,
   getType,
   difficultyOf,
@@ -302,7 +302,9 @@ tenableRouter.post("/admin/rounds/prune", (c) => {
 // ?dry=true reports what it would do and changes nothing.
 tenableRouter.post("/admin/rounds/repoint", (c) => {
   const dry = c.req.query("dry") === "true";
+  const limit = Math.max(1, Math.min(Number(c.req.query("limit") ?? 25), 200));
   const CLUB_KEYS = ["club", "clubA", "clubB"];
+  const canon = canonicalClubNames();
 
   const rows = sqlite
     .prepare(
@@ -316,6 +318,27 @@ tenableRouter.post("/admin/rounds/repoint", (c) => {
   const taken = new Map<string, number>();
   for (const r of rows) taken.set(`${r.type}|${r.params}|${r.metric}`, r.id);
 
+  // Renamed rounds only, and a bounded batch of them. Deriving a board costs
+  // seconds on the heavier types and the platform hangs up at five minutes,
+  // so this is a pass you repeat while `remaining` is above zero — the same
+  // shape prune uses, for the same reason.
+  const work: { row: (typeof rows)[number]; next: Record<string, string> }[] = [];
+  for (const r of rows) {
+    const params = JSON.parse(r.params) as Record<string, string>;
+    const next: Record<string, string> = { ...params };
+    let changed = false;
+    for (const k of CLUB_KEYS) {
+      const was = params[k];
+      if (typeof was !== "string") continue;
+      const now = canon.get(was);
+      if (!now || now === was) continue;
+      next[k] = now;
+      changed = true;
+    }
+    if (changed) work.push({ row: r, next });
+  }
+
+  const batch = work.slice(0, limit);
   const update = sqlite.prepare(
     `UPDATE tenable_rounds SET params = ?, title = ? WHERE id = ?`,
   );
@@ -325,19 +348,7 @@ tenableRouter.post("/admin/rounds/repoint", (c) => {
   let empty = 0;
   const examples: { from: string; to: string }[] = [];
 
-  for (const r of rows) {
-    const params = JSON.parse(r.params) as Record<string, string>;
-    const next: Record<string, string> = { ...params };
-    let changed = false;
-    for (const k of CLUB_KEYS) {
-      if (typeof params[k] !== "string") continue;
-      const name = canonicalClubName(params[k]);
-      if (name === params[k]) continue;
-      next[k] = name;
-      changed = true;
-    }
-    if (!changed) continue;
-
+  for (const { row: r, next } of batch) {
     const json = JSON.stringify(next);
     const key = `${r.type}|${json}|${r.metric}`;
     const metric = asMetric(r.metric);
@@ -374,7 +385,20 @@ tenableRouter.post("/admin/rounds/repoint", (c) => {
     }
   }
 
-  return c.json({ checked: rows.length, dry, moved, merged, empty, examples });
+  return c.json({
+    checked: rows.length,
+    dry,
+    renamed: work.length,
+    // Rounds this pass did not reach. A round it could neither move nor merge
+    // is counted here too, because it is still renamed and will come back on
+    // the next pass — so a caller looping on this stops when moved + merged
+    // is zero, not when remaining is.
+    remaining: Math.max(work.length - batch.length, 0),
+    moved,
+    merged,
+    empty,
+    examples,
+  });
 });
 
 // POST /api/tenable/admin/rounds/retitle — recompute the stored title of

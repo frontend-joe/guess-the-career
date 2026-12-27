@@ -2658,15 +2658,25 @@ function freshCache(): Map<string, Candidate[]> {
  * which is the right answer for a club that was simply deleted.
  */
 export function canonicalClubName(name: string): string {
-  const row = sqlite
+  return canonicalClubNames().get(name) ?? name;
+}
+
+/**
+ * Every spelling the clubs table knows, pointed at the current one.
+ *
+ * One query rather than one per name: CLUB_BY_URL is a window function over
+ * the whole career-statistics table, and asking it five thousand times in a
+ * row is how a maintenance pass turns into a gateway timeout.
+ */
+export function canonicalClubNames(): Map<string, string> {
+  const rows = sqlite
     .prepare(
       `WITH cbu AS (${CLUB_BY_URL})
-       SELECT cbu.club AS club
-         FROM clubs c JOIN cbu ON cbu.url = c.wikipedia_url
-        WHERE c.name = ? LIMIT 1`,
+       SELECT c.name AS was, cbu.club AS now
+         FROM clubs c JOIN cbu ON cbu.url = c.wikipedia_url`,
     )
-    .get(name) as { club: string } | undefined;
-  return row?.club ?? name;
+    .all() as { was: string; now: string }[];
+  return new Map(rows.map((r) => [r.was, r.now]));
 }
 
 /**
