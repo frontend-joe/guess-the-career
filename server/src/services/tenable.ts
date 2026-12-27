@@ -2643,6 +2643,33 @@ function freshCache(): Map<string, Candidate[]> {
 }
 
 /**
+ * What a club is called NOW, given what it was called when a round was
+ * selected.
+ *
+ * The name a round stores is a label; the article is the club. CLUB_BY_URL
+ * picks the spelling carrying the most players, so the day Birmingham City's
+ * career tables tipped from "Birmingham" to "Birmingham City" every round
+ * already selected under the old name stopped deriving anything at all — the
+ * round loaded, found nobody, and left the host with a Start button that
+ * would not light. Eighty-four rounds were in that state, and twelve more
+ * under "AFC Bournemouth", now "Bournemouth".
+ *
+ * Returns the name unchanged when the clubs table has never heard of it,
+ * which is the right answer for a club that was simply deleted.
+ */
+export function canonicalClubName(name: string): string {
+  const row = sqlite
+    .prepare(
+      `WITH cbu AS (${CLUB_BY_URL})
+       SELECT cbu.club AS club
+         FROM clubs c JOIN cbu ON cbu.url = c.wikipedia_url
+        WHERE c.name = ? LIMIT 1`,
+    )
+    .get(name) as { club: string } | undefined;
+  return row?.club ?? name;
+}
+
+/**
  * How many candidates this type has, but ONLY if it is already known.
  *
  * For the admin menu, which wants two dozen counts and must not spend two

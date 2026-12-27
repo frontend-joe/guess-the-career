@@ -12,6 +12,7 @@ import {
   getCategory,
   cachedCandidateCount,
   candidatesForType,
+  canonicalClubName,
   answersForRound,
   getType,
   difficultyOf,
@@ -280,6 +281,100 @@ tenableRouter.post("/admin/rounds/prune", (c) => {
     disabled,
     unscheduled,
   });
+});
+
+// POST /api/tenable/admin/rounds/repoint — follow a club that has been
+// renamed under the rounds already selected for it.
+//
+// A round stores the club's NAME, and the name is only the dominant spelling
+// in the career tables on the day the round was picked. When that tips —
+// "Birmingham" to "Birmingham City", "AFC Bournemouth" to "Bournemouth" — the
+// round goes on existing and stops meaning anything: it derives nobody, so
+// freezing it fails and the host is left with a Start button that will not
+// light and nothing on screen saying why. Pruning would answer that by
+// deleting the round, which is the wrong answer; the round is fine, its club
+// just answers to a different name now.
+//
+// Only club params are followed (club, clubA, clubB). A league or a
+// nationality that no longer derives ten is a round whose pool has genuinely
+// shrunk, and prune is what that is for.
+//
+// ?dry=true reports what it would do and changes nothing.
+tenableRouter.post("/admin/rounds/repoint", (c) => {
+  const dry = c.req.query("dry") === "true";
+  const CLUB_KEYS = ["club", "clubA", "clubB"];
+
+  const rows = sqlite
+    .prepare(
+      `SELECT id, type, params, metric, title FROM tenable_rounds
+        WHERE category = 'football' ORDER BY id`,
+    )
+    .all() as { id: number; type: string; params: string; metric: string; title: string }[];
+
+  // What is already selected, so a repoint cannot create a second round
+  // saying exactly the same thing as one that is already there.
+  const taken = new Map<string, number>();
+  for (const r of rows) taken.set(`${r.type}|${r.params}|${r.metric}`, r.id);
+
+  const update = sqlite.prepare(
+    `UPDATE tenable_rounds SET params = ?, title = ? WHERE id = ?`,
+  );
+
+  let moved = 0;
+  let merged = 0;
+  let empty = 0;
+  const examples: { from: string; to: string }[] = [];
+
+  for (const r of rows) {
+    const params = JSON.parse(r.params) as Record<string, string>;
+    const next: Record<string, string> = { ...params };
+    let changed = false;
+    for (const k of CLUB_KEYS) {
+      if (typeof params[k] !== "string") continue;
+      const name = canonicalClubName(params[k]);
+      if (name === params[k]) continue;
+      next[k] = name;
+      changed = true;
+    }
+    if (!changed) continue;
+
+    const json = JSON.stringify(next);
+    const key = `${r.type}|${json}|${r.metric}`;
+    const metric = asMetric(r.metric);
+
+    // Already selected under the new name: the stale row is a duplicate, not
+    // a round. Dropping it keeps the one the game can actually play.
+    if (taken.has(key) && taken.get(key) !== r.id) {
+      merged += 1;
+      if (!dry) dropRound(r.id);
+      continue;
+    }
+
+    // The rename is not always the whole story — a club can be renamed AND
+    // have fallen under the bar — so the moved round is checked before it is
+    // written, and a round that still derives nothing is left for prune.
+    let n = 0;
+    try {
+      n = answersForRound(r.type, next, metric).length;
+    } catch {
+      n = 0;
+    }
+    if (n < (getType(r.type)?.minAnswers ?? MIN_ANSWERS)) {
+      empty += 1;
+      continue;
+    }
+
+    const title = titleFor(r.type, next, metric, r.title);
+    moved += 1;
+    if (examples.length < 5) examples.push({ from: r.title, to: title });
+    if (!dry) {
+      update.run(json, title, r.id);
+      taken.delete(`${r.type}|${r.params}|${r.metric}`);
+      taken.set(key, r.id);
+    }
+  }
+
+  return c.json({ checked: rows.length, dry, moved, merged, empty, examples });
 });
 
 // POST /api/tenable/admin/rounds/retitle — recompute the stored title of
