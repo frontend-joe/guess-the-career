@@ -3109,6 +3109,32 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
   return implied;
 }
 
+// A transfer table says "DF"; a player's article says "Centre-back".
+//
+// The scraped transfer rows carry Transfermarkt's four-letter shorthand, which
+// is both uglier than the article's own word and coarser than every other
+// position clue in the game — a card that reads "DF" for Kurt Zouma is telling
+// the room less than his page does. So where the row is matched to a
+// footballer, the clue takes that player's own position with the same
+// precedence the career clues use; the shorthand is only a fallback, spelt out
+// into the word it stands for, for a row naming somebody we have no article
+// for at all.
+const POSITION_WORD = new Map([
+  ["GK", "Goalkeeper"],
+  ["DF", "Defender"],
+  ["MF", "Midfielder"],
+  ["FW", "Forward"],
+]);
+
+function transferPosition(
+  footballerPosition: string | null,
+  scraped: string | null,
+): string | null {
+  if (footballerPosition) return footballerPosition;
+  if (!scraped) return null;
+  return POSITION_WORD.get(scraped.trim().toUpperCase()) ?? scraped;
+}
+
 // A transfer round's clue is about the TRANSFER, not the career.
 //
 // The generic clue described the player: nationality, position, the club they
@@ -3121,12 +3147,18 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
 // name somebody the database has no footballer for at all.
 export function transferCluesForWindow(windowId: number): Map<string, TenableClue> {
   const rows = sqlite.prepare(
-    `SELECT player_name, nationality, position, from_club, to_club, fee_text, fee_value
-     FROM transfer_window_players WHERE window_id = ?`,
+    `SELECT p.player_name AS player_name, p.nationality AS nationality,
+            p.position AS position, p.from_club AS from_club, p.to_club AS to_club,
+            p.fee_text AS fee_text, p.fee_value AS fee_value,
+            COALESCE(f.custom_position, f.position) AS article_position
+     FROM transfer_window_players p
+     LEFT JOIN footballers f ON f.id = p.footballer_id
+     WHERE p.window_id = ?`,
   ).all(windowId) as {
     player_name: string;
     nationality: string | null;
     position: string | null;
+    article_position: string | null;
     from_club: string | null;
     to_club: string | null;
     fee_text: string | null;
@@ -3137,7 +3169,7 @@ export function transferCluesForWindow(windowId: number): Map<string, TenableClu
   for (const r of rows) {
     clues.set(normalizeName(r.player_name).trim(), {
       nationality: r.nationality,
-      position: r.position,
+      position: transferPosition(r.article_position, r.position),
       years: null,
       club: null,
       clubWikiUrl: null,
@@ -3164,12 +3196,18 @@ export function recordTransferClues(
   clubId: number,
 ): Map<string, TenableClue> {
   const rows = sqlite.prepare(
-    `SELECT player_name, nationality, position, from_club, fee_text, fee_value, season_label
-     FROM ${cfg.tables}_players WHERE club_id = ?`,
+    `SELECT p.player_name AS player_name, p.nationality AS nationality,
+            p.position AS position, p.from_club AS from_club, p.fee_text AS fee_text,
+            p.fee_value AS fee_value, p.season_label AS season_label,
+            COALESCE(f.custom_position, f.position) AS article_position
+     FROM ${cfg.tables}_players p
+     LEFT JOIN footballers f ON f.id = p.footballer_id
+     WHERE p.club_id = ?`,
   ).all(clubId) as {
     player_name: string;
     nationality: string | null;
     position: string | null;
+    article_position: string | null;
     from_club: string | null;
     fee_text: string | null;
     fee_value: number | null;
@@ -3180,7 +3218,7 @@ export function recordTransferClues(
   for (const r of rows) {
     clues.set(normalizeName(r.player_name).trim(), {
       nationality: r.nationality,
-      position: r.position,
+      position: transferPosition(r.article_position, r.position),
       // The season the move happened, under the "Years" label both apps
       // already draw. A single transfer has no career span to put there.
       years: r.season_label,
