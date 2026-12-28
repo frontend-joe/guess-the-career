@@ -7,7 +7,7 @@ import {
   seasonLeague,
   type ClubCountry,
 } from './scraper.ts'
-import { ALLOWED_LEAGUES } from './tenable.ts'
+import { ROUND_LEAGUES } from './tenable.ts'
 
 // One competition, several spellings. A round asks for exactly one string, so
 // a player filed under another spelling is not a wrong answer — he is not an
@@ -81,7 +81,7 @@ test('every alias target is a name, not another alias', () => {
 })
 
 test('no alias can reach a league the rounds are drawn from by accident', () => {
-  // The six in ALLOWED_LEAGUES are the only names a round asks for, so an
+  // The names in ROUND_LEAGUES are the only ones a round asks for, so an
   // alias landing on one of them moves real appearances between competitions.
   // These are the ones that should: nothing else may join them silently.
   const intended = new Set([
@@ -91,8 +91,10 @@ test('no alias can reach a league the rounds are drawn from by accident', () => 
     'League Championship',
     'Football League First Division',
     'English First Division',
+    'EFL League One',
+    'Football League One',
   ])
   for (const [from, to] of Object.entries(LEAGUE_ALIASES)) {
-    if (ALLOWED_LEAGUES.includes(to)) assert.ok(intended.has(from), `${from} -> ${to}`)
+    if (ROUND_LEAGUES.includes(to)) assert.ok(intended.has(from), `${from} -> ${to}`)
   }
 })

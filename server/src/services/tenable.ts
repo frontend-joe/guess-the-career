@@ -65,6 +65,8 @@ export const NOT_RESERVE = (col: string) => `
 
 // Per-player, per-league totals — the base for most question types.
 // Tenable is built from the Premier League and the Championship only.
+// (ROUND_LEAGUES below widens the leagues a round may be ABOUT; this list is
+// what decides which clubs the rounds know, and what a club is called.)
 //
 // An allow-list rather than a deny-list: the data holds 100+ competitions whose
 // names collide across countries and eras ("Primera División" is five different
@@ -85,7 +87,29 @@ export const ALLOWED_LEAGUES = [
   "Bundesliga",
 ];
 const ALLOWED_LEAGUES_SQL = ALLOWED_LEAGUES.map((l) => `'${l}'`).join(", ");
-const IN_ALLOWED = `COALESCE(cs.league, cs.division) IN (${ALLOWED_LEAGUES_SQL})`;
+
+// League One is a league the rounds ASK about, and not one that qualifies a
+// club for a round of its own.
+//
+// The two were the same list until now because the six above happened to be
+// both. They are different questions. "League One players named Danny" is a
+// good board — a thousand players and sixty-eight thousand appearances sit
+// under that name, fifth deepest in the database, and the men at the top of it
+// are Grigg, Akinfenwa, Sharp and Rhodes. "Most appearances for Accrington
+// Stanley" is not: a club that has never been above the third tier is in here
+// only through whichever of its players happened to be scraped for some other
+// reason, and ten deep it would be a board of strangers.
+//
+// So the wider list decides which leagues a round can be about, and
+// ALLOWED_LEAGUES keeps its old job of deciding which clubs exist as far as
+// the rounds are concerned. Keeping the club list still also keeps the club
+// NAMES still: CLUB_BY_URL picks a club's spelling by counting the players it
+// has in these leagues, and a league's worth of new rows tipping that count
+// would silently move every round selected under the old name — see migration
+// 0140, which cleaned up the last time it happened.
+export const ROUND_LEAGUES = [...ALLOWED_LEAGUES, "League One"];
+const ROUND_LEAGUES_SQL = ROUND_LEAGUES.map((l) => `'${l}'`).join(", ");
+const IN_ROUND_LEAGUE = `COALESCE(cs.league, cs.division) IN (${ROUND_LEAGUES_SQL})`;
 
 // Club rounds ask "most appearances FOR THIS CLUB", so they count every league
 // appearance for that club, not only the ones in our five leagues. Birmingham
@@ -356,7 +380,7 @@ const STINT_RESOLVED = `
       AND NOT EXISTS (
         SELECT 1 FROM career_statistics x
         WHERE x.footballer_id = st.footballer_id
-          AND COALESCE(x.league, x.division) IN (${ALLOWED_LEAGUES_SQL})
+          AND COALESCE(x.league, x.division) IN (${ROUND_LEAGUES_SQL})
       )
   ),
   per_league AS (
@@ -375,7 +399,7 @@ const STINT_RESOLVED = `
          CAST(ROUND(pl.goals * 1.0 * pl.seasons / st.seasons) AS INTEGER) AS goals
   FROM per_league pl
   JOIN spell_total st ON st.sid = pl.sid
-  WHERE pl.league IN (${ALLOWED_LEAGUES_SQL})
+  WHERE pl.league IN (${ROUND_LEAGUES_SQL})
 `;
 
 const PLAYER_LEAGUE = `
@@ -385,7 +409,7 @@ const PLAYER_LEAGUE = `
            SUM(COALESCE(cs.league_apps, 0))  AS apps,
            SUM(COALESCE(cs.league_goals, 0)) AS goals
     FROM career_statistics cs
-    WHERE ${IN_ALLOWED}
+    WHERE ${IN_ROUND_LEAGUE}
     GROUP BY cs.footballer_id, COALESCE(cs.league, cs.division)
     UNION ALL
     SELECT sr.fid, sr.league, sr.apps, sr.goals
@@ -1224,7 +1248,7 @@ const CLUB_OWN_LEAGUE = `
     ${CS_CLUB_JOINS}
     GROUP BY 1, 2
   )
-  WHERE league IN (${ALLOWED_LEAGUES_SQL})
+  WHERE league IN (${ROUND_LEAGUES_SQL})
     AND (men >= ${OWN_LEAGUE_PLAYERS} OR n * 100 >= total * ${OWN_LEAGUE_PERCENT})
 `;
 

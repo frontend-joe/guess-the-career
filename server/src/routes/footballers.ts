@@ -10,7 +10,7 @@ import { reserveRe } from '../services/football.ts'
 import { clubWikiUrl, rebuildClubs } from "../services/clubs.ts";
 import { applyScrapeResult, replaceCareerStatistics, applyNameSplit } from "../services/footballers.ts";
 import { startBackfill, stopBackfill, getBackfillStatus } from "../services/backfill.ts";
-import { ALLOWED_LEAGUES, CLUB_SEASON_LEAGUE, cluesForFootballers } from "../services/tenable.ts";
+import { CLUB_SEASON_LEAGUE, ROUND_LEAGUES, cluesForFootballers } from "../services/tenable.ts";
 import { splitName } from "../services/nameSplit.ts";
 import { setAppMeta } from "../services/appMeta.ts";
 
@@ -648,6 +648,8 @@ footballersRouter.get('/:id/derived-spells', (c) => {
 
   // The stint fallback only runs for players whose scraped statistics can't
   // answer a league question — no rows carrying a league we build rounds from.
+  // ROUND_LEAGUES, not ALLOWED_LEAGUES: the engine's guard counts every league
+  // a round can be about, League One included.
   // For everyone else these spells are informational, so say which case this
   // player is in rather than implying the rows are in use. Must match the
   // predicate in STINT_RESOLVED, or this screen reports the opposite of what
@@ -656,9 +658,9 @@ footballersRouter.get('/:id/derived-spells', (c) => {
     .prepare(
       `SELECT COUNT(*) AS n FROM career_statistics
        WHERE footballer_id = ?
-         AND COALESCE(league, division) IN (${ALLOWED_LEAGUES.map(() => '?').join(', ')})`,
+         AND COALESCE(league, division) IN (${ROUND_LEAGUES.map(() => '?').join(', ')})`,
     )
-    .get(id, ...ALLOWED_LEAGUES) as { n: number }
+    .get(id, ...ROUND_LEAGUES) as { n: number }
 
   const rows = sqlite
     .prepare(
@@ -695,7 +697,7 @@ footballersRouter.get('/:id/derived-spells', (c) => {
     const status =
       leagues.length === 0 ? 'no_club_data'
       : leagues.length > 1 ? 'straddled'
-      : ALLOWED_LEAGUES.includes(leagues[0]) ? 'resolved'
+      : ROUND_LEAGUES.includes(leagues[0]) ? 'resolved'
       : 'other_league'
     return {
       years: r.years,
