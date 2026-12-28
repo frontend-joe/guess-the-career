@@ -719,7 +719,7 @@ footballersRouter.get('/:id/derived-spells', (c) => {
 // The client starts a job with a short POST and polls GET /backfill/status.
 //   POST /api/footballers/backfill/:type/start
 //        (type = photos | career-stats | repair | club-seasons | positions | youth
-//                | squad-numbers | squad-players | club-urls
+//                | international | squad-numbers | squad-players | club-urls
 //                | duplicate-players | player-urls)
 //   GET  /api/footballers/backfill/status
 //   POST /api/footballers/backfill/stop
@@ -727,6 +727,7 @@ footballersRouter.post('/backfill/:type/start', (c) => {
   const type = c.req.param('type')
   if (type !== 'photos' && type !== 'career-stats' && type !== 'repair'
       && type !== 'club-seasons' && type !== 'positions' && type !== 'youth'
+      && type !== 'international'
       && type !== 'squad-numbers' && type !== 'squad-players'
       && type !== 'club-urls' && type !== 'duplicate-players'
       && type !== 'player-urls') {

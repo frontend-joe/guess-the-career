@@ -29,6 +29,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
+  | "international"
   | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players" | "player-urls";
 
 // A `position` this long is never a real position — it's the whole nested
@@ -148,6 +149,33 @@ async function selectTargets(
             AND NOT EXISTS (
               SELECT 1 FROM career_stints st
               WHERE st.footballer_id = ${footballers.id} AND st.stint_type = 'youth')`
+      : isNotNull(footballers.wikipedia_url);
+    return db
+      .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
+      .from(footballers)
+      .where(where)
+      .orderBy(footballers.id) as Promise<{ id: number; name: string; url: string }[]>;
+  }
+
+  if (type === "international") {
+    // Players whose record holds no international career at all.
+    //
+    // The same silence the youth job fills, left by the same two gaps. A
+    // player learned mid-game kept only his senior spells until November, so
+    // Thomas Lam's card showed ten club rows and no mention of twenty-eight
+    // caps for Finland — and once the youth backfill had run over him, he had
+    // the one section and not the other.
+    //
+    // A genuinely uncapped player is read again on every run, because nothing
+    // tells "never looked" from "looked and there was nothing". That is the
+    // bargain the youth and positions jobs make, and for the same reason:
+    // articles get edited, and a player wins his first cap.
+    const where = onlyMissing
+      ? sql`${footballers.wikipedia_url} IS NOT NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM career_stints st
+              WHERE st.footballer_id = ${footballers.id}
+                AND st.stint_type = 'international')`
       : isNotNull(footballers.wikipedia_url);
     return db
       .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
@@ -630,6 +658,25 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
                 );
               await db.insert(career_stints).values(
                 youth.map((st, i) => ({ ...st, sort_order: i, footballer_id: player.id })),
+              );
+              job.updated += 1;
+            }
+          } else if (type === "international") {
+            // The international rows and nothing else, written over whatever
+            // is there — the same delete-then-insert the youth branch uses, so
+            // that ?all=true re-runs cleanly instead of capping a man twice.
+            const caps = result.stints.filter((st) => st.stint_type === "international");
+            if (caps.length > 0) {
+              await db
+                .delete(career_stints)
+                .where(
+                  and(
+                    eq(career_stints.footballer_id, player.id),
+                    eq(career_stints.stint_type, "international"),
+                  ),
+                );
+              await db.insert(career_stints).values(
+                caps.map((st, i) => ({ ...st, sort_order: i, footballer_id: player.id })),
               );
               job.updated += 1;
             }
