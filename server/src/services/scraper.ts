@@ -406,12 +406,7 @@ const HONOUR_PATTERNS: Array<{ nameRegex: RegExp; field: keyof HonoursData }> = 
     field: 'honors_league_cup',
   },
   {
-    // One bucket, three eras of the same idea: the Intercontinental Cup until
-    // 2004, the Club World Cup after it, and the FIFA Intercontinental Cup
-    // that FIFA revived in 2024 when the Club World Cup moved to a four-year
-    // cycle. The revived name matched nothing, so Achraf Hakimi, Arda Guler
-    // and Aurelien Tchouameni each held one that did not count.
-    nameRegex: /^(?:FIFA )?Club World Cup$|^(?:FIFA )?Intercontinental Cup$|^(?:FIFA )?Club World Championship$/i,
+    nameRegex: /^(?:FIFA )?Club World Cup$|^Intercontinental Cup$|^(?:FIFA )?Club World Championship$/i,
     field: 'honors_club_world_cup',
   },
   {
