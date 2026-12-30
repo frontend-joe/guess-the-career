@@ -82,6 +82,15 @@ test('a slashed pair is one trophy, not two', () => {
   assert.equal(h.honors_league_cup, 2)
 })
 
+test('being nominated is not winning', () => {
+  // Joe Cole's line, which gave him a Ballon d'Or: the award's own name, a
+  // second colon, and a year that is not a win.
+  assert.equal(honours(["Ballon d'Or: Nominated: 2006"]).honors_ballon_dor, 0)
+  assert.equal(honours(["Ballon d'Or: nominee: 2006, 2008"]).honors_ballon_dor, 0)
+  // And a win on the same line still counts, as everywhere else.
+  assert.equal(honours(["Ballon d'Or: 2008, nominee: 2006"]).honors_ballon_dor, 1)
+})
+
 test('a youth tournament is not the senior one', () => {
   const h = honours([
     'UEFA European Under-21 Championship: 1994',

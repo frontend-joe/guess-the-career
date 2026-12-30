@@ -444,9 +444,14 @@ const HONOUR_PATTERNS: Array<{ nameRegex: RegExp; field: keyof HonoursData }> = 
  * The medals are here for the second job more than the first: "FIFA Club
  * World Cup Silver Ball" is an individual award whose namepart would
  * otherwise have to be excluded by hand.
+ *
+ * So is being nominated. Joe Cole's line is "Ballon d'Or: Nominated: 2006" —
+ * the award's own name, a second colon, and a year that is not a win — and it
+ * gave him a Ballon d'Or. A word that only ever introduces an also-ran is
+ * safe to stop at wherever it appears.
  */
 const NON_WIN_RE =
-  /\b(?:runner[–\-]?\s*up|runners[–\-]?\s*up|second place|third place|fourth place|[234](?:nd|rd|th) place|bronze|silver)\b/i;
+  /\b(?:runner[–\-]?\s*up|runners[–\-]?\s*up|second place|third place|fourth place|[234](?:nd|rd|th) place|bronze|silver|nominated|nominee|nominees|shortlist(?:ed)?)\b/i;
 
 /** Count wins from a single honours list-item string (after citations stripped). */
 function countHonourWins(text: string): number {
