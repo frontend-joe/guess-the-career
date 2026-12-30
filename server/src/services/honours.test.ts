@@ -99,3 +99,49 @@ test('a youth tournament is not the senior one', () => {
   assert.equal(h.honors_euros, 0)
   assert.equal(h.honors_world_cup, 0)
 })
+
+test('the four league titles are counted by the year', () => {
+  // Giggs, Muller, Modric and Maldini, written the way their articles write it.
+  assert.equal(
+    honours(['Premier League: 1992–93, 1993–94, 1995–96, 1996–97']).honors_premier_league, 4,
+  )
+  assert.equal(honours(['Bundesliga: 2009–10, 2012–13, 2013–14']).honors_bundesliga, 3)
+  assert.equal(honours(['La Liga: 2016–17, 2019–20, 2021–22, 2023–24']).honors_la_liga, 4)
+  // Buffon's carries a footnote marker against the name. The namepart stops at
+  // the first colon, so the marker lands on the far side of it.
+  assert.equal(honours(['Serie A:[nb 1] 2001–02, 2002–03']).honors_serie_a, 2)
+})
+
+test('an award named after a league is not the league', () => {
+  // The honours list of anyone who played in one of these is thick with them,
+  // and every name is longer than the title itself.
+  const h = honours([
+    'Bundesliga Player of the Year: 2014–15',
+    'Bundesliga Team of the Season: 2017–18',
+    'VDV Bundesliga Newcomer of the Season: 2010',
+    'La Liga top assist provider: 2016–17',
+    'UEFA La Liga Team of the Season: 2016–17',
+    'Serie A Goalkeeper of the Year Award: 1999, 2001',
+    'Serie A Footballer of the Year: 2007–08',
+    'Premier League 10 Seasons Awards (1992–93 to 2001–02): Overall Team of the Decade',
+  ])
+  assert.equal(h.honors_bundesliga, 0)
+  assert.equal(h.honors_la_liga, 0)
+  assert.equal(h.honors_serie_a, 0)
+  assert.equal(h.honors_premier_league, 0)
+})
+
+test('another country wearing the same league name is not ours', () => {
+  const h = honours([
+    'Scottish Premier League: 2000–01',           // not the Premier League
+    'Austrian Bundesliga: 2012–13',               // not the Bundesliga
+    'Primera División: 2004',                     // could be any of five countries
+    'Série A: 2009',                              // Brazil, spelled with its accent
+    'Football League First Division: 1964–65',    // English, but before the rename
+    'First Division: 1970–71',                    // English or Scottish, unknowable
+  ])
+  assert.equal(h.honors_premier_league, 0)
+  assert.equal(h.honors_bundesliga, 0)
+  assert.equal(h.honors_la_liga, 0)
+  assert.equal(h.honors_serie_a, 0)
+})

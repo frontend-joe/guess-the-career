@@ -204,7 +204,11 @@ async function selectTargets(
             AND ${footballers.honors_euros} = 0
             AND ${footballers.honors_copa_america} = 0
             AND ${footballers.honors_ballon_dor} = 0
-            AND ${footballers.honors_world_player} = 0`
+            AND ${footballers.honors_world_player} = 0
+            AND ${footballers.honors_premier_league} = 0
+            AND ${footballers.honors_bundesliga} = 0
+            AND ${footballers.honors_la_liga} = 0
+            AND ${footballers.honors_serie_a} = 0`
       : isNotNull(footballers.wikipedia_url);
     return db
       .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
@@ -726,6 +730,10 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
                 honors_copa_america: result.honors_copa_america,
                 honors_ballon_dor: result.honors_ballon_dor,
                 honors_world_player: result.honors_world_player,
+                honors_premier_league: result.honors_premier_league,
+                honors_bundesliga: result.honors_bundesliga,
+                honors_la_liga: result.honors_la_liga,
+                honors_serie_a: result.honors_serie_a,
                 updated_at: sql`(datetime('now'))`,
               })
               .where(eq(footballers.id, player.id));

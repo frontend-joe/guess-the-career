@@ -32,6 +32,7 @@ function scrape(name: string): ScrapeResult {
     honors_champions_league: 3, honors_fa_cup: 0, honors_league_cup: 0,
     honors_club_world_cup: 0, honors_world_cup: 0, honors_euros: 0,
     honors_copa_america: 0, honors_ballon_dor: 0, honors_world_player: 0,
+    honors_premier_league: 0, honors_bundesliga: 0, honors_la_liga: 0, honors_serie_a: 0,
     stints: [], league_stats: [], page_kind: 'player',
   } satisfies ScrapeResult
 }

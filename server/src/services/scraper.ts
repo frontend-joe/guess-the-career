@@ -345,6 +345,10 @@ export interface ScrapeResult {
   honors_copa_america: number;
   honors_ballon_dor: number;
   honors_world_player: number;
+  honors_premier_league: number;
+  honors_bundesliga: number;
+  honors_la_liga: number;
+  honors_serie_a: number;
   stints: {
     sort_order: number;
     years: string;
@@ -382,6 +386,10 @@ interface HonoursData {
   honors_copa_america: number;
   honors_ballon_dor: number;
   honors_world_player: number;
+  honors_premier_league: number;
+  honors_bundesliga: number;
+  honors_la_liga: number;
+  honors_serie_a: number;
 }
 
 /**
@@ -430,6 +438,35 @@ const HONOUR_PATTERNS: Array<{ nameRegex: RegExp; field: keyof HonoursData }> = 
     // Pre-2016: "FIFA World Player of the Year" | Post-2016: "The Best FIFA Men's Player"
     nameRegex: /^FIFA World Player of the Year$|^(?:The )?Best FIFA Men.s Player$|^FIFA Best Men.s Player$/i,
     field: 'honors_world_player',
+  },
+  // The four league titles. Each is written one way on every article that
+  // holds one, and the anchors are what keep the awards named after the same
+  // league out: "Bundesliga Player of the Month", "Serie A Team of the Year"
+  // and "La Liga top assist provider" are all longer than the name itself.
+  {
+    // Only the Premier League era. England's pre-1992 champions are written
+    // "Football League First Division", and a bare "First Division" is a
+    // Scottish second tier as often as an English title, so neither counts:
+    // a 1967 medal under a board titled "the Premier League" would be a lie.
+    nameRegex: /^Premier League$/i,
+    field: 'honors_premier_league',
+  },
+  {
+    // Austria's is written "Austrian Bundesliga", so the anchors do the work.
+    nameRegex: /^Bundesliga$/i,
+    field: 'honors_bundesliga',
+  },
+  {
+    // "Primera Division" is deliberately absent: Argentina, Chile, Uruguay and
+    // Peru all have one, and the subheading that would tell them apart is
+    // thrown away before this runs.
+    nameRegex: /^La Liga$/i,
+    field: 'honors_la_liga',
+  },
+  {
+    // Brazil's is "Serie A" with an accent, which this does not match.
+    nameRegex: /^Serie A$/i,
+    field: 'honors_serie_a',
   },
 ]
 
@@ -492,6 +529,10 @@ export function scrapeHonours($: CheerioAPI): HonoursData {
     honors_copa_america: 0,
     honors_ballon_dor: 0,
     honors_world_player: 0,
+    honors_premier_league: 0,
+    honors_bundesliga: 0,
+    honors_la_liga: 0,
+    honors_serie_a: 0,
   }
 
   // Find the Honours / Honors heading (handles both old <h2><span id> and new <div.mw-heading><h2 id> formats)

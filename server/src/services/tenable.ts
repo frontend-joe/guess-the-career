@@ -2117,22 +2117,28 @@ const HONOUR_MIN = ROUND_SIZE + ROUND_SIZE / 2;
 // cut by club, and the award already has a round of its own that quizzes the
 // thing people argue about — the order of the vote.
 const CLUB_HONOURS: { key: string; col: string; name: string }[] = [
-  { key: "world-cup", col: "honors_world_cup", name: "the World Cup" },
-  { key: "euros", col: "honors_euros", name: "the European Championship" },
-  { key: "copa-america", col: "honors_copa_america", name: "the Copa América" },
+  // The seven the game cares about: three English/European cups and the four
+  // league titles. The scrape still records World Cups, Euros, Copas and Club
+  // World Cups, but none of them makes a board — a man's international medal
+  // has nothing to do with the club he is filed under here.
+  //
+  // `name` carries its own article, because "won the Premier League" and
+  // "won Serie A" are both right and neither pattern fits the other.
   { key: "champions-league", col: "honors_champions_league", name: "the Champions League" },
   { key: "fa-cup", col: "honors_fa_cup", name: "the FA Cup" },
   { key: "league-cup", col: "honors_league_cup", name: "the League Cup" },
-  { key: "club-world-cup", col: "honors_club_world_cup", name: "the Club World Cup" },
+  { key: "premier-league", col: "honors_premier_league", name: "the Premier League" },
+  { key: "bundesliga", col: "honors_bundesliga", name: "the Bundesliga" },
+  { key: "la-liga", col: "honors_la_liga", name: "La Liga" },
+  { key: "serie-a", col: "honors_serie_a", name: "Serie A" },
 ];
-
 const HONOUR_BY_KEY = new Map(CLUB_HONOURS.map((h) => [h.key, h]));
 
 const clubHonour: TenableType = {
   slug: "club-honour",
   minAnswers: HONOUR_MIN,
   label: "An honour at a club",
-  description: "Name any 10 of a club's players who have won a given trophy.",
+  description: "Name any 10 of a club's players who have won a given trophy or title.",
   example: "Name 10 Arsenal players who have won the Champions League",
   ordered: false,
   metricless: true,

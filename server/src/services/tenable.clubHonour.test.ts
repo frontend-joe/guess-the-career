@@ -53,13 +53,13 @@ function player(
     .run(id, order++, club, apps, apps)
 }
 
-// Sixteen World Cup winners at one club, which clears the bar with the margin
+// Sixteen league champions at one club, which clears the bar with the margin
 // the bar exists for, and nine at another, which does not.
 for (let i = 0; i < 16; i++) {
-  player(`Winner ${String(i).padStart(2, '0')}`, 'Deepside', 300 - i, { honors_world_cup: 1 })
+  player(`Winner ${String(i).padStart(2, '0')}`, 'Deepside', 300 - i, { honors_premier_league: 1 })
 }
 for (let i = 0; i < 9; i++) {
-  player(`Thin ${String(i).padStart(2, '0')}`, 'Shallowfield', 300 - i, { honors_world_cup: 1 })
+  player(`Thin ${String(i).padStart(2, '0')}`, 'Shallowfield', 300 - i, { honors_premier_league: 1 })
 }
 // Men at the same club who won something else, or nothing at all.
 for (let i = 0; i < 16; i++) {
@@ -78,7 +78,7 @@ test('a club with enough winners of a trophy gets the round', () => {
   const titles = cands().map((c) => c.title).sort()
   assert.deepEqual(titles, [
     'Deepside players who have won the Champions League',
-    'Deepside players who have won the World Cup',
+    'Deepside players who have won the Premier League',
   ])
 })
 
@@ -99,7 +99,7 @@ test('a trophy the club itself never won is still a board', () => {
 })
 
 test('the board is the whole pool, with no badge on it', () => {
-  const rows = answersForRound('club-honour', { club: 'Deepside', honour: 'world-cup' }, 'apps')
+  const rows = answersForRound('club-honour', { club: 'Deepside', honour: 'premier-league' }, 'apps')
   assert.equal(rows.length, 16)
   assert.ok(rows.every((r) => r.name.startsWith('Winner')))
   // Nothing is ranked, so nothing is numbered: a count next to a correct
@@ -116,4 +116,15 @@ test('a pool of men who won something else is a different board', () => {
   )
   assert.equal(rows.length, 16)
   assert.ok(rows.every((r) => r.name.startsWith('Big Ears')))
+})
+
+test('an international medal is not a board, whatever the club', () => {
+  // Sixteen men at Deepside hold a World Cup, and the scrape still counts it,
+  // but a country's trophy says nothing about the club they are filed under,
+  // so it makes no round. See CLUB_HONOURS.
+  for (let i = 0; i < 16; i++) {
+    player(`Capped ${String(i).padStart(2, '0')}`, 'Deepside', 100 - i, { honors_world_cup: 1 })
+  }
+  assert.ok(!cands().some((c) => /World Cup/.test(c.title)))
+  assert.deepEqual(answersForRound('club-honour', { club: 'Deepside', honour: 'world-cup' }, 'apps'), [])
 })

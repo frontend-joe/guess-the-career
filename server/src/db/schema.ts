@@ -37,6 +37,10 @@ export const footballers = sqliteTable('footballers', {
   honors_copa_america:     integer('honors_copa_america').notNull().default(0),
   honors_ballon_dor:       integer('honors_ballon_dor').notNull().default(0),
   honors_world_player:     integer('honors_world_player').notNull().default(0),
+  honors_premier_league:   integer('honors_premier_league').notNull().default(0),
+  honors_bundesliga:       integer('honors_bundesliga').notNull().default(0),
+  honors_la_liga:          integer('honors_la_liga').notNull().default(0),
+  honors_serie_a:          integer('honors_serie_a').notNull().default(0),
   created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
   updated_at: text('updated_at').notNull().default(sql`(datetime('now'))`),
 })
