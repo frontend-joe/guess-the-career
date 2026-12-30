@@ -607,6 +607,74 @@ function clueWriter(
   }
 }
 
+/**
+ * The board as the question would answer it NOW, derived at most once per
+ * round per change to the data behind it.
+ *
+ * Deriving one is not cheap and never was: a club board is a scan of every
+ * career-statistics row and every stint in the database, and on production it
+ * measured 13.8 SECONDS. better-sqlite3 is synchronous, so those fourteen
+ * seconds are not this request being slow — they are the whole server
+ * stopped, every other phone in the room with it, and /api/health too.
+ *
+ * And reshuffleForPlayer ran one on EVERY miss that named a player we already
+ * knew. "Arsenal players who have won the Champions League" was played
+ * through Bergkamp, Lehmann, Petit, Ashley Cole, Cech, Gallas, Ozil and
+ * Fabregas — every one of them a real Arsenal player, none of them an answer,
+ * each one fourteen seconds of frozen room. The spinner that would not stop
+ * turning was a lookup queued behind all of it.
+ *
+ * Keyed on a FINGERPRINT of the data rather than on anybody remembering to
+ * call an invalidate. A board that is quietly stale is a far worse bug than a
+ * slow one — it would tell somebody a real answer is wrong — and a cache that
+ * depends on every future caller knowing to clear it will go stale the first
+ * time one does not. The three numbers below move whenever a player arrives,
+ * leaves or is rewritten, which is the whole of what can change the answer to
+ * a round's question, and reading them costs a count of two tables.
+ */
+function dataFingerprint(): string {
+  const f = sqlite
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM footballers) AS players,
+              (SELECT COALESCE(MAX(updated_at), '') FROM footballers) AS touched,
+              (SELECT COUNT(*) FROM career_statistics) AS stats,
+              (SELECT COUNT(*) FROM career_stints) AS stints`,
+    )
+    .get() as { players: number; touched: string; stats: number; stints: number }
+  return `${f.players}:${f.touched}:${f.stats}:${f.stints}`
+}
+
+const answerCache = new Map<number, { fingerprint: string; rows: TenableAnswer[] }>()
+
+/// One entry per instance, and rounds are played in order, so the old ones
+/// are dead weight rather than a leak waiting to happen. Trimmed oldest
+/// first: a Map iterates in insertion order.
+const ANSWER_CACHE_MAX = 200
+
+function cacheAnswers(instanceId: number, rows: TenableAnswer[]): TenableAnswer[] {
+  answerCache.set(instanceId, { fingerprint: dataFingerprint(), rows })
+  while (answerCache.size > ANSWER_CACHE_MAX) {
+    const oldest = answerCache.keys().next()
+    if (oldest.done) break
+    answerCache.delete(oldest.value)
+  }
+  return rows
+}
+
+function derivedAnswers(inst: InstanceRow): TenableAnswer[] {
+  const hit = answerCache.get(inst.id)
+  if (hit && hit.fingerprint === dataFingerprint()) return hit.rows
+  return cacheAnswers(
+    inst.id,
+    answersForRound(
+      inst.type,
+      JSON.parse(inst.params_json) as Record<string, string>,
+      inst.metric as Metric,
+      SNAPSHOT_DEPTH,
+    ),
+  )
+}
+
 // Freeze the board. After this returns, answersForRound() has no further say
 // over this instance — see the comment at the top of migration 0088.
 //
@@ -695,6 +763,11 @@ export function freezeRound(roomId: number, roundId: number): InstanceRow {
     bumpVersion(roomId)
     return id
   })()
+
+  // The freeze has just derived exactly what the first miss would ask for,
+  // so hand it over rather than paying for it twice. Without this the first
+  // guess of every round still waits the full derivation.
+  cacheAnswers(instanceId, answers)
 
   return sqlite.prepare('SELECT * FROM game_round_instances WHERE id = ?').get(instanceId) as InstanceRow
 }
@@ -3137,7 +3210,7 @@ export function reshuffleForPlayer(
   if (!inst) return NOT_THIS_ROUND
 
   const params = JSON.parse(inst.params_json) as Record<string, string>
-  const fresh = answersForRound(inst.type, params, inst.metric as Metric, SNAPSHOT_DEPTH)
+  const fresh = derivedAnswers(inst)
 
   const newIndex = fresh.findIndex((a) => a.footballer_id === footballerId)
   // The same rule the freeze uses: on an ordered round the board is the top
