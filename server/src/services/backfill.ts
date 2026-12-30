@@ -29,7 +29,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "international"
+  | "international" | "honours"
   | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players" | "player-urls";
 
 // A `position` this long is never a real position — it's the whole nested
@@ -176,6 +176,35 @@ async function selectTargets(
               SELECT 1 FROM career_stints st
               WHERE st.footballer_id = ${footballers.id}
                 AND st.stint_type = 'international')`
+      : isNotNull(footballers.wikipedia_url);
+    return db
+      .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
+      .from(footballers)
+      .where(where)
+      .orderBy(footballers.id) as Promise<{ id: number; name: string; url: string }[]>;
+  }
+
+  if (type === "honours") {
+    // Every player with an article, by default — unlike youth and
+    // international, this job is not filling a silence. The scrape dropped
+    // any trophy whose line also named a runner-up, and Wikipedia writes them
+    // that way constantly, so a player with honours on record can be missing
+    // half of them and look perfectly fine. Nwankwo Kanu looked fine with
+    // none at all.
+    //
+    // `onlyMissing` therefore means the narrow run: a player holding no
+    // honour of any kind, which is the shape the bug left behind most often.
+    const where = onlyMissing
+      ? sql`${footballers.wikipedia_url} IS NOT NULL
+            AND ${footballers.honors_champions_league} = 0
+            AND ${footballers.honors_fa_cup} = 0
+            AND ${footballers.honors_league_cup} = 0
+            AND ${footballers.honors_club_world_cup} = 0
+            AND ${footballers.honors_world_cup} = 0
+            AND ${footballers.honors_euros} = 0
+            AND ${footballers.honors_copa_america} = 0
+            AND ${footballers.honors_ballon_dor} = 0
+            AND ${footballers.honors_world_player} = 0`
       : isNotNull(footballers.wikipedia_url);
     return db
       .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
@@ -680,6 +709,27 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
               );
               job.updated += 1;
             }
+          } else if (type === "honours") {
+            // The nine trophy columns and nothing else. Written every time,
+            // zeroes included: this job is correcting counts that were too
+            // LOW, and a run that only ever added would leave a wrong number
+            // standing wherever the fix made one smaller.
+            await db
+              .update(footballers)
+              .set({
+                honors_champions_league: result.honors_champions_league,
+                honors_fa_cup: result.honors_fa_cup,
+                honors_league_cup: result.honors_league_cup,
+                honors_club_world_cup: result.honors_club_world_cup,
+                honors_world_cup: result.honors_world_cup,
+                honors_euros: result.honors_euros,
+                honors_copa_america: result.honors_copa_america,
+                honors_ballon_dor: result.honors_ballon_dor,
+                honors_world_player: result.honors_world_player,
+                updated_at: sql`(datetime('now'))`,
+              })
+              .where(eq(footballers.id, player.id));
+            job.updated += 1;
           } else if (type === "positions") {
             // The one field, and only when the article gave one. Everything
             // else on the row is left exactly as it was: this job exists to

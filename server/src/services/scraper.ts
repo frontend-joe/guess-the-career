@@ -433,6 +433,21 @@ const HONOUR_PATTERNS: Array<{ nameRegex: RegExp; field: keyof HonoursData }> = 
   },
 ]
 
+/**
+ * The words that end the wins and start the also-rans.
+ *
+ * Wikipedia writes both in one line — "FA Cup: 2001-02, 2002-03; runner-up:
+ * 2000-01" — so this is where a win list stops, whether it is being counted
+ * (countHonourWins truncates here) or being recognised at all (a NAMEPART
+ * holding one of these is a line about losing, and names no trophy won).
+ *
+ * The medals are here for the second job more than the first: "FIFA Club
+ * World Cup Silver Ball" is an individual award whose namepart would
+ * otherwise have to be excluded by hand.
+ */
+const NON_WIN_RE =
+  /\b(?:runner[–\-]?\s*up|runners[–\-]?\s*up|second place|third place|fourth place|[234](?:nd|rd|th) place|bronze|silver)\b/i;
+
 /** Count wins from a single honours list-item string (after citations stripped). */
 function countHonourWins(text: string): number {
   // ×N notation: "Ballon d'Or (×7)" or "×3"
@@ -447,9 +462,7 @@ function countHonourWins(text: string): number {
   // Some entries mix win years with non-win years in the same item, e.g.:
   //   "FIFA World Cup: 2014, third place: 2006, 2010"
   // Truncate at the first non-win clause so only the win years are counted.
-  const nonWinIdx = afterColon.search(
-    /\b(?:runner[–\-]?\s*up|runners[–\-]?\s*up|second place|third place|fourth place|[234](?:nd|rd|th) place)\b/i
-  )
+  const nonWinIdx = afterColon.search(NON_WIN_RE)
   const countable = nonWinIdx >= 0 ? afterColon.slice(0, nonWinIdx) : afterColon
 
   // Only count year tokens that are NOT immediately followed by a parenthetical annotation.
@@ -463,7 +476,7 @@ function countHonourWins(text: string): number {
  * Walks sibling elements after the #Honours heading, collects all <li> items,
  * and matches them against known trophy patterns.
  */
-function scrapeHonours($: CheerioAPI): HonoursData {
+export function scrapeHonours($: CheerioAPI): HonoursData {
   const data: HonoursData = {
     honors_champions_league: 0,
     honors_fa_cup: 0,
@@ -508,12 +521,7 @@ function scrapeHonours($: CheerioAPI): HonoursData {
 
       // ── Pre-loop exclusions ───────────────────────────────────────────────────
 
-      // 1. Skip non-win placings: runner-up, bronze/silver individual awards, or any numbered place
-      //    e.g. "Ballon d'Or: 1996 (26th place)", "FA Cup runner-up: 2000"
-      //    e.g. "FIFA Club World Cup Silver Ball: 2013" (individual award, not the trophy)
-      if (/runner[–\-]?\s*up|runners[–\-]?\s*up|\bBronze\b|\bSilver\b|\(\d+[a-z]{0,2}\s*[Pp]lace\)/i.test(text)) return
-
-      // 2. Skip youth / age-group international honours (U15–U23)
+      // Skip youth / age-group international honours (U15–U23)
       //    e.g. "UEFA European Under-21 Championship: 1994", "FIFA U-20 World Cup: 2003"
       if (/\bU\s*-?\s*1[5-9]\b|\bU\s*-?\s*2[0-3]\b|\bUnder[- ]?1[5-9]\b|\bUnder[- ]?2[0-3]\b/i.test(text)) return
 
@@ -526,6 +534,28 @@ function scrapeHonours($: CheerioAPI): HonoursData {
 
       const namepart = text.split(':')[0].trim()
       if (!namepart) return
+
+      // A line about losing names no trophy won — "UEFA Champions League
+      // runner-up: 2005-06", "FIFA Club World Cup Silver Ball: 2013".
+      //
+      // Read off the NAMEPART, which is the whole fix. Testing the whole line
+      // threw away every win that shares a line with a runner-up, and
+      // Wikipedia writes them that way constantly: "UEFA Champions League:
+      // 1994-95; runner-up: 1995-96" is Nwankwo Kanu's European Cup, dropped
+      // in full, and "FA Cup: 2001-02, 2002-03; runner-up: 2000-01" is both
+      // of Kanu's and both of Thierry Henry's. Kanu had no honours at all on
+      // record and was not an answer to "Arsenal players who have won the
+      // Champions League", which he won with Ajax in 1995.
+      //
+      // Nothing is lost by moving it: the years after the colon are already
+      // truncated at the same words by countHonourWins, so a runner-up year
+      // has never been countable. See NON_WIN_RE.
+      if (NON_WIN_RE.test(namepart)) return
+
+      // "Ballon d'Or: 1996 (26th place)" names the award and the line is a
+      // placing, not a win. The year itself is annotated, which is what the
+      // counter reads: a bare year is a win, a year with a bracket after it
+      // is not, and a line of nothing but those counts zero.
 
       for (const { nameRegex, field } of HONOUR_PATTERNS) {
         if (nameRegex.test(namepart)) {
