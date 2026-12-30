@@ -91,6 +91,17 @@ test('being nominated is not winning', () => {
   assert.equal(honours(["Ballon d'Or: 2008, nominee: 2006"]).honors_ballon_dor, 1)
 })
 
+test('the club world cup answers to three eras of its own name', () => {
+  // FIFA revived the Intercontinental Cup in 2024 when the Club World Cup
+  // moved to a four-year cycle, and the revived name matched nothing.
+  assert.equal(honours(['Intercontinental Cup: 1997']).honors_club_world_cup, 1)
+  assert.equal(honours(['FIFA Intercontinental Cup: 2026']).honors_club_world_cup, 1)
+  assert.equal(honours(['FIFA Club World Cup: 2009']).honors_club_world_cup, 1)
+  // Not the Super Cup, which is a different competition wearing a near-miss
+  // of the same name.
+  assert.equal(honours(['Intercontinental Supercup: 1968']).honors_club_world_cup, 0)
+})
+
 test('a youth tournament is not the senior one', () => {
   const h = honours([
     'UEFA European Under-21 Championship: 1994',
