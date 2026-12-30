@@ -2083,6 +2083,105 @@ const clubYouth: TenableType = {
   },
 };
 
+// ── 8e. An honour, at a club (unordered — name any 10) ───────────────────────
+//
+// "Name 10 Arsenal players who have won the Champions League."
+//
+// We scrape the honours section as a list of competitions and win counts and
+// throw away the club subheading each list sits under, so a European Cup on a
+// record says he won one and not who with. That is a problem only for a round
+// that claims to know: "Arsenal Champions League winners" would be a title
+// Arsenal have never earned. "Arsenal players who have won the Champions
+// League" claims nothing of the kind and is true of all eighteen of them —
+// Henry at Barcelona, Suker and Kepa and Ceballos at Real Madrid, Overmars at
+// Ajax, Ray Kennedy at Liverpool, Rimmer at Villa, Havertz at Chelsea.
+//
+// Which is the better board. A club round rewards knowing who played there; a
+// board of men who won the thing somewhere else rewards knowing where they
+// went next, and at a club that has never lifted it the whole board is that
+// joke. So every honour is offered and the title does the work, saying what
+// the question actually asks and nothing it cannot back.
+//
+// Unordered for the reason club-position is: ranking Arsenal's European Cup
+// winners by their Arsenal appearances answers a different question from the
+// one the title asks, and would make the eleventh man a near miss for having
+// played less football — not for having won less.
+//
+// Five spare rather than POSITION_MIN's ten. An honour pool is a narrower
+// thing than a club's goalkeepers, but "any ten of fifteen" still leaves a
+// room five names it is allowed to forget, which is the margin the bar is for.
+const HONOUR_MIN = ROUND_SIZE + ROUND_SIZE / 2;
+
+// The Ballon d'Or and World Player of the Year are left out, and not for want
+// of data: 27 men hold one between them, which is no pool at all once it is
+// cut by club, and the award already has a round of its own that quizzes the
+// thing people argue about — the order of the vote.
+const CLUB_HONOURS: { key: string; col: string; name: string }[] = [
+  { key: "world-cup", col: "honors_world_cup", name: "the World Cup" },
+  { key: "euros", col: "honors_euros", name: "the European Championship" },
+  { key: "copa-america", col: "honors_copa_america", name: "the Copa América" },
+  { key: "champions-league", col: "honors_champions_league", name: "the Champions League" },
+  { key: "fa-cup", col: "honors_fa_cup", name: "the FA Cup" },
+  { key: "league-cup", col: "honors_league_cup", name: "the League Cup" },
+  { key: "club-world-cup", col: "honors_club_world_cup", name: "the Club World Cup" },
+];
+
+const HONOUR_BY_KEY = new Map(CLUB_HONOURS.map((h) => [h.key, h]));
+
+const clubHonour: TenableType = {
+  slug: "club-honour",
+  minAnswers: HONOUR_MIN,
+  label: "An honour at a club",
+  description: "Name any 10 of a club's players who have won a given trophy.",
+  example: "Name 10 Arsenal players who have won the Champions League",
+  ordered: false,
+  metricless: true,
+  title: (p) =>
+    `${p.club} players who have won ${HONOUR_BY_KEY.get(p.honour)?.name ?? p.honour}`,
+  candidates() {
+    const rows = sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB})
+       SELECT tot.club AS club, h.key AS key, COUNT(*) AS n
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       JOIN (${
+        CLUB_HONOURS.map(
+          (h) => `SELECT '${h.key}' AS key, f2.id AS fid
+                  FROM footballers f2 WHERE f2.${h.col} > 0`,
+        ).join(" UNION ALL ")
+      }) h ON h.fid = f.id
+       GROUP BY tot.club, h.key
+       HAVING n >= ${HONOUR_MIN}
+       ORDER BY n DESC`,
+    ).all() as { club: string; key: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { club: r.club, honour: r.key },
+      metric: "apps" as Metric,
+      title: this.title({ club: r.club, honour: r.key }, "apps"),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    const honour = HONOUR_BY_KEY.get(p.honour);
+    if (!honour) return [];
+    // The whole pool, any ten of it, and no badge: see NO_BADGE. A win count
+    // next to the name would read as a ranking the round never made, and for
+    // all but a handful of men it would read "1".
+    //
+    // Appearances still order the pool, as they do for club-position — the
+    // snapshot is capped, and the names worth having are the ones who played.
+    return sqlite.prepare(
+      `WITH tot AS (${PLAYER_CLUB})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}
+       FROM tot
+       JOIN footballers f ON f.id = tot.fid
+       WHERE tot.club = ? AND f.${honour.col} > 0
+       ORDER BY tot.apps DESC, f.name ASC`,
+    ).all(p.club) as TenableAnswer[];
+  },
+};
+
 // ── 9. Transfer window ───────────────────────────────────────────────────────
 // Naturally ranked by fee, so the metric is ignored.
 const transferWindow: TenableType = {
@@ -2575,6 +2674,7 @@ export const TENABLE_TYPES: TenableType[] = [
   clubForeignPosition,
   clubHomePosition,
   clubYouth,
+  clubHonour,
   transferWindow,
   ballonDor,
   worldCupSquad,
