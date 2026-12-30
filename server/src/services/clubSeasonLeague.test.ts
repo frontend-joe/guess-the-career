@@ -42,6 +42,21 @@ test('a foreign league that shares an English name is qualified, not adopted', (
   assert.equal(league('Premier League', 2005, 'england'), 'Premier League')
 })
 
+test('the lower names England shares are qualified too', () => {
+  // Dunfermline Athletic's seasons page writes "League One" and links it
+  // nowhere, so the link cannot help and this list is all that stands between
+  // four Scottish seasons and the English third tier — a league the rounds
+  // ask about since League One joined them.
+  assert.equal(league('League One', 2014), 'League One (non-English)')
+  assert.equal(league('Second Division', 1985), 'Second Division (non-English)')
+  assert.equal(league('League Two', 2014), 'League Two (non-English)')
+  // An English club keeps every one of them.
+  assert.equal(league('League One', 2014, 'england'), 'League One')
+  assert.equal(league('Second Division', 1985, 'england'), 'Second Division')
+  // A name nobody shares is never qualified, whoever the club is.
+  assert.equal(league('Serie A', 2000), 'Serie A')
+})
+
 test('English abbreviations still resolve by year', () => {
   // "Div 1" is the top flight until 1991-92 and the second tier after it.
   assert.equal(league('Div 1', 1985, 'england'), 'First Division')

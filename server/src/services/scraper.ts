@@ -4067,10 +4067,27 @@ export interface ClubSeasonRow {
 // "Prem"/"Premier League" is the one genuine collision: Scotland's top flight
 // was also called the Premier League from 1998 to 2013, so the caller has to
 // vouch for the club being English before we accept it.
-// League names we build rounds from that belong to England alone. A non-English
-// club's division cell matching one of these word for word is a coincidence,
-// not a match, and must not be stored as the English competition.
-const ENGLISH_ONLY_LEAGUE_NAMES = ['Premier League', 'EFL Championship', 'First Division']
+// The English competition names another country's league also answers to. A
+// club we cannot vouch is English matching one of these word for word is a
+// coincidence, not a match, and must not be stored as the English
+// competition; and where the cell links somewhere, the link may take the name
+// back (see seasonLeague).
+//
+// It reaches past the three leagues the veto started with because the lower
+// names collide just as hard. Dunfermline Athletic's cells say "League One"
+// and link nowhere, so nothing but this list stands between four Scottish
+// seasons and the English third tier — which League One is, and which the
+// rounds ask about now.
+const ENGLISH_ONLY_LEAGUE_NAMES = [
+  'Premier League',
+  'EFL Championship',
+  'First Division',
+  'Second Division',
+  'Third Division',
+  'Fourth Division',
+  'League One',
+  'League Two',
+]
 
 const SEASON_DIVISION_CANON: { re: RegExp; name: string; englishOnly?: boolean }[] = [
   { re: /^prem(ier\s*league)?$/i, name: 'Premier League', englishOnly: true },
@@ -4220,26 +4237,10 @@ export function seasonLeague(
   // what the page says and still wins, so a page that links its division
   // column to the club's own season article, or links nothing at all, reads
   // exactly as it did before.
-  if (!SHARED_ENGLISH_LEAGUE_NAMES.includes(fromCell)) return fromCell
+  if (!ENGLISH_ONLY_LEAGUE_NAMES.includes(fromCell)) return fromCell
   const fromLink = LEAGUE_ALIASES[linked] ?? linked
   return fromLink === fromCell ? fromCell : fromLink
 }
-
-// The English competition names another country's league also answers to.
-// ENGLISH_ONLY_LEAGUE_NAMES is the subset a club must be vouched English to
-// claim at all; these are the ones a link is allowed to take back, and it
-// reaches further because Scotland's lower divisions collide too and League
-// One is a league the rounds now ask about.
-const SHARED_ENGLISH_LEAGUE_NAMES = [
-  'Premier League',
-  'EFL Championship',
-  'First Division',
-  'Second Division',
-  'Third Division',
-  'Fourth Division',
-  'League One',
-  'League Two',
-]
 
 /**
  * The competition a division cell links to, when the link names one.
