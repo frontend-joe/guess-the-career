@@ -3150,6 +3150,12 @@ export const LEAGUE_ALIASES: Record<string, string> = {
   "EFL League One": "League One",
   "Football League One": "League One",
   "EFL League Two": "League Two",
+  // The names the competitions' own articles are filed under, which is how a
+  // division cell's LINK spells them: "2010-11 Football League Championship".
+  // Without these the link would read as a competition of its own and take
+  // the cell's canonical name away from it. See seasonLeague.
+  "Football League Championship": "EFL Championship",
+  "Football League Two": "League Two",
   "National league": "National League",
   // England, "First Division" — the spelling only. Which competition that
   // name means depends on the season (top flight until 1991-92, second tier
@@ -4184,7 +4190,85 @@ export function cleanDivisionCell(raw: string): string {
  * Its own function so the rules can be tested without a scrape; the loop that
  * calls it has an HTML table in front of it and cannot be.
  */
-export function seasonLeague(divisionRaw: string, year: number, country: ClubCountry): string {
+export function seasonLeague(
+  divisionRaw: string,
+  year: number,
+  country: ClubCountry,
+  linked: string | null = null,
+): string {
+  const fromCell = seasonLeagueFromCell(divisionRaw, year, country)
+  if (!linked) return fromCell
+
+  // The words in a division cell and the article it links to can disagree,
+  // and the link is the one that names a competition without ambiguity.
+  // Shakhtar Donetsk's cells say "Premier League" and link to the Ukrainian
+  // Premier League; Partick Thistle's say "First Division" and Falkirk's say
+  // "League One", both linking to Scotland's.
+  //
+  // Reading the words alone filed all three clubs' whole histories under
+  // England's competitions, and the guard meant to stop exactly that — asking
+  // whether the club is English — is answered out of the same colliding
+  // names, so one stray "Premier League" row in one player's career table
+  // vouched for the club and switched the guard off. What it cost: Matuzalem
+  // has no career-statistics table, so his spells are placed by club_seasons
+  // and nothing else, and his 25 goals for Shakhtar put him eleventh on
+  // "Brazilian Premier League players (most goals)" — a near miss in a
+  // competition he never played in.
+  //
+  // Only a cell that reads as one of the shared names is overruled, and only
+  // by a link that names a different competition. Everywhere else the cell is
+  // what the page says and still wins, so a page that links its division
+  // column to the club's own season article, or links nothing at all, reads
+  // exactly as it did before.
+  if (!SHARED_ENGLISH_LEAGUE_NAMES.includes(fromCell)) return fromCell
+  const fromLink = LEAGUE_ALIASES[linked] ?? linked
+  return fromLink === fromCell ? fromCell : fromLink
+}
+
+// The English competition names another country's league also answers to.
+// ENGLISH_ONLY_LEAGUE_NAMES is the subset a club must be vouched English to
+// claim at all; these are the ones a link is allowed to take back, and it
+// reaches further because Scotland's lower divisions collide too and League
+// One is a league the rounds now ask about.
+const SHARED_ENGLISH_LEAGUE_NAMES = [
+  'Premier League',
+  'EFL Championship',
+  'First Division',
+  'Second Division',
+  'Third Division',
+  'Fourth Division',
+  'League One',
+  'League Two',
+]
+
+/**
+ * The competition a division cell links to, when the link names one.
+ *
+ * Returns null for a link that names something else — a club's own season
+ * article is the common case — so the caller falls back to the cell's words.
+ */
+export function linkedDivision(href: string | null | undefined): string | null {
+  if (!href) return null
+  const slug = href.split('/wiki/')[1]
+  if (!slug) return null
+  let title: string
+  try {
+    title = decodeURIComponent(slug.split('#')[0])
+  } catch {
+    // A stray % is not percent-encoding; take the slug as written.
+    title = slug.split('#')[0]
+  }
+  title = title.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  // "2008-09 Ukrainian Premier League" names one season of the competition,
+  // not the competition, and the year in front of it would stop every name
+  // from matching.
+  title = title.replace(/^\d{4}(\s*[-\u2013\u2014]\s*\d{2,4})?\s+/, '')
+  // A link to the club's own season article says nothing about the division.
+  if (/\bseasons?\b/i.test(title)) return null
+  return title || null
+}
+
+function seasonLeagueFromCell(divisionRaw: string, year: number, country: ClubCountry): string {
   const isEnglish = country === 'england'
 
   // German pages abbreviate too, and a tier number only names a competition
@@ -4320,7 +4404,8 @@ export async function scrapeClubSeasons(
       const year = parseInt(season.slice(0, 4), 10)
       if (!/^\d{4}/.test(season) || isNaN(year)) continue
 
-      const division_raw = cleanDivisionCell(row[divCol]?.text ?? '')
+      const divCell = row[divCol]
+      const division_raw = cleanDivisionCell(divCell?.text ?? '')
       if (!division_raw || /^(n\/a|—|-|all)$/i.test(division_raw)) continue
       // Wartime and similar gaps put a whole sentence in the division cell.
       if (division_raw.length > 40) continue
@@ -4329,7 +4414,14 @@ export async function scrapeClubSeasons(
         season,
         season_year: year,
         division_raw,
-        league: seasonLeague(division_raw, year, country),
+        // namedHref first: a cell can carry a bare reference or flag link
+        // before the one whose words are the division.
+        league: seasonLeague(
+          division_raw,
+          year,
+          country,
+          linkedDivision(divCell?.namedHref ?? divCell?.href),
+        ),
       })
     }
     // Some pages carry a second, smaller table (top scorers, honours); keep the

@@ -93,6 +93,7 @@ test('no alias can reach a league the rounds are drawn from by accident', () => 
     'English First Division',
     'EFL League One',
     'Football League One',
+    'Football League Championship',
   ])
   for (const [from, to] of Object.entries(LEAGUE_ALIASES)) {
     if (ROUND_LEAGUES.includes(to)) assert.ok(intended.has(from), `${from} -> ${to}`)
