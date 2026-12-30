@@ -557,8 +557,17 @@ export function scrapeHonours($: CheerioAPI): HonoursData {
       // counter reads: a bare year is a win, a year with a bracket after it
       // is not, and a line of nothing but those counts zero.
 
+      // A competition that was renamed is written as both names at once —
+      // "Football League Cup/EFL Cup", "Intercontinental Cup/FIFA Club World
+      // Cup" — and the patterns are anchored, so the pair matched neither
+      // half. Eden Hazard's 2015 League Cup went that way, which left him off
+      // "Real Madrid players who have won the League Cup".
+      //
+      // Each half is tried and the first match wins, counted ONCE: the slash
+      // is two names for one trophy, not two trophies.
+      const names = namepart.split('/').map((n) => n.trim()).filter(Boolean)
       for (const { nameRegex, field } of HONOUR_PATTERNS) {
-        if (nameRegex.test(namepart)) {
+        if (names.some((n) => nameRegex.test(n))) {
           data[field] += countHonourWins(text)
           return  // each <li> matches at most one category
         }

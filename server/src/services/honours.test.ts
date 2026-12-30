@@ -61,6 +61,27 @@ test('third place does not become a World Cup', () => {
   assert.equal(h.honors_world_cup, 1)
 })
 
+test('a renamed competition is written as both names at once', () => {
+  // Eden Hazard's 2015 League Cup, which left him off "Real Madrid players
+  // who have won the League Cup". The patterns are anchored, so the pair
+  // matched neither half of itself.
+  const h = honours([
+    'Football League Cup/EFL Cup: 2014–15; runner-up: 2018–19',
+    'Intercontinental Cup/FIFA Club World Cup: 1999',
+    "Ballon d'Or/FIFA Ballon d'Or: 2008, 2013, 2014",
+  ])
+  assert.equal(h.honors_league_cup, 1)
+  assert.equal(h.honors_club_world_cup, 1)
+  assert.equal(h.honors_ballon_dor, 3)
+})
+
+test('a slashed pair is one trophy, not two', () => {
+  // Both halves name the League Cup and both match. Counting each would
+  // double every win on the line.
+  const h = honours(['League Cup/EFL Cup: 2014–15, 2017–18'])
+  assert.equal(h.honors_league_cup, 2)
+})
+
 test('a youth tournament is not the senior one', () => {
   const h = honours([
     'UEFA European Under-21 Championship: 1994',
