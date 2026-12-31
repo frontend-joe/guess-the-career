@@ -116,3 +116,39 @@ test('the slices cover every birth year and the players without one', () => {
   // a year loop alone would never reach them.
   assert.equal(slices.at(-1), null)
 })
+
+test('a label the service could not find is not allowed to become a name', () => {
+  // The service answers with the Q-id when it has no label in any language
+  // asked for. "Q12345" is not a name and must never be one a guess matches.
+  const rows = parseRosterSlice(JSON.stringify({
+    results: {
+      bindings: [{
+        p: { value: 'http://www.wikidata.org/entity/Q99999' },
+        pLabel: { value: 'Q99999' },
+        article: { value: 'https://en.wikipedia.org/wiki/Nameless' },
+      }],
+    },
+  }))
+  assert.deepEqual(rows, [])
+})
+
+test('a name filed only as en-gb still arrives', () => {
+  // The hole the coverage check found: a strict lang()="en" filter dropped
+  // Harry Maguire, Francesco Totti and Federico Valverde, all of whom have the
+  // occupation and an English article. The label service is asked for
+  // en, en-gb and mul, and answers in ?pLabel.
+  const rows = parseRosterSlice(JSON.stringify({
+    results: {
+      bindings: [{
+        p: { value: 'http://www.wikidata.org/entity/Q165772' },
+        pLabel: { value: 'Harry Maguire' },
+        article: { value: 'https://en.wikipedia.org/wiki/Harry_Maguire' },
+        sex: { value: 'http://www.wikidata.org/entity/Q6581097' },
+        dob: { value: '1993-03-05T00:00:00Z' },
+      }],
+    },
+  }))
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].name, 'Harry Maguire')
+  assert.equal(rows[0].sex, 'male')
+})

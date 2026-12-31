@@ -43,15 +43,26 @@ function sliceQuery(year: number | null): string {
     year === null
       ? `FILTER NOT EXISTS { ?p wdt:P569 ?anyDob }`
       : `?p wdt:P569 ?dob . FILTER(YEAR(?dob) = ${year})`
+  // The name comes from the label SERVICE, not from `rdfs:label` with a
+  // lang() filter, and the difference is not cosmetic.
+  //
+  // A strict `FILTER(lang(?name) = "en")` silently dropped anyone whose label
+  // is filed as en-gb rather than en, which turns out to be a great many
+  // British and Italian players: Harry Maguire, Francesco Totti and Federico
+  // Valverde were all absent from a roster that held 219,699 people, and all
+  // three have `P106 = association football player` and an English article.
+  // The coverage check against the players we already hold is what found it.
+  //
+  // mul is Wikidata's language-independent label, which is where a name
+  // spelled the same everywhere increasingly lives.
   return `
-SELECT ?p ?name ?article ?sex ?dob ?citizenLabel WHERE {
+SELECT ?p ?pLabel ?article ?sex ?dob ?citizenLabel WHERE {
   ?p wdt:P106 wd:${Q_FOOTBALLER} .
   ${yearClause}
   ?article schema:about ?p ; schema:isPartOf <https://en.wikipedia.org/> .
-  ?p rdfs:label ?name . FILTER(lang(?name) = "en")
   OPTIONAL { ?p wdt:P21 ?sex }
   OPTIONAL { ?p wdt:P27 ?citizen }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,en-gb,mul". }
 }`
 }
 
@@ -102,8 +113,12 @@ export function parseRosterSlice(body: string): RosterRow[] {
   const out: RosterRow[] = []
   for (const b of data.results?.bindings ?? []) {
     const qid = b.p?.value?.split('/').pop()
-    const name = b.name?.value
+    const name = b.pLabel?.value ?? b.name?.value
     const article = b.article?.value ?? null
+    // The label service answers with the Q-id itself when it can find no
+    // label in any language asked for. "Q12345" is not a name and must never
+    // become one a guess could match.
+    if (name && /^Q\d+$/.test(name)) continue
     // No article is no row. Wikidata knows thousands of players English
     // Wikipedia has never written about, and without an article there is
     // nothing for the scrape to read and nothing to join a footballer to.
