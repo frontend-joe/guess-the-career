@@ -169,7 +169,7 @@ struct PlayerCardSheet: View {
     ///
     /// No years and no clubs, deliberately. The scrape keeps the competition
     /// and the number of wins and throws away the club subheading the list
-    /// sits under, so "Champions League 1" is everything we can honestly say:
+    /// sits under, so "1 Champions League" is everything we can honestly say:
     /// printing a club beside it would be inventing one.
     private func honours(_ honours: [CardHonour]) -> some View {
         if !honours.isEmpty {
@@ -184,24 +184,15 @@ struct PlayerCardSheet: View {
             .overlay(alignment: .bottom) { Divider() }
             .overlay(alignment: .top) { Divider() }
 
-            ForEach(Array(honours.enumerated()), id: \.offset) { _, honour in
-                VStack(spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(honour.name)
-                            .font(.body(12))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        // The count carries the weight, because it is the
-                        // thing being compared down the column.
-                        Text("\(honour.count)")
-                            .font(.body(12, weight: .semibold))
-                            .monospacedDigit()
-                            .frame(width: 74, alignment: .trailing)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    Divider()
-                }
-            }
+            // One wrapped sentence rather than a column, because a cabinet
+            // is read as a list out loud -- and three honours in a table
+            // leave more rule than text.
+            Text(honours.map { "\($0.count) \($0.name)" }.joined(separator: ", "))
+                .font(.body(12))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+            Divider()
         }
     }
 

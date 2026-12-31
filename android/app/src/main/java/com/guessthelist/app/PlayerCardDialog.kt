@@ -159,7 +159,7 @@ private fun BioRow(label: String, value: String?) {
  *
  * No years and no clubs, deliberately. The scrape keeps the competition and
  * the number of wins and throws away the club subheading the list sits under,
- * so "Champions League 1" is everything we can honestly say: printing a club
+ * so "1 Champions League" is everything we can honestly say: printing a club
  * beside it would be inventing one.
  */
 @Composable
@@ -178,29 +178,16 @@ private fun Honours(honours: List<CardHonour>) {
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    honours.forEach { honour ->
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                honour.name,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            // The count carries the weight, because it is the thing being
-            // compared down the column.
-            Text(
-                honour.count.toString(),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.width(74.dp),
-            )
-        }
-        HorizontalDivider(color = hairline)
-    }
+    // One wrapped sentence rather than a column, because a cabinet is read as
+    // a list out loud -- and three honours in a table leave more rule than
+    // text.
+    Text(
+        honours.joinToString(", ") { "${it.count} ${it.name}" },
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+    HorizontalDivider(color = hairline)
 }
 
 /**

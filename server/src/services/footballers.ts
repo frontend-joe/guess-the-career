@@ -341,20 +341,23 @@ export async function importFootballerByUrl(url: string): Promise<number | null>
  * League" and "3", not "3 Champions Leagues" — which also sidesteps
  * pluralising "Copa América".
  */
-const MAJOR_HONOURS: { col: string; name: string }[] = [
-  { col: 'honors_world_cup', name: 'World Cup' },
-  { col: 'honors_euros', name: 'European Championship' },
-  { col: 'honors_copa_america', name: 'Copa América' },
-  { col: 'honors_champions_league', name: 'Champions League' },
-  { col: 'honors_club_world_cup', name: 'Club World Cup' },
-  { col: 'honors_premier_league', name: 'Premier League' },
-  { col: 'honors_la_liga', name: 'La Liga' },
-  { col: 'honors_serie_a', name: 'Serie A' },
-  { col: 'honors_bundesliga', name: 'Bundesliga' },
-  { col: 'honors_fa_cup', name: 'FA Cup' },
-  { col: 'honors_league_cup', name: 'League Cup' },
-  { col: "honors_ballon_dor", name: "Ballon d'Or" },
-  { col: 'honors_world_player', name: 'World Player of the Year' },
+const MAJOR_HONOURS: { col: string; one: string; many: string }[] = [
+  { col: 'honors_world_cup', one: 'World Cup', many: 'World Cups' },
+  { col: 'honors_euros', one: 'European Championship', many: 'European Championships' },
+  { col: 'honors_copa_america', one: 'Copa América', many: 'Copa Américas' },
+  { col: 'honors_champions_league', one: 'Champions League', many: 'Champions Leagues' },
+  { col: 'honors_club_world_cup', one: 'Club World Cup', many: 'Club World Cups' },
+  // A league is won as a title, not as a league: "3 Premier League titles" is
+  // how it is said out loud, where "3 Premier Leagues" is not.
+  { col: 'honors_premier_league', one: 'Premier League title', many: 'Premier League titles' },
+  { col: 'honors_la_liga', one: 'La Liga title', many: 'La Liga titles' },
+  { col: 'honors_serie_a', one: 'Serie A title', many: 'Serie A titles' },
+  { col: 'honors_bundesliga', one: 'Bundesliga title', many: 'Bundesliga titles' },
+  { col: 'honors_fa_cup', one: 'FA Cup', many: 'FA Cups' },
+  { col: 'honors_league_cup', one: 'League Cup', many: 'League Cups' },
+  // The plural pluralises the ball, not the gold.
+  { col: "honors_ballon_dor", one: "Ballon d'Or", many: "Ballons d'Or" },
+  { col: 'honors_world_player', one: 'World Player of the Year', many: 'World Player of the Year awards' },
 ]
 
 export interface CardHonour { name: string; count: number }
@@ -364,12 +367,16 @@ export interface CardHonour { name: string; count: number }
  * rather than printed as a nought — the section itself disappears for a man
  * who has won none of them, the same way the youth career does for a player
  * whose page has no youth rows.
+ *
+ * The name already agrees with the count, because the card prints the two as
+ * one phrase -- "3 Champions Leagues" -- and a client that had to pluralise
+ * would have to know that a Ballon d'Or takes its s in the middle.
  */
 export function majorHonours(row: Record<string, unknown>): CardHonour[] {
   const out: CardHonour[] = []
   for (const h of MAJOR_HONOURS) {
     const n = Number(row[h.col] ?? 0)
-    if (n > 0) out.push({ name: h.name, count: n })
+    if (n > 0) out.push({ name: n === 1 ? h.one : h.many, count: n })
   }
   return out
 }

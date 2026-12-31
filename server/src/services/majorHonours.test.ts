@@ -17,8 +17,8 @@ test('a card lists the honours in prestige order, not by count', () => {
   })
   assert.deepEqual(h, [
     { name: 'World Cup', count: 1 },
-    { name: 'Champions League', count: 2 },
-    { name: 'League Cup', count: 4 },
+    { name: 'Champions Leagues', count: 2 },
+    { name: 'League Cups', count: 4 },
   ])
 })
 
@@ -35,13 +35,18 @@ test('Edgar Davids reads the way his page does', () => {
   const h = majorHonours({ honors_champions_league: 1, honors_serie_a: 3 })
   assert.deepEqual(h, [
     { name: 'Champions League', count: 1 },
-    { name: 'Serie A', count: 3 },
+    { name: 'Serie A titles', count: 3 },
   ])
 })
 
-test('the trophy is named without an article or a count folded in', () => {
-  // The card prints the number in its own column, so the name is the trophy
-  // alone -- which also sidesteps pluralising "Copa America".
+test('the name agrees with the count, including where English is awkward', () => {
+  // The card reads "2 Copa Americas, 8 Ballons d'Or" as one phrase, so the
+  // server owns the plural -- and the Ballon takes its s in the middle, which
+  // is exactly the rule a client appending an s would get wrong.
   const h = majorHonours({ honors_copa_america: 2, honors_ballon_dor: 8 })
-  assert.deepEqual(h.map((x) => x.name), ['Copa América', "Ballon d'Or"])
+  assert.deepEqual(h.map((x) => x.name), ['Copa Américas', "Ballons d'Or"])
+
+  // One of each, to prove the singular is not the plural with the s filed off.
+  const solo = majorHonours({ honors_copa_america: 1, honors_ballon_dor: 1, honors_premier_league: 1 })
+  assert.deepEqual(solo.map((x) => x.name), ['Copa América', 'Premier League title', "Ballon d'Or"])
 })
