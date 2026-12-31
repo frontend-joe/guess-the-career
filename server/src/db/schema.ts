@@ -45,6 +45,18 @@ export const footballers = sqliteTable('footballers', {
   updated_at: text('updated_at').notNull().default(sql`(datetime('now'))`),
 })
 
+export const football_roster = sqliteTable('football_roster', {
+  qid:           text('qid').primaryKey(),
+  name:          text('name').notNull(),
+  name_norm:     text('name_norm').notNull(),
+  surname_norm:  text('surname_norm').notNull(),
+  wikipedia_url: text('wikipedia_url').unique(),
+  sex:           text('sex'),
+  born:          text('born'),
+  nationality:   text('nationality'),
+  refreshed_at:  text('refreshed_at').notNull().default(sql`(datetime('now'))`),
+});
+
 export const career_stints = sqliteTable('career_stints', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   footballer_id: integer('footballer_id').notNull().references(() => footballers.id, { onDelete: 'cascade' }),

@@ -1,0 +1,118 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// The shadow roster's parse and write.
+//
+// Everything here is offline on purpose: the fetch is one function and the
+// parse is another precisely so the shape Wikidata sends can be asserted
+// without asking Wikidata for it.
+
+process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'roster-test-')), 'db.sqlite')
+
+const { runMigrations, sqlite } = await import('../db/client.ts')
+runMigrations()
+const { parseRosterSlice, saveRosterRows, rosterSlices, rosterCount } =
+  await import('./rosterImport.ts')
+
+const MALE = 'http://www.wikidata.org/entity/Q6581097'
+const FEMALE = 'http://www.wikidata.org/entity/Q6581072'
+
+function body(bindings: Record<string, string>[]): string {
+  return JSON.stringify({
+    results: {
+      bindings: bindings.map((b) =>
+        Object.fromEntries(Object.entries(b).map(([k, v]) => [k, { value: v }])),
+      ),
+    },
+  })
+}
+
+test('a slice parses into rows the table can hold', () => {
+  const rows = parseRosterSlice(body([
+    {
+      p: 'http://www.wikidata.org/entity/Q615',
+      name: 'Lionel Messi',
+      article: 'https://en.wikipedia.org/wiki/Lionel_Messi',
+      sex: MALE,
+      dob: '1987-06-24T00:00:00Z',
+      citizenLabel: 'Argentina',
+    },
+  ]))
+  assert.equal(rows.length, 1)
+  assert.deepEqual(rows[0], {
+    qid: 'Q615',
+    name: 'Lionel Messi',
+    wikipedia_url: 'https://en.wikipedia.org/wiki/Lionel_Messi',
+    sex: 'male',
+    born: '1987-06-24',
+    nationality: 'Argentina',
+  })
+})
+
+test('a player with no English article is not a row', () => {
+  // Wikidata knows thousands of players English Wikipedia has never written
+  // about. There is nothing for the scrape to read and nothing to join to.
+  const rows = parseRosterSlice(body([
+    { p: 'http://www.wikidata.org/entity/Q1', name: 'Unwritten Player', sex: MALE },
+  ]))
+  assert.deepEqual(rows, [])
+})
+
+test('sex is recorded, including when it is neither value we know', () => {
+  const rows = parseRosterSlice(body([
+    { p: 'http://www.wikidata.org/entity/Q2', name: 'A Woman', article: 'https://en.wikipedia.org/wiki/A_Woman', sex: FEMALE },
+    { p: 'http://www.wikidata.org/entity/Q3', name: 'Unstated', article: 'https://en.wikipedia.org/wiki/Unstated' },
+  ]))
+  assert.deepEqual(rows.map((r) => r.sex), ['female', null])
+})
+
+test('a row is written with the same normalisation the board uses', () => {
+  saveRosterRows(parseRosterSlice(body([
+    { p: 'http://www.wikidata.org/entity/Q4', name: 'Luka Modrić', article: 'https://en.wikipedia.org/wiki/Luka_Modri%C4%87', sex: MALE },
+  ])))
+  const row = sqlite
+    .prepare('SELECT name, name_norm, surname_norm FROM football_roster WHERE qid = ?')
+    .get('Q4') as { name: string; name_norm: string; surname_norm: string }
+  // The accent is folded exactly as a guess of "Modric" would be.
+  assert.equal(row.name, 'Luka Modrić')
+  assert.equal(row.name_norm, 'luka modric')
+  assert.equal(row.surname_norm, 'modric')
+})
+
+test('a re-run refreshes a row instead of doubling it', () => {
+  const first = body([
+    { p: 'http://www.wikidata.org/entity/Q5', name: 'Mover Onwards', article: 'https://en.wikipedia.org/wiki/Mover_Onwards', sex: MALE, citizenLabel: 'France' },
+  ])
+  saveRosterRows(parseRosterSlice(first))
+  const before = rosterCount()
+  saveRosterRows(parseRosterSlice(body([
+    { p: 'http://www.wikidata.org/entity/Q5', name: 'Mover Onwards', article: 'https://en.wikipedia.org/wiki/Mover_Onwards', sex: MALE, citizenLabel: 'Senegal' },
+  ])))
+  assert.equal(rosterCount(), before)
+  const row = sqlite
+    .prepare('SELECT nationality FROM football_roster WHERE qid = ?').get('Q5') as { nationality: string }
+  assert.equal(row.nationality, 'Senegal')
+})
+
+test('two Wikidata items on one article do not fail the batch', () => {
+  // An unfinished merge. Either item answers the only question the gate asks,
+  // so the second is dropped rather than allowed to take the slice down.
+  const res = saveRosterRows(parseRosterSlice(body([
+    { p: 'http://www.wikidata.org/entity/Q6', name: 'Twice Filed', article: 'https://en.wikipedia.org/wiki/Twice_Filed', sex: MALE },
+    { p: 'http://www.wikidata.org/entity/Q7', name: 'Twice Filed', article: 'https://en.wikipedia.org/wiki/Twice_Filed', sex: MALE },
+  ])))
+  assert.equal(res.written, 1)
+  assert.equal(res.skipped, 1)
+})
+
+test('the slices cover every birth year and the players without one', () => {
+  const slices = rosterSlices(new Date('2026-12-31T00:00:00Z'))
+  assert.equal(slices[0], 1850)
+  assert.equal(slices.at(-2), 2026)
+  // The residue: Wikidata has no birth date for plenty of older players, and
+  // a year loop alone would never reach them.
+  assert.equal(slices.at(-1), null)
+})

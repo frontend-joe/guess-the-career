@@ -19,6 +19,7 @@ import {
 } from "./mergeDuplicates.ts";
 import { rebuildClubs } from "./clubs.ts";
 import { setAppMeta } from "./appMeta.ts";
+import { fetchRosterSlice, saveRosterRows, rosterSlices, rosterCount } from "./rosterImport.ts";
 
 // Server-side background backfill jobs.
 //
@@ -29,7 +30,7 @@ import { setAppMeta } from "./appMeta.ts";
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "international" | "honours"
+  | "international" | "honours" | "roster"
   | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players" | "player-urls";
 
 // A `position` this long is never a real position — it's the whole nested
@@ -498,6 +499,33 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
       // Clubs, not players — different targets and a different unit of work,
       // so it runs its own loop rather than threading a second shape through
       // the player one.
+      // Not players at all: the roster is pulled from Wikidata a birth year at
+      // a time, so the unit of work is a slice of a few thousand people rather
+      // than one person. See rosterImport.
+      if (type === "roster") {
+        const slices = rosterSlices();
+        job.total = slices.length;
+        for (const year of slices) {
+          if (cancelRequested) break;
+          job.currentName = year === null ? "players with no birth date" : String(year);
+          try {
+            const rows = await fetchRosterSlice(year);
+            const { written } = saveRosterRows(rows);
+            job.updated += written;
+          } catch (e) {
+            // A slice that fails is a hole in the roster, and a hole makes the
+            // gate turn real footballers away. Recorded by name so the year can
+            // be run again rather than the whole import.
+            recordFailure(year === null ? "no-dob" : String(year), e);
+          }
+          job.done += 1;
+          // The query service is somebody else's, and a year is a big ask.
+          await new Promise<void>((r) => setTimeout(r, 1500));
+        }
+        console.log(`[roster] ${rosterCount()} people on the roster`);
+        return;
+      }
+
       if (type === "club-seasons") {
         const clubs = await selectClubSeasonTargets(onlyMissing);
         job.total = clubs.length;
