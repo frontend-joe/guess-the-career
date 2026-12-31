@@ -322,3 +322,54 @@ export async function importFootballerByUrl(url: string): Promise<number | null>
 
   return created.id;
 }
+
+// ── Major honours, for the player card ──────────────────────────────────────
+
+/**
+ * The honours worth printing on a card, in the order they are printed.
+ *
+ * Prestige order, not count order: a man with one World Cup and four League
+ * Cups should read "World Cup 1" first, because that is the one anybody
+ * mentions him for. Count order would bury it under the fours.
+ *
+ * Defined here rather than in each client so the three cards — iOS, Android
+ * and the web modal — cannot drift into three different orders or three
+ * different spellings of the same trophy.
+ *
+ * Every name is the trophy alone, with no article and no count folded into
+ * it, because the card prints the number in its own column. "Champions
+ * League" and "3", not "3 Champions Leagues" — which also sidesteps
+ * pluralising "Copa América".
+ */
+const MAJOR_HONOURS: { col: string; name: string }[] = [
+  { col: 'honors_world_cup', name: 'World Cup' },
+  { col: 'honors_euros', name: 'European Championship' },
+  { col: 'honors_copa_america', name: 'Copa América' },
+  { col: 'honors_champions_league', name: 'Champions League' },
+  { col: 'honors_club_world_cup', name: 'Club World Cup' },
+  { col: 'honors_premier_league', name: 'Premier League' },
+  { col: 'honors_la_liga', name: 'La Liga' },
+  { col: 'honors_serie_a', name: 'Serie A' },
+  { col: 'honors_bundesliga', name: 'Bundesliga' },
+  { col: 'honors_fa_cup', name: 'FA Cup' },
+  { col: 'honors_league_cup', name: 'League Cup' },
+  { col: "honors_ballon_dor", name: "Ballon d'Or" },
+  { col: 'honors_world_player', name: 'World Player of the Year' },
+]
+
+export interface CardHonour { name: string; count: number }
+
+/**
+ * The honours a card should show. A zero is not an honour, so it is absent
+ * rather than printed as a nought — the section itself disappears for a man
+ * who has won none of them, the same way the youth career does for a player
+ * whose page has no youth rows.
+ */
+export function majorHonours(row: Record<string, unknown>): CardHonour[] {
+  const out: CardHonour[] = []
+  for (const h of MAJOR_HONOURS) {
+    const n = Number(row[h.col] ?? 0)
+    if (n > 0) out.push({ name: h.name, count: n })
+  }
+  return out
+}

@@ -36,6 +36,8 @@ struct PlayerCardSheet: View {
                         career("Youth career", card.youth, counts: nil)
                         career("Senior career", card.senior)
                         career("International career", card.international, counts: "Caps (Gls)")
+                        // Last, under the career that won them.
+                        honours(card.honours)
                     } else if footballerId == nil {
                         // Either this answer has no footballer record at all,
                         // or the round was played before the board started
@@ -154,6 +156,51 @@ struct PlayerCardSheet: View {
             // place in the list is the only honest identity it has.
             ForEach(Array(stints.enumerated()), id: \.offset) { _, stint in
                 stintRow(stint, showsCounts: counts != nil)
+            }
+        }
+    }
+
+    @ViewBuilder
+    /// The trophies, under the career that won them.
+    ///
+    /// Absent entirely for a man who has won none of them, the way the youth
+    /// career is absent for a player whose page has no youth rows — a header
+    /// over nothing reads as data we lost rather than a cabinet that is bare.
+    ///
+    /// No years and no clubs, deliberately. The scrape keeps the competition
+    /// and the number of wins and throws away the club subheading the list
+    /// sits under, so "Champions League 1" is everything we can honestly say:
+    /// printing a club beside it would be inventing one.
+    private func honours(_ honours: [CardHonour]) -> some View {
+        if !honours.isEmpty {
+            HStack {
+                Text("Major honours").font(.display(13))
+                Spacer()
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(.fill.tertiary)
+            .overlay(alignment: .bottom) { Divider() }
+            .overlay(alignment: .top) { Divider() }
+
+            ForEach(Array(honours.enumerated()), id: \.offset) { _, honour in
+                VStack(spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(honour.name)
+                            .font(.body(12))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        // The count carries the weight, because it is the
+                        // thing being compared down the column.
+                        Text("\(honour.count)")
+                            .font(.body(12, weight: .semibold))
+                            .monospacedDigit()
+                            .frame(width: 74, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    Divider()
+                }
             }
         }
     }

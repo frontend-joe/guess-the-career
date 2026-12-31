@@ -476,6 +476,14 @@ struct CardStint: Codable, Equatable {
     }
 }
 
+/// One trophy and how many times he won it. The name is the trophy alone —
+/// "Champions League", not "3 Champions Leagues" — because the card prints
+/// the count in its own column.
+struct CardHonour: Codable, Equatable {
+    let name: String
+    let count: Int
+}
+
 struct FootballerCard: Codable, Equatable {
     let id: Int
     let name: String
@@ -486,11 +494,30 @@ struct FootballerCard: Codable, Equatable {
     let position: String?
     let nationality: String?
     let stints: [CardStint]
+    /// Already in the order the card prints them and already stripped of the
+    /// ones he never won — the server decides both, so the three cards cannot
+    /// drift into three different orders. Defaulted because a card fetched
+    /// from a server that predates the field must still decode.
+    let honours: [CardHonour]
 
     enum CodingKeys: String, CodingKey {
-        case id, name, born, birthplace, position, nationality, stints
+        case id, name, born, birthplace, position, nationality, stints, honours
         case fullName = "full_name"
         case heightCm = "height_cm"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        fullName = try c.decodeIfPresent(String.self, forKey: .fullName)
+        born = try c.decodeIfPresent(String.self, forKey: .born)
+        birthplace = try c.decodeIfPresent(String.self, forKey: .birthplace)
+        heightCm = try c.decodeIfPresent(Int.self, forKey: .heightCm)
+        position = try c.decodeIfPresent(String.self, forKey: .position)
+        nationality = try c.decodeIfPresent(String.self, forKey: .nationality)
+        stints = try c.decodeIfPresent([CardStint].self, forKey: .stints) ?? []
+        honours = try c.decodeIfPresent([CardHonour].self, forKey: .honours) ?? []
     }
 
     var youth: [CardStint] { stints.filter(\.isYouth) }

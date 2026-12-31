@@ -108,6 +108,8 @@ fun PlayerCardDialog(
                         Career("Youth career", loaded.youth, counts = null)
                         Career("Senior career", loaded.senior)
                         Career("International career", loaded.international, counts = "Caps (Gls)")
+                        // Last, under the career that won them.
+                        Honours(loaded.honours)
                     }
                     // Either this answer has no footballer record at all, or
                     // the round predates the board logging who its rows are.
@@ -148,13 +150,66 @@ private fun BioRow(label: String, value: String?) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 }
 
+/**
+ * The trophies, under the career that won them.
+ *
+ * Absent entirely for a man who has won none of them, the way the youth
+ * career is absent for a player whose page has no youth rows — a header over
+ * nothing reads as data we lost rather than a cabinet that is bare.
+ *
+ * No years and no clubs, deliberately. The scrape keeps the competition and
+ * the number of wins and throws away the club subheading the list sits under,
+ * so "Champions League 1" is everything we can honestly say: printing a club
+ * beside it would be inventing one.
+ */
 @Composable
+private fun Honours(honours: List<CardHonour>) {
+    if (honours.isEmpty()) return
+    val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Text(
+        "Major honours",
+        fontSize = 13.sp,
+        fontFamily = AppFonts.Display,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    honours.forEach { honour ->
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                honour.name,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            // The count carries the weight, because it is the thing being
+            // compared down the column.
+            Text(
+                honour.count.toString(),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.width(74.dp),
+            )
+        }
+        HorizontalDivider(color = hairline)
+    }
+}
+
 /**
  * [counts] is the heading over the numbers column, or null for a career that
  * has no numbers. A youth spell is years and a club and nothing else —
  * Wikipedia prints no appearances for one — and a column of zeroes would read
  * as "played, never got on" rather than "not recorded".
  */
+@Composable
 private fun Career(title: String, stints: List<CardStint>, counts: String? = "Apps (Gls)") {
     if (stints.isEmpty()) return
     val hairline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)

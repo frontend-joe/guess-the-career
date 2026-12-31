@@ -457,6 +457,15 @@ data class CardStint(
         }
 }
 
+/** One trophy and how many times he won it. The name is the trophy alone —
+ * "Champions League", not "3 Champions Leagues" — because the card prints the
+ * count in its own column. */
+@Serializable
+data class CardHonour(
+    val name: String = "",
+    val count: Int = 0,
+)
+
 @Serializable
 data class FootballerCard(
     val id: Int = 0,
@@ -468,6 +477,11 @@ data class FootballerCard(
     val position: String? = null,
     val nationality: String? = null,
     val stints: List<CardStint> = emptyList(),
+    /// Already in the order the card prints them and already stripped of the
+    /// ones he never won — the server decides both, so the three cards cannot
+    /// drift into three different orders. Defaulted empty, so a card from a
+    /// server that predates the field still decodes.
+    val honours: List<CardHonour> = emptyList(),
 ) {
     val youth: List<CardStint> get() = stints.filter { it.isYouth }
     // Everything that is neither, rather than everything that is not

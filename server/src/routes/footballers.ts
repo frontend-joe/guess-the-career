@@ -8,7 +8,7 @@ import { footballers, career_stints, days } from '../db/schema.ts'
 import { scrapeWikipedia, normalizeClubAlias } from '../services/scraper.ts'
 import { reserveRe } from '../services/football.ts'
 import { clubWikiUrl, rebuildClubs } from "../services/clubs.ts";
-import { applyScrapeResult, replaceCareerStatistics, applyNameSplit } from "../services/footballers.ts";
+import { applyScrapeResult, replaceCareerStatistics, applyNameSplit, majorHonours } from "../services/footballers.ts";
 import { startBackfill, stopBackfill, getBackfillStatus } from "../services/backfill.ts";
 import { CLUB_SEASON_LEAGUE, ROUND_LEAGUES, cluesForFootballers } from "../services/tenable.ts";
 import { splitName } from "../services/nameSplit.ts";
@@ -990,6 +990,7 @@ footballersRouter.get('/:id/card', async (c) => {
     nationality: footballer.nationality,
     wikipedia_url: footballer.wikipedia_url,
     stints,
+    honours: majorHonours(footballer as unknown as Record<string, unknown>),
     relations: getRelations(id, footballer.born),
   })
 })
