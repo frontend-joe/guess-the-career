@@ -50,6 +50,10 @@ export const football_roster = sqliteTable('football_roster', {
   name:          text('name').notNull(),
   name_norm:     text('name_norm').notNull(),
   surname_norm:  text('surname_norm').notNull(),
+  // The article's own title, which disagrees with the label for 8.5% of
+  // people and is sometimes the only correct one of the two.
+  title_norm:         text('title_norm').notNull().default(''),
+  title_surname_norm: text('title_surname_norm').notNull().default(''),
   wikipedia_url: text('wikipedia_url').unique(),
   sex:           text('sex'),
   born:          text('born'),

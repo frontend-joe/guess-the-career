@@ -14,7 +14,7 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'roster-test-')), 'd
 
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
-const { parseRosterSlice, saveRosterRows, rosterSlices, rosterCount } =
+const { parseRosterSlice, saveRosterRows, rosterSlices, rosterCount, fetchRosterSlice } =
   await import('./rosterImport.ts')
 
 const MALE = 'http://www.wikidata.org/entity/Q6581097'
@@ -151,4 +151,37 @@ test('a name filed only as en-gb still arrives', () => {
   assert.equal(rows.length, 1)
   assert.equal(rows[0].name, 'Harry Maguire')
   assert.equal(rows[0].sex, 'male')
+})
+
+test('a slice cut off mid-answer is asked for again, not counted as empty', async () => {
+  // Twelve slices of the first full run died here: the query service answered
+  // 200 and then stopped partway through a name. Nothing retried it, because
+  // nothing had failed -- and a year that comes back empty is indistinguishable
+  // from a year nobody was born in, which is a hole the gate turns real
+  // footballers away for.
+  const whole = JSON.stringify({
+    results: {
+      bindings: [{
+        p: { value: 'http://www.wikidata.org/entity/Q615' },
+        pLabel: { value: 'Steven Gerrard' },
+        article: { value: 'https://en.wikipedia.org/wiki/Steven_Gerrard' },
+        sex: { value: 'http://www.wikidata.org/entity/Q6581097' },
+      }],
+    },
+  })
+  let calls = 0
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    calls++
+    // Cut off at the same place a real truncation lands: inside a string.
+    const body = calls === 1 ? whole.slice(0, whole.length - 40) : whole
+    return new Response(body, { status: 200 })
+  }) as typeof fetch
+  try {
+    const rows = await fetchRosterSlice(1980)
+    assert.equal(calls, 2, 'the truncated answer should have been asked for again')
+    assert.deepEqual(rows.map((r) => r.name), ['Steven Gerrard'])
+  } finally {
+    globalThis.fetch = realFetch
+  }
 })

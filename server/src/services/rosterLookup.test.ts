@@ -1,0 +1,80 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// Reading the roster: the two ways it got this wrong, each held down by a
+// test, because both failed silently. A roster that answers "nobody" for a
+// real footballer does not throw -- it turns him away with a red chip and no
+// search, and the only thing that ever noticed was a coverage run.
+
+process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'roster-read-')), 'db.sqlite')
+const { runMigrations, sqlite } = await import('../db/client.ts')
+runMigrations()
+const { rosterMatches, rosterVerdict, forgetRosterSize } = await import('./rosterLookup.ts')
+const { titleNameFromUrl } = await import('./rosterImport.ts')
+const { norm, surnameOf } = await import('./nameMatch.ts')
+
+let q = 0
+function roster(label: string, slug = label.replace(/ /g, '_')): void {
+  const n = norm(label)
+  const url = `https://en.wikipedia.org/wiki/${slug}`
+  const t = norm(titleNameFromUrl(url))
+  const title = t === n ? '' : t
+  sqlite
+    .prepare(
+      `INSERT INTO football_roster
+         (qid, name, name_norm, surname_norm, title_norm, title_surname_norm,
+          wikipedia_url, sex)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'male')`,
+    )
+    .run(`Q${++q}`, label, n, surnameOf(n), title, title ? surnameOf(title) : '', url)
+  forgetRosterSize()
+}
+
+test('a common surname does not bury the man who was actually named', () => {
+  // The bug this exists for: the first query was a wide "same first letter,
+  // similar length" scan with LIMIT 200, so for a surname like Lennon the
+  // shortlist was an arbitrary two hundred L-names that did not contain him.
+  // 8,460 of our own 8,913 players came back "nobody" and the gate would have
+  // turned every one of them away without a search.
+  for (let i = 0; i < 400; i++) roster(`Filler Le${'n'.repeat(3 + (i % 4))}o${i}`)
+  roster('Aaron Lennon')
+
+  const hits = rosterMatches('Aaron Lennon')
+  assert.ok(hits.length >= 1, 'Aaron Lennon should be found among four hundred namesakes')
+  assert.equal(hits[0].name, 'Aaron Lennon', 'and he should be first, being the whole name typed')
+  assert.equal(rosterVerdict('Aaron Lennon').kind, 'known')
+})
+
+test('the article title counts as a name, even when the label is wrong', () => {
+  // Wikidata's label for Anthony Martial's item reads "Felipe Hernández del
+  // Ángel" -- vandalism nobody has reverted -- while the item's English
+  // sitelink is correct. A roster that indexed only the label did not hold
+  // him under any name anybody would ever shout.
+  roster('Felipe Hernández del Ángel', 'Anthony_Martial')
+
+  const v = rosterVerdict('Anthony Martial')
+  assert.equal(v.kind, 'known')
+  assert.deepEqual(
+    v.kind === 'known' ? v.urls : [],
+    ['https://en.wikipedia.org/wiki/Anthony_Martial'],
+  )
+})
+
+test('the two names are both live, and the bookkeeping in the title is not', () => {
+  // "(footballer, born 1993)" is Wikipedia's disambiguation, not his name.
+  roster('James Lang', 'Jimmy_Lang_(footballer,_born_1851)')
+  // Both names a person might actually say.
+  assert.equal(rosterVerdict('Jimmy Lang').kind, 'known')
+  assert.equal(rosterVerdict('James Lang').kind, 'known')
+  // And the parenthesis never became part of either, which is what would
+  // happen if the slug were stored as-is: the surname would be "1851)".
+  assert.equal(titleNameFromUrl('https://en.wikipedia.org/wiki/Jimmy_Lang_(footballer,_born_1851)'), 'Jimmy Lang')
+})
+
+test('a name nobody on the roster goes by is still nobody', () => {
+  // The gate has to keep saying no, or it saves nothing.
+  assert.equal(rosterVerdict('Barnaby Thistlewhistle').kind, 'nobody')
+})

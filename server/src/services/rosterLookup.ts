@@ -50,52 +50,90 @@ export function rosterMatches(raw: string): RosterMatch[] {
   const surname = surnameOf(g)
   if (!surname) return []
 
+  // Two queries, exact surname first, and the order is the whole correctness
+  // of this function.
+  //
   // The prefilter has to be WIDER than the matcher, or the matcher never gets
-  // to forgive anything.
+  // to forgive anything: `matchesName` accepts a transposition, so
+  // "Ibrahimovci" is a name the board would take, and an exact prefilter hands
+  // it no row to take it from. A guess that reaches this function and finds
+  // nothing is answered "nobody plays under that name" with no search at all,
+  // so a prefilter narrower than the matcher does not merely miss a row, it
+  // turns a real footballer away.
   //
-  // An exact surname was the obvious query and it was wrong: `matchesName`
-  // accepts a transposition, so "Ibrahimovci" is a name the board would take,
-  // and an exact prefilter hands it no row to take it from. A guess that
-  // reaches this function and finds nothing is answered "nobody plays under
-  // that name" with no search at all — so a prefilter that is narrower than
-  // the matcher does not merely miss a row, it turns a real footballer away.
+  // But a wide prefilter cannot be the FIRST query, which is the mistake that
+  // cost us a coverage run: "everyone whose surname starts with L and is
+  // within two characters of six" is thousands of rows, and the first 200 of
+  // them by insertion order are an arbitrary 200 that did not include Aaron
+  // Lennon. 8,460 of our own 8,913 players came back "nobody".
   //
-  // So: everyone whose surname starts with the same letter and is within two
-  // characters of the same length, which the surname_norm index serves as a
-  // prefix scan, and then the matcher decides. That covers every typo the
-  // board forgives except one in the first letter — and that case falls
-  // through to `nobody`, which is the one hole here. It is narrow (the first
-  // letter is the one people get right) and it fails the way the system
-  // already failed before the roster existed: a red chip on a misspelling.
-  const rows = sqlite
-    .prepare(
-      `SELECT qid, name, wikipedia_url, sex, name_norm, surname_norm
+  // So: the exact surname, which the index answers and which is right for all
+  // but a typo, and only when that finds nobody at all do we widen to the
+  // same-first-letter, similar-length scan and let the matcher decide. The
+  // widened scan is uncapped because it only ever runs for a surname the
+  // roster has never seen, and truncating it is what broke the first version.
+  //
+  // Either name counts. The roster holds Wikidata's label and the title of
+  // the article, which disagree for 8.5% of people -- "James Lang" against
+  // "Jimmy Lang" -- and a guess that matches either has named the right man.
+  // title_norm is empty where the two agree, so the second half of each
+  // clause only ever matches a row that adds something.
+  const EXACT = `SELECT qid, name, wikipedia_url, sex, name_norm, surname_norm,
+              title_norm, title_surname_norm
        FROM football_roster
        WHERE wikipedia_url IS NOT NULL
-         AND surname_norm GLOB ?
-         AND length(surname_norm) BETWEEN ? AND ?
-       LIMIT ${SHORTLIST}`,
-    )
-    .all(
-      `${surname.slice(0, 1)}*`,
-      Math.max(1, surname.length - 2),
-      surname.length + 2,
-    ) as {
-      qid: string; name: string; wikipedia_url: string
-      sex: string | null; name_norm: string; surname_norm: string
-    }[]
+         AND (surname_norm = ? OR title_surname_norm = ?)
+       ORDER BY (name_norm = ? OR title_norm = ?) DESC
+       LIMIT ${SHORTLIST}`
+  // Ordered by the whole name too, so that when a common surname overflows the
+  // shortlist the person actually typed is still inside it.
+  const WIDE = `SELECT qid, name, wikipedia_url, sex, name_norm, surname_norm,
+              title_norm, title_surname_norm
+       FROM football_roster
+       WHERE wikipedia_url IS NOT NULL
+         AND ((surname_norm GLOB ? AND length(surname_norm) BETWEEN ? AND ?)
+           OR (title_surname_norm GLOB ? AND length(title_surname_norm) BETWEEN ? AND ?))
+       ORDER BY (name_norm = ? OR title_norm = ?) DESC`
+
+  type Row = {
+    qid: string; name: string; wikipedia_url: string
+    sex: string | null; name_norm: string; surname_norm: string
+    title_norm: string; title_surname_norm: string
+  }
+  let rows = sqlite.prepare(EXACT).all(surname, surname, g, g) as Row[]
+  if (rows.length === 0) {
+    // One hole remains and it is deliberate: a typo in the FIRST letter of the
+    // surname falls through to "nobody". It is narrow — the first letter is
+    // the one people get right — and it fails the way the system already
+    // failed before the roster existed: a red chip on a misspelling.
+    rows = sqlite
+      .prepare(WIDE)
+      .all(
+        `${surname.slice(0, 1)}*`,
+        Math.max(1, surname.length - 2),
+        surname.length + 2,
+        `${surname.slice(0, 1)}*`,
+        Math.max(1, surname.length - 2),
+        surname.length + 2,
+        g,
+        g,
+      ) as Row[]
+  }
 
   const out: RosterMatch[] = []
   for (const r of rows) {
     // The roster stores a surname of its own, so the matcher is given the same
     // two fields it gets for a board answer.
-    if (!matchesName(raw, r.name, r.surname_norm)) continue
+    const byLabel = matchesName(raw, r.name, r.surname_norm)
+    const byTitle =
+      r.title_norm !== '' && matchesName(raw, r.title_norm, r.title_surname_norm)
+    if (!byLabel && !byTitle) continue
     out.push({
       qid: r.qid,
       name: r.name,
       wikipedia_url: r.wikipedia_url,
       sex: r.sex,
-      whole: r.name_norm === g,
+      whole: r.name_norm === g || r.title_norm === g,
     })
   }
 
