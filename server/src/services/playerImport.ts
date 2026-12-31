@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { db, sqlite, normalizeName } from '../db/client.ts'
 import { footballers, career_stints } from '../db/schema.ts'
 import { scrapeWikipedia, normalizeClubAlias, type ScrapeResult, WIKI_HEADERS } from './scraper.ts'
+import { rosterVerdict } from './rosterLookup.ts'
 import { clubWikiUrl } from './clubs.ts'
 import { replaceCareerStatistics, applyNameSplit } from './footballers.ts'
 import { hasClub } from './football.ts'
@@ -327,6 +328,24 @@ export function wikiUrlFor(title: string): string {
   return `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
 }
 
+/**
+ * The inverse of wikiUrlFor, for the URLs the roster hands back.
+ *
+ * The shortlist below is kept in titles rather than URLs, because every
+ * helper that orders it — hintedFirst, exactTitleFirst, titleMatchesName —
+ * reads a title. Converting here keeps the roster from changing the shape of
+ * any of them.
+ */
+export function titleFromUrl(url: string): string | null {
+  const slug = url.split('/wiki/')[1]
+  if (!slug) return null
+  try {
+    return decodeURIComponent(slug.split('#')[0]).replace(/_/g, ' ').trim() || null
+  } catch {
+    return slug.replace(/_/g, ' ').trim() || null
+  }
+}
+
 // ── Articles that are not men's footballers ─────────────────────────────────
 //
 // The permanent half of what a lookup learns, and the only half that deserves
@@ -451,19 +470,51 @@ export async function resolveOrCreateFootballer(
   const titles: string[] = []
   // Which of them the round's own question found. See hintedFirst.
   const viaHint = new Set<string>()
-  for (const q of searchQueriesFor(name, clubHint)) {
-    const asked = clubHint !== '' && q.includes(clubHint)
-    for (const title of await wikiSearch(q)) {
-      // Dropped BEFORE the five-candidate budget below is spent, not inside
-      // it: an article we have already judged is not a man who played
-      // association football must not cost the real player his place in the
-      // shortlist. "Carrasco" reaches Yannick fifth, behind a singer.
-      if (articleRejected(wikiUrlFor(title))) continue
-      if (!titleMatchesName(title, nameParts)) continue
-      if (asked) viaHint.add(title)
-      if (!titles.includes(title)) titles.push(title)
+
+  // What the roster says, before a single fetch. See rosterLookup.
+  //
+  // This is the whole reason the roster exists: the question a search was
+  // being asked — "is this a footballer, and which one?" — is a matter of
+  // public record, and we now hold the record. Three of the five answers end
+  // the call here with no network at all, and the other two leave the path
+  // below exactly as it was.
+  const verdict = rosterVerdict(name)
+  if (verdict.kind === 'nobody' || verdict.kind === 'not_male') {
+    // Nobody of that name plays, or nobody of that name is eligible. Either
+    // way there is nothing worth reading, and the old code's way of finding
+    // that out was four searches and up to five scrapes — then, for the
+    // second case, importing somebody and deleting them again.
+    return { id: existing, created: false }
+  }
+  if (verdict.kind === 'known') {
+    // Few enough namesakes that the articles simply ARE the shortlist. No
+    // search is needed to find a title we already hold the URL of.
+    for (const url of verdict.urls) {
+      if (articleRejected(url)) continue
+      const title = titleFromUrl(url)
+      if (title && !titles.includes(title)) titles.push(title)
     }
-    await sleep(120)
+  }
+
+  // The search still runs for 'many' and for 'no_roster', and as a backstop
+  // whenever the roster's own candidates came to nothing — a name Wikidata
+  // has not caught up with must still resolve, or the gate would quietly
+  // start turning real footballers away. See the coverage check in the plan.
+  if (titles.length === 0) {
+    for (const q of searchQueriesFor(name, clubHint)) {
+      const asked = clubHint !== '' && q.includes(clubHint)
+      for (const title of await wikiSearch(q)) {
+        // Dropped BEFORE the five-candidate budget below is spent, not inside
+        // it: an article we have already judged is not a man who played
+        // association football must not cost the real player his place in the
+        // shortlist. "Carrasco" reaches Yannick fifth, behind a singer.
+        if (articleRejected(wikiUrlFor(title))) continue
+        if (!titleMatchesName(title, nameParts)) continue
+        if (asked) viaHint.add(title)
+        if (!titles.includes(title)) titles.push(title)
+      }
+      await sleep(120)
+    }
   }
 
   // The club the round is about decides the order before anything is scraped.

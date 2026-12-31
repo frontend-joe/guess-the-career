@@ -1,0 +1,172 @@
+import { sqlite } from '../db/client.ts'
+import { matchesName, norm, surnameOf } from './nameMatch.ts'
+
+// Reading the shadow roster, which is the whole point of holding it: deciding
+// what a guess is before anything is fetched.
+//
+// What the roster knows is who exists. What it does NOT know is who played
+// where — Wikidata's club statements are the current club only, and the hint
+// a round carries is a club. That shapes everything below: the roster is
+// decisive when it says "nobody" or "nobody eligible", and it is decisive when
+// a name belongs to only a handful of people, because then the article is
+// simply known. It is NOT decisive for a bare surname shared by two hundred
+// players, because there the ordering is the whole problem and the hinted
+// Wikipedia search is the only thing that can do it. See FEW.
+
+export interface RosterMatch {
+  qid: string
+  name: string
+  wikipedia_url: string
+  sex: string | null
+  /** The guess was their whole name, not just their surname. */
+  whole: boolean
+}
+
+// How many namesakes still count as "the article is known".
+//
+// Above this the roster is a list, not an answer. "Jorgensen" on a
+// Huddersfield board is eleven Danes and the one that matters is the one the
+// search for "Jorgensen Huddersfield Town" returns first — a fact the roster
+// does not hold. Handing eleven unranked articles to a five-candidate budget
+// is the exact bug hintedFirst was written to fix, so past this many we let
+// the search path do what it is good at.
+export const FEW = 5
+
+// The shortlist the name query may return before we stop caring. A surname
+// like "silva" is shared by hundreds; we only ever need to know whether the
+// count is none, some-but-not-male, few, or many.
+const SHORTLIST = 200
+
+/**
+ * Everyone on the roster who could be called this.
+ *
+ * Matched the same way the board matches: an exact name_norm, or a surname,
+ * then `matchesName` over the shortlist so a typo is forgiven exactly as far
+ * as it is forgiven on a chip. Nothing here fetches.
+ */
+export function rosterMatches(raw: string): RosterMatch[] {
+  const g = norm(raw)
+  if (!g) return []
+  const surname = surnameOf(g)
+  if (!surname) return []
+
+  // The prefilter has to be WIDER than the matcher, or the matcher never gets
+  // to forgive anything.
+  //
+  // An exact surname was the obvious query and it was wrong: `matchesName`
+  // accepts a transposition, so "Ibrahimovci" is a name the board would take,
+  // and an exact prefilter hands it no row to take it from. A guess that
+  // reaches this function and finds nothing is answered "nobody plays under
+  // that name" with no search at all — so a prefilter that is narrower than
+  // the matcher does not merely miss a row, it turns a real footballer away.
+  //
+  // So: everyone whose surname starts with the same letter and is within two
+  // characters of the same length, which the surname_norm index serves as a
+  // prefix scan, and then the matcher decides. That covers every typo the
+  // board forgives except one in the first letter — and that case falls
+  // through to `nobody`, which is the one hole here. It is narrow (the first
+  // letter is the one people get right) and it fails the way the system
+  // already failed before the roster existed: a red chip on a misspelling.
+  const rows = sqlite
+    .prepare(
+      `SELECT qid, name, wikipedia_url, sex, name_norm, surname_norm
+       FROM football_roster
+       WHERE wikipedia_url IS NOT NULL
+         AND surname_norm GLOB ?
+         AND length(surname_norm) BETWEEN ? AND ?
+       LIMIT ${SHORTLIST}`,
+    )
+    .all(
+      `${surname.slice(0, 1)}*`,
+      Math.max(1, surname.length - 2),
+      surname.length + 2,
+    ) as {
+      qid: string; name: string; wikipedia_url: string
+      sex: string | null; name_norm: string; surname_norm: string
+    }[]
+
+  const out: RosterMatch[] = []
+  for (const r of rows) {
+    // The roster stores a surname of its own, so the matcher is given the same
+    // two fields it gets for a board answer.
+    if (!matchesName(raw, r.name, r.surname_norm)) continue
+    out.push({
+      qid: r.qid,
+      name: r.name,
+      wikipedia_url: r.wikipedia_url,
+      sex: r.sex,
+      whole: r.name_norm === g,
+    })
+  }
+
+  // A person named exactly what was typed comes first, the way
+  // exactTitleFirst puts their article first further down.
+  out.sort((a, b) => Number(b.whole) - Number(a.whole))
+  return out
+}
+
+export type RosterVerdict =
+  /** The roster is empty or has never been imported: it gets no say. */
+  | { kind: 'no_roster' }
+  /** Nobody of that name plays football. No fetch is warranted. */
+  | { kind: 'nobody' }
+  /** People of that name exist; none of them a man. No fetch is warranted. */
+  | { kind: 'not_male'; names: string[] }
+  /** Few enough that the articles are known. Skip the search. */
+  | { kind: 'known'; urls: string[] }
+  /** Too many namesakes to order without the hint. Let the search run. */
+  | { kind: 'many'; n: number }
+
+/**
+ * What the roster has to say about a guess, before any network call.
+ *
+ * `no_roster` is the honest answer on a database where the import has not run,
+ * and it is what keeps every existing test passing untouched: with no rows,
+ * the gate abstains and the search path behaves exactly as it did.
+ */
+export function rosterVerdict(raw: string): RosterVerdict {
+  if (rosterSize() === 0) return { kind: 'no_roster' }
+
+  const all = rosterMatches(raw)
+  if (all.length === 0) return { kind: 'nobody' }
+
+  // Unstated sex is treated as eligible. Wikidata leaves P21 off a long tail
+  // of older players, and a missing field is not evidence about anybody — the
+  // article still gets read and isMensFootballer still has the last word.
+  const eligible = all.filter((m) => m.sex !== 'female')
+  if (eligible.length === 0) return { kind: 'not_male', names: all.map((m) => m.name) }
+
+  if (eligible.length <= FEW) return { kind: 'known', urls: eligible.map((m) => m.wikipedia_url) }
+  return { kind: 'many', n: eligible.length }
+}
+
+let sizeCache: { n: number; at: number } | null = null
+
+/**
+ * How many people the roster holds.
+ *
+ * Cached for a minute. This is asked on every unknown guess and the answer
+ * only changes when an import runs, which is a job somebody starts on purpose
+ * — but a COUNT over 200,000 rows inside a guess is exactly the kind of
+ * synchronous query that freezes a room, so it is not asked every time.
+ */
+export function rosterSize(): number {
+  const now = Date.now()
+  if (sizeCache && now - sizeCache.at < 60_000) return sizeCache.n
+  const n = (sqlite.prepare('SELECT COUNT(*) AS n FROM football_roster').get() as { n: number }).n
+  sizeCache = { n, at: now }
+  return n
+}
+
+/** For tests, which build a roster row by row and then ask about it. */
+export function forgetRosterSize(): void {
+  sizeCache = null
+}
+
+/** Is this article a man on the roster? Null when the roster has never heard of it. */
+export function rosterSexForArticle(url: string): string | null | undefined {
+  const row = sqlite
+    .prepare('SELECT sex FROM football_roster WHERE wikipedia_url = ? LIMIT 1')
+    .get(url) as { sex: string | null } | undefined
+  return row === undefined ? undefined : row.sex
+}

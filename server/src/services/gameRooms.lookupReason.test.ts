@@ -133,3 +133,24 @@ test('a search that names nobody is told apart from a search that fell over', as
   assert.equal(row.status, 'unresolved')
   assert.equal(row.reason, 'no_match', 'the search answered, and the answer was nobody')
 })
+
+test('a name no footballer has ever gone by says so', async () => {
+  // `no_match` used to cover this and "the search found nobody usable", which
+  // want different fixes: one is a name that was never a footballer's, the
+  // other is a real player the search could not reach.
+  const { forgetRosterSize } = await import('./rosterLookup.ts')
+  const { norm, surnameOf } = await import('./nameMatch.ts')
+  const n = norm('Harry Kane')
+  sqlite
+    .prepare(
+      `INSERT INTO football_roster (qid, name, name_norm, surname_norm, wikipedia_url, sex)
+       VALUES ('Q100', 'Harry Kane', ?, ?, 'https://en.wikipedia.org/wiki/Harry_Kane', 'male')`,
+    )
+    .run(n, surnameOf(n))
+  forgetRosterSize()
+
+  const { rosterVerdict } = await import('./rosterLookup.ts')
+  assert.equal(rosterVerdict('Qwertyuiop Asdfghjkl').kind, 'nobody')
+  // And the man himself is still somebody worth reading about.
+  assert.equal(rosterVerdict('Harry Kane').kind, 'known')
+})

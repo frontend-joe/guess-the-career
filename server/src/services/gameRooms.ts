@@ -24,6 +24,7 @@ import { parseAliases } from './general.ts'
 import { reduceEvents, type BoardState, type ReplayEvent, type TakenHint } from './boardReplay.ts'
 import { resolveOrCreateFootballer, careerMatchesHint, rejectArticle } from './playerImport.ts'
 import { WIKI_HEADERS } from './scraper.ts'
+import { rosterSexForArticle, rosterVerdict } from './rosterLookup.ts'
 import { moderateMessage } from './moderation.ts'
 
 // Private multiplayer rooms. See migrations 0087-0089 for the data model and
@@ -2350,6 +2351,20 @@ export async function isMensFootballer(wikipediaUrl: string): Promise<Footballer
   // nothing to come back for.
   if (!title) return 'no'
 
+  // The roster answers this without asking, for every article it holds, which
+  // is the question it was built for: Wikidata files the occupation and the
+  // sex, and the only reason this was ever a network call is that we did not
+  // hold them locally.
+  //
+  // Only a POSITIVE record decides it. A female row is a 'no' and a male row
+  // is a 'yes'; a row with the sex left off, or an article the roster has
+  // never heard of, falls through to the categories exactly as before. The
+  // roster is a shadow of the source, and where it is silent the source still
+  // speaks.
+  const known = rosterSexForArticle(wikipediaUrl)
+  if (known === 'female') return 'no'
+  if (known === 'male') return 'yes'
+
   const url =
     `https://en.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=categories` +
     `&cllimit=max&titles=${encodeURIComponent(title)}`
@@ -2571,7 +2586,18 @@ async function drainLearnQueue(): Promise<void> {
           // naming nobody, and the two used to be indistinguishable.
           reason = 'lookup_failed'
         }
-        if (id == null && reason == null) reason = 'no_match'
+        if (id == null && reason == null) {
+          // Why nobody was found, which the resolver answers in two quite
+          // different ways. "The roster has never heard of that name" is a
+          // fact about the name; "the search came back with nobody usable" is
+          // a fact about the search. Both used to be `no_match`, and a red
+          // chip that should have been green could not say which it was.
+          const said = rosterVerdict(next.raw)
+          reason =
+            said.kind === 'nobody' ? 'not_in_roster'
+            : said.kind === 'not_male' ? 'not_a_mens_footballer'
+            : 'no_match'
+        }
 
         // What the search found is not necessarily anybody who could be on a
         // Tenable board. Checked only for rows this scrape CREATED: somebody

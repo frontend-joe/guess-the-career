@@ -1,0 +1,18 @@
+-- Two more words the `reason` column can say, and no schema change to make.
+--
+-- `not_in_roster`: nobody on the shadow roster plays under that name, which
+-- is a fact about the NAME and is settled without a single fetch. It used to
+-- be indistinguishable from `no_match` — four Wikipedia searches that came
+-- back with nobody usable — and the two want different fixes: one is somebody
+-- shouting a name that was never a footballer's, the other is a real player
+-- the search could not find.
+--
+-- `not_a_mens_footballer` already existed, but only ever as the verdict on an
+-- article that had been imported and then deleted again. The roster can now
+-- reach it before anything is fetched, so the same word covers both routes to
+-- the same conclusion.
+--
+-- Documented here rather than enforced: `reason` is deliberately a free TEXT
+-- column, so that adding a word costs a migration like this one and never a
+-- rebuilt table. See 0135_review_reason.sql.
+SELECT 1;
