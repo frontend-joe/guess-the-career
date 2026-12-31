@@ -213,6 +213,10 @@ export async function applyScrapeResult(
       honors_copa_america: result.honors_copa_america,
       honors_ballon_dor: result.honors_ballon_dor,
       honors_world_player: result.honors_world_player,
+      honors_premier_league: result.honors_premier_league,
+      honors_bundesliga: result.honors_bundesliga,
+      honors_la_liga: result.honors_la_liga,
+      honors_serie_a: result.honors_serie_a,
       updated_at: sql`(datetime('now'))`,
     })
     .where(eq(footballers.id, id));
