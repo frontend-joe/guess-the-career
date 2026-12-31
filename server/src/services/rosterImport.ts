@@ -35,14 +35,19 @@ export interface RosterRow {
   nationality: string | null
 }
 
-function sliceQuery(year: number | null): string {
+export function sliceQuery(year: number | null, quarter?: number): string {
   // The year filter is on the date itself rather than on a precomputed range,
   // because Wikidata stores dates at varying precision and YEAR() is what
   // agrees with all of them.
+  // A quarter narrows the slice to three birth months, which is how a year
+  // too big to come back in one piece is asked for in four smaller pieces.
+  const months = quarter === undefined
+    ? ''
+    : ` FILTER(MONTH(?dob) > ${(quarter - 1) * 3} && MONTH(?dob) <= ${quarter * 3})`
   const yearClause =
     year === null
       ? `FILTER NOT EXISTS { ?p wdt:P569 ?anyDob }`
-      : `?p wdt:P569 ?dob . FILTER(YEAR(?dob) = ${year})`
+      : `?p wdt:P569 ?dob . FILTER(YEAR(?dob) = ${year})${months}`
   // The name comes from the label SERVICE, not from `rdfs:label` with a
   // lang() filter, and the difference is not cosmetic.
   //
@@ -103,6 +108,33 @@ export function titleNameFromUrl(url: string | null): string {
   return t.replace(/_/g, ' ').replace(/\s*\([^)]*\)\s*$/, '').trim()
 }
 
+/**
+ * How long a failed attempt waits, multiplied by the attempt number.
+ *
+ * Held in an object rather than a constant so the tests can turn it down.
+ * Three real backoffs is half a minute, and the tests that prove the retry
+ * ladder works would otherwise spend that on every run of the suite.
+ */
+/**
+ * A hyphen held open, on both sides of every roster comparison.
+ *
+ * `normalizeName` keeps hyphens, so "Aaron Wan-Bissaka" has the surname
+ * "wan-bissaka" and a guess of "Wan Bissaka" has the surname "bissaka": no
+ * prefilter hit, no matcher hit, and the gate answers "nobody plays under that
+ * name" about a Manchester United right-back. It was the single false refusal
+ * in a replay of 171 real resolved guesses.
+ *
+ * Flattening both the stored name and the guess makes all four spellings --
+ * hyphen or space, either side -- agree. It is deliberately local to the
+ * roster: the board's own matcher is shared with some thirty client copies
+ * and is not something to change from here.
+ */
+export function flattenName(s: string): string {
+  return s.replace(/[-\u2010-\u2015]/g, ' ')
+}
+
+export const RETRY_BACKOFF = { ms: 5000 }
+
 export const sleep = (ms: number): Promise<void> =>
   new Promise((r) => setTimeout(r, ms))
 
@@ -118,26 +150,37 @@ export const sleep = (ms: number): Promise<void> =>
 export async function fetchRosterSlice(
   year: number | null,
   attempt = 0,
+  quarter?: number,
 ): Promise<RosterRow[]> {
-  const url = `${SPARQL}?query=${encodeURIComponent(sliceQuery(year))}`
+  const label = `${year ?? 'no-dob'}${quarter ? ` Q${quarter}` : ''}`
+  const url = `${SPARQL}?query=${encodeURIComponent(sliceQuery(year, quarter))}`
   let res: Response
   try {
     res = await fetch(url, {
-      headers: { 'User-Agent': WIKI_USER_AGENT, Accept: 'application/sparql-results+json' },
-      signal: AbortSignal.timeout(120_000),
+      headers: {
+        'User-Agent': WIKI_USER_AGENT,
+        Accept: 'application/sparql-results+json',
+        // Uncompressed on purpose. The service answers a four-megabyte slice
+        // gzipped and chunked, and when that stream is disturbed the gunzip
+        // yields a PARTIAL body while the response still resolves -- which is
+        // why the corruption always landed mid-document rather than at the end
+        // of it. Plain bytes cannot half-decode.
+        'Accept-Encoding': 'identity',
+      },
+      signal: AbortSignal.timeout(180_000),
     })
   } catch {
     if (attempt < 3) {
-      await sleep(2000 * (attempt + 1))
-      return fetchRosterSlice(year, attempt + 1)
+      await sleep(RETRY_BACKOFF.ms * (attempt + 1))
+      return fetchRosterSlice(year, attempt + 1, quarter)
     }
-    throw new Error(`roster slice ${year ?? 'no-dob'} could not be fetched`)
+    throw new Error(`roster slice ${label} could not be fetched`)
   }
   if ((res.status === 429 || res.status === 503 || res.status >= 500) && attempt < 3) {
-    await sleep(2000 * (attempt + 1))
-    return fetchRosterSlice(year, attempt + 1)
+    await sleep(RETRY_BACKOFF.ms * (attempt + 1))
+    return fetchRosterSlice(year, attempt + 1, quarter)
   }
-  if (!res.ok) throw new Error(`roster slice ${year ?? 'no-dob'} answered ${res.status}`)
+  if (!res.ok) throw new Error(`roster slice ${label} answered ${res.status}`)
 
   // A truncated body is a 200. The query service hands back a cut-off answer
   // on the heaviest years under load -- the first full run lost twelve slices
@@ -149,12 +192,22 @@ export async function fetchRosterSlice(
     return parseRosterSlice(body)
   } catch (e) {
     if (attempt < 3) {
-      await sleep(2000 * (attempt + 1))
-      return fetchRosterSlice(year, attempt + 1)
+      await sleep(RETRY_BACKOFF.ms * (attempt + 1))
+      return fetchRosterSlice(year, attempt + 1, quarter)
     }
-    throw new Error(
-      `roster slice ${year ?? 'no-dob'} came back unreadable: ${(e as Error).message}`,
-    )
+    // Asking the same question again has stopped working, so ask a smaller
+    // one: a year that will not come back whole comes back in quarters, each
+    // a quarter of the bytes. Five slices of a full run died here with every
+    // retry spent, and all five were years heavy enough to be worth splitting.
+    if (year !== null && quarter === undefined) {
+      const out: RosterRow[] = []
+      for (const qtr of [1, 2, 3, 4]) {
+        out.push(...(await fetchRosterSlice(year, 0, qtr)))
+        await sleep(RETRY_BACKOFF.ms / 4)
+      }
+      return out
+    }
+    throw new Error(`roster slice ${label} came back unreadable: ${(e as Error).message}`)
   }
 }
 
@@ -221,10 +274,10 @@ export function saveRosterRows(rows: RosterRow[]): { written: number; skipped: n
   let skipped = 0
   const tx = sqlite.transaction((batch: RosterRow[]) => {
     for (const r of batch) {
-      const normalized = norm(r.name)
+      const normalized = norm(flattenName(r.name))
       // Empty when the title and the label agree, so the second index only
       // carries the rows that add something.
-      const titled = norm(titleNameFromUrl(r.wikipedia_url))
+      const titled = norm(flattenName(titleNameFromUrl(r.wikipedia_url)))
       const title = titled === normalized ? '' : titled
       try {
         stmt.run(

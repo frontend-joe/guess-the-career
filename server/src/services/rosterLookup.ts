@@ -1,5 +1,6 @@
 import { sqlite } from '../db/client.ts'
 import { matchesName, norm, surnameOf } from './nameMatch.ts'
+import { flattenName } from './rosterImport.ts'
 
 // Reading the shadow roster, which is the whole point of holding it: deciding
 // what a guess is before anything is fetched.
@@ -45,7 +46,9 @@ const SHORTLIST = 200
  * as it is forgiven on a chip. Nothing here fetches.
  */
 export function rosterMatches(raw: string): RosterMatch[] {
-  const g = norm(raw)
+  // Flattened, because the roster stores its names flattened. See flattenName.
+  const flat = flattenName(raw)
+  const g = norm(flat)
   if (!g) return []
   const surname = surnameOf(g)
   if (!surname) return []
@@ -124,9 +127,9 @@ export function rosterMatches(raw: string): RosterMatch[] {
   for (const r of rows) {
     // The roster stores a surname of its own, so the matcher is given the same
     // two fields it gets for a board answer.
-    const byLabel = matchesName(raw, r.name, r.surname_norm)
+    const byLabel = matchesName(flat, flattenName(r.name), r.surname_norm)
     const byTitle =
-      r.title_norm !== '' && matchesName(raw, r.title_norm, r.title_surname_norm)
+      r.title_norm !== '' && matchesName(flat, r.title_norm, r.title_surname_norm)
     if (!byLabel && !byTitle) continue
     out.push({
       qid: r.qid,

@@ -13,14 +13,16 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'roster-read-')), 'd
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
 const { rosterMatches, rosterVerdict, forgetRosterSize } = await import('./rosterLookup.ts')
-const { titleNameFromUrl } = await import('./rosterImport.ts')
+const { titleNameFromUrl, flattenName } = await import('./rosterImport.ts')
 const { norm, surnameOf } = await import('./nameMatch.ts')
 
 let q = 0
 function roster(label: string, slug = label.replace(/ /g, '_')): void {
-  const n = norm(label)
+  // Written exactly as saveRosterRows writes it, flattening included -- a
+  // helper that normalises differently from the importer tests nothing.
+  const n = norm(flattenName(label))
   const url = `https://en.wikipedia.org/wiki/${slug}`
-  const t = norm(titleNameFromUrl(url))
+  const t = norm(flattenName(titleNameFromUrl(url)))
   const title = t === n ? '' : t
   sqlite
     .prepare(
@@ -77,4 +79,18 @@ test('the two names are both live, and the bookkeeping in the title is not', () 
 test('a name nobody on the roster goes by is still nobody', () => {
   // The gate has to keep saying no, or it saves nothing.
   assert.equal(rosterVerdict('Barnaby Thistlewhistle').kind, 'nobody')
+})
+
+test('a hyphen is not a wall, whichever side writes it', () => {
+  // The one real player a replay of 171 resolved guesses would have refused:
+  // somebody typed "Wan Bissaka" without the hyphen, normalizeName keeps
+  // hyphens, and so the surname "bissaka" matched nothing against a stored
+  // "wan-bissaka". A red chip for a Manchester United right-back.
+  roster('Aaron Wan-Bissaka')
+  roster('Trent Alexander-Arnold')
+  for (const guess of ['Wan Bissaka', 'Wan-Bissaka', 'Aaron Wan Bissaka', 'wan bissaka']) {
+    assert.equal(rosterVerdict(guess).kind, 'known', `${guess} should find him`)
+  }
+  assert.equal(rosterVerdict('Alexander Arnold').kind, 'known')
+  assert.equal(rosterVerdict('Alexander-Arnold').kind, 'known')
 })

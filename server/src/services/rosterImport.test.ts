@@ -14,8 +14,12 @@ process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), 'roster-test-')), 'd
 
 const { runMigrations, sqlite } = await import('../db/client.ts')
 runMigrations()
-const { parseRosterSlice, saveRosterRows, rosterSlices, rosterCount, fetchRosterSlice } =
+const { parseRosterSlice, saveRosterRows, rosterSlices, rosterCount, fetchRosterSlice, RETRY_BACKOFF } =
   await import('./rosterImport.ts')
+
+// The real ladder waits 5s, 10s then 15s. Proving it climbs does not require
+// living through it.
+RETRY_BACKOFF.ms = 2
 
 const MALE = 'http://www.wikidata.org/entity/Q6581097'
 const FEMALE = 'http://www.wikidata.org/entity/Q6581072'
@@ -181,6 +185,59 @@ test('a slice cut off mid-answer is asked for again, not counted as empty', asyn
     const rows = await fetchRosterSlice(1980)
     assert.equal(calls, 2, 'the truncated answer should have been asked for again')
     assert.deepEqual(rows.map((r) => r.name), ['Steven Gerrard'])
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('a year that will not come back whole comes back in quarters', async () => {
+  // Five slices of a full run spent every retry and still died. Asking the
+  // same question a fifth time is not a plan; asking a smaller one is.
+  const person = (q: string, name: string) => ({
+    p: { value: `http://www.wikidata.org/entity/${q}` },
+    pLabel: { value: name },
+    article: { value: `https://en.wikipedia.org/wiki/${name.replace(/ /g, '_')}` },
+    sex: { value: 'http://www.wikidata.org/entity/Q6581097' },
+  })
+  const whole = JSON.stringify({ results: { bindings: [person('Q1', 'Whole Year')] } })
+  let wholeCalls = 0
+  const quarters: number[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (input: unknown) => {
+    const url = decodeURIComponent(String(input))
+    const m = /MONTH\(\?dob\) > (\d+)/.exec(url)
+    if (!m) {
+      // Every whole-year attempt comes back cut off, every time.
+      wholeCalls++
+      return new Response(whole.slice(0, whole.length - 30), { status: 200 })
+    }
+    const qtr = Number(m[1]) / 3 + 1
+    quarters.push(qtr)
+    return new Response(
+      JSON.stringify({ results: { bindings: [person(`Q10${qtr}`, `Player Q${qtr}`)] } }),
+      { status: 200 },
+    )
+  }) as typeof fetch
+  try {
+    const rows = await fetchRosterSlice(1977)
+    assert.equal(wholeCalls, 4, 'the whole year should be tried four times before splitting')
+    assert.deepEqual(quarters, [1, 2, 3, 4], 'then every quarter of it, in order')
+    assert.deepEqual(rows.map((r) => r.name), ['Player Q1', 'Player Q2', 'Player Q3', 'Player Q4'])
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+test('a quarter that will not come back either gives up rather than dividing forever', async () => {
+  // The split is one deep on purpose. A quarter that cannot be read is a
+  // failure to report, not a reason to start asking for months.
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response('{"results": {"bind', { status: 200 })) as typeof fetch
+  try {
+    await assert.rejects(
+      () => fetchRosterSlice(1977),
+      /roster slice 1977 Q1 came back unreadable/,
+    )
   } finally {
     globalThis.fetch = realFetch
   }
