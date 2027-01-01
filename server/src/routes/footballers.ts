@@ -472,7 +472,21 @@ footballersRouter.get('/lookups', (c) => {
       LIMIT ?`,
   ).all(...(q ? [`%${q}%`, limit] : [limit]))
 
-  return c.json({ reviews, rejections })
+  // What the roster had to say, which is now the first thing that happens to
+  // an unknown name and so the first thing to check when a chip looks wrong.
+  // A count of zero means the import has never run and the gate is abstaining
+  // on every guess -- which looks, from the chips alone, exactly like a gate
+  // that is working.
+  const roster = sqlite.prepare(
+    `SELECT COUNT(*) AS people,
+            SUM(CASE WHEN sex = 'male' THEN 1 ELSE 0 END) AS male,
+            SUM(CASE WHEN sex = 'female' THEN 1 ELSE 0 END) AS female,
+            MIN(refreshed_at) AS oldest,
+            MAX(refreshed_at) AS newest
+       FROM football_roster`,
+  ).get() as Record<string, unknown>
+
+  return c.json({ reviews, rejections, roster })
 })
 
 // GET /api/footballers/duplicates — returns groups of players sharing the same name (case-insensitive)
