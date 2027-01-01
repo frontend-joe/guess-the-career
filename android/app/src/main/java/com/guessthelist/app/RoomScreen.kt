@@ -1147,6 +1147,13 @@ private fun placing(model: RoomViewModel, guess: ReplayGuess): String {
 private fun stat(model: RoomViewModel, value: Double, unit: String?): String? {
     if (unit == "shirt") return null
     if (unit == "fee") return money(value)
+    // No unit and a zero is badgeText's signal that the round has no
+    // per-player number at all — a Ballon d'Or ranking is a ranking, and every
+    // row on it carries a nought. The board obeys this by drawing no badge,
+    // and the chip has to obey it too or it composes that nought with the
+    // round's metric: "18th (0 goals)" under rows that show no goals, on a
+    // board that never counted any.
+    if (unit.isNullOrEmpty() && value == 0.0) return null
     // `unit` is only set for the odd metrics. On an ordinary round the metric
     // IS the unit — and "none" is the marker an authored round carries, not a
     // word to print.
