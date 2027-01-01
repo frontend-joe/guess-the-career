@@ -119,6 +119,13 @@ export interface TakenHint {
   /// down after them. Null on an authored answer, which has no footballer,
   /// and on a clue taken before the event carried one.
   footballerId: number | null
+  /**
+   * Their player has since been named, so the clue has nothing left to point
+   * at and no board should draw it on a row. It stays in the fold because it
+   * still happened: the recording replays it, and the host may still have its
+   * card open with Reveal buttons on it.
+   */
+  spent?: boolean
   tMs: number
 }
 
@@ -602,6 +609,29 @@ export function reduceEvents(
       : (a, b) => a.tMs - b.tMs || a.rank - b.rank,
   )
   state.hints.sort((a, b) => a.rank - b.rank)
+
+  // A clue outlives its usefulness the moment its player is named, and until
+  // now it outlived it on screen too: six answers up, and a clue still on the
+  // board pointing at the man in row six. The host reads it as a clue still to
+  // be spent and the room reads it as a seventh player to find.
+  //
+  // Marked rather than dropped, and that distinction is the whole of it. The
+  // clue still happened: the recording has to replay it, and the host may
+  // still be holding the open card it came on, with Reveal buttons that have
+  // to go on working -- see takeInitials, which finds it by row. What changes
+  // is only whether a board draws a clue on that row.
+  //
+  // The event carries WHO it was about, so this is a question the fold can
+  // answer. A clue with no footballer behind it -- an authored round, a log
+  // from before the id was written -- is never spent, because nothing here
+  // knows enough to say so.
+  const named = new Set(
+    state.revealed.map((a) => a.footballerId).filter((id): id is number => id != null),
+  )
+  for (const h of state.hints) {
+    h.spent = h.footballerId != null && named.has(h.footballerId)
+  }
+
   // One pass at the end rather than a call at each of the three places a
   // reveal is built. The flag is a reading of the display string and nothing
   // more, so it cannot disagree with the badge beside it.

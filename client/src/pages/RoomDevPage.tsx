@@ -541,7 +541,9 @@ export function RoomDevPage() {
                 const found = round.board.ordered
                   ? round.board.revealed.find((r) => r.rank === rank)
                   : round.board.revealed[rank - 1]
-                const hint = round.board.hints.find((h) => h.rank === rank)
+                // A clue whose player has been named points at somebody
+                // already on the board, so this row no longer has one.
+                const hint = round.board.hints.find((h) => h.rank === rank && !h.spent)
                 return (
                   <li
                     key={rank}

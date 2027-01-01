@@ -117,6 +117,8 @@ data class TakenHint(
      *  than only the host's. Defaulted so a phone on an older build than the
      *  server still decodes a board, and empty on a clue that arrived whole. */
     val hidden: List<String> = emptyList(),
+    /** Their player has since been named, so the board stops drawing it. */
+    val spent: Boolean = false,
     val tMs: Int = 0,
 ) {
     fun display(key: String): String? {

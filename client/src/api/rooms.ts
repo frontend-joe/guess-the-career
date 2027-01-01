@@ -43,6 +43,8 @@ export interface ReplayGuess {
 export interface TakenHint {
   rank: number
   clue: Record<string, string | number | null> | null
+  /** Their player has since been named, so the board stops drawing it. */
+  spent?: boolean
   tMs: number
 }
 

@@ -53,7 +53,7 @@ test('a clue appears when it was taken, not from the start', () => {
 test('a hint with no clue recorded does not break the fold', () => {
   const out = reduceEvents([LOG[0], ev(2, 100, 'hint', { rank: 3, clue: null })])
   assert.deepEqual(out.hints, [
-    { rank: 3, clue: null, initials: null, hidden: [], footballerId: null, tMs: 100 },
+    { rank: 3, clue: null, initials: null, hidden: [], footballerId: null, spent: false, tMs: 100 },
   ])
 })
 
@@ -385,4 +385,53 @@ test('an ordinary round still has no badge to read', () => {
     ev(3, 2000, 'near_miss', { name: 'Craig Moore', rank: 13, value: 31, neared: ['Nobody'] }),
   ])
   assert.equal(s.guesses.find((g) => g.raw === 'Zanetti')?.display, null)
+})
+
+// An unordered board — "name any ten Stoke players who won the Champions
+// League" — fills from both ends: answers from the top as they are found,
+// clues from the bottom as they are taken. What happens where they meet is
+// what these two cover, and a live game found both of them.
+const UNORDERED: ReplayEvent[] = [
+  ev(1, 0, 'round_start', { title: 'Stoke City players who have won the Champions League', target: 10, ordered: false, metric: 'apps', impliedClues: [] }),
+  // Two clues, taken bottom-up: row 10 first, then row 9.
+  ev(2, 1000, 'hint', { rank: 10, clue: { nationality: 'England' }, keys: ['nationality', 'position'], footballerId: 501 }, 7),
+  ev(3, 2000, 'hint', { rank: 9, clue: { nationality: 'Spain' }, keys: ['nationality'], footballerId: 502 }, 7),
+  // Then the room names the man the first clue was about.
+  ev(4, 3000, 'guess', { raw: 'Shilton', verdict: 'hit', matchedRank: 4 }, 7),
+  ev(5, 3000, 'reveal', { rank: 4, name: 'Peter Shilton', value: 1, unit: null, footballerId: 501 }, 7),
+]
+
+test('a clue whose player has been named is spent', () => {
+  // It was still sitting there pointing at a man already in row one: the host
+  // reads it as a clue still to spend, the room reads it as another player to
+  // find. Marked rather than dropped, because the clue still happened -- the
+  // recording replays it and the host may still have its card open.
+  const before = reduceEvents(UNORDERED, 2999)
+  assert.deepEqual(before.hints.map((h) => [h.footballerId, h.spent]), [[502, false], [501, false]])
+
+  const after = reduceEvents(UNORDERED)
+  assert.deepEqual(after.hints.map((h) => [h.footballerId, h.spent]), [[502, false], [501, true]])
+})
+
+test('a clue nobody can attribute is never spent', () => {
+  // An authored round has no footballer behind an answer, and a log from
+  // before the id was written carries none either. Guessing cannot spend a
+  // clue the fold cannot tie to anybody.
+  const anon: ReplayEvent[] = [
+    ev(1, 0, 'round_start', { title: 'Anything', target: 10, ordered: false, metric: '', impliedClues: [] }),
+    ev(2, 1000, 'hint', { rank: 10, clue: { nationality: 'England' }, keys: [] }, 7),
+    ev(3, 2000, 'reveal', { rank: 4, name: 'Peter Shilton', value: 1, unit: null, footballerId: 501 }, 7),
+  ]
+  assert.deepEqual(reduceEvents(anon).hints.map((h) => h.spent), [false])
+})
+
+test('a clue keeps its row when the board fills underneath it', () => {
+  // Clues are put on the bottom row precisely so the finds never reach them,
+  // so nothing here moves -- spending one changes what is drawn, never where.
+  const ordered: ReplayEvent[] = [
+    ev(1, 0, 'round_start', { title: 'Z surnames', target: 10, ordered: true, metric: 'apps', impliedClues: [] }),
+    ev(2, 1000, 'hint', { rank: 8, clue: { nationality: 'Italy' }, keys: ['nationality'], footballerId: 601 }, 7),
+    ev(3, 2000, 'reveal', { rank: 1, name: 'Javier Zanetti', value: 615, unit: null, footballerId: 602 }, 7),
+  ]
+  assert.deepEqual(reduceEvents(ordered).hints.map((h) => h.rank), [8])
 })

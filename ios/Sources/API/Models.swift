@@ -140,6 +140,10 @@ struct TakenHint: Codable, Equatable {
     /// than only the host's. Optional so a phone on an older build than the
     /// server still decodes a board, and empty on a clue that arrived whole.
     let hidden: [String]?
+    /// Their player has since been named, so the clue has nothing left to
+    /// point at and the board stops drawing it. Optional so a phone on an
+    /// older build than the server still decodes a board; absent means no.
+    let spent: Bool?
     let tMs: Int
 }
 

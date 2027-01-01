@@ -101,7 +101,7 @@ struct BoardView: View {
     /// Drives the wave. Counts up forever; each row works out its own moment
     /// from it, so there is one timer for the board rather than ten.
     @State private var wave: Int = 0
-    /// Clue ranks this screen has already opened by itself. A clue taken
+    /// When each clue this screen has already accounted for was taken. A clue taken
     /// anywhere in the room opens here too, but only once, and never for the
     /// ones that were already on the board when this screen appeared —
     /// joining a round mid-way should not fire four sheets at you.
@@ -143,12 +143,21 @@ struct BoardView: View {
                 //
                 // The bookkeeping still runs for everyone, so a guest who
                 // opens a clue later is not told it is new.
-                .onAppear { announced = Set(round.board.hints.map(\.rank)) }
-                .onChange(of: round.board.hints.map(\.rank)) { _, ranks in
-                    let fresh = ranks.filter { !announced.contains($0) }
-                    announced.formUnion(ranks)
-                    if store.isHost, let newest = fresh.max() {
-                        showingClue = .clue(rank: newest)
+                //
+                // Counted by WHEN the clue was taken, not which row it is on.
+                // A row is not a clue's identity on an unordered board: the
+                // answers fill from the top and the clues are re-seated above
+                // them, so naming a player moves every clue left on the board
+                // down a row. Watching ranks, that reads as a clue nobody
+                // took, and the host's screen threw a sheet over the board on
+                // somebody else's correct guess.
+                .onAppear { announced = Set(round.board.hints.map(\.tMs)) }
+                .onChange(of: round.board.hints.map(\.tMs)) { _, taken in
+                    let fresh = taken.filter { !announced.contains($0) }
+                    announced.formUnion(taken)
+                    if store.isHost, let newest = fresh.max(),
+                       let hint = round.board.hints.first(where: { $0.tMs == newest }) {
+                        showingClue = .clue(rank: hint.rank)
                     }
                 }
                 .sheet(item: $showingClue) { sheet in
@@ -229,7 +238,9 @@ struct BoardView: View {
             // order of shirt number.
             showsRank: round.board.ordered,
             answer: answer(slot: rank, round: round),
-            hasClue: round.board.hints.contains { $0.rank == rank },
+            // A clue whose player has been named is not a clue this row has
+            // any more -- it points at somebody already on the board.
+            hasClue: round.board.hints.contains { $0.rank == rank && $0.spent != true },
             // Only football rounds have anything behind a blank slot. An
             // authored round's answers are a list somebody typed, with no
             // career to hint at, so offering a clue there opens an empty card.

@@ -140,7 +140,9 @@ fun BoardSection(model: RoomViewModel) {
             } else {
                 inOrder.getOrNull(rank - 1)
             }
-            val hasClue = round.board.hints.any { it.rank == rank }
+            // A clue whose player has been named is not a clue this row has
+            // any more -- it points at somebody already on the board.
+            val hasClue = round.board.hints.any { it.rank == rank && !it.spent }
             val answered = slotAnswer != null
             PyramidRow(
                 rank = rank,
@@ -201,15 +203,26 @@ fun BoardSection(model: RoomViewModel) {
     //
     // The bookkeeping still runs for everyone, so a guest who opens a clue
     // later is not told it is new.
-    val hintRanks = round.board.hints.map { it.rank }
-    LaunchedEffect(hintRanks) {
+    //
+    // Counted by WHEN the clue was taken, not which row it is on. A row is not
+    // a clue's identity on an unordered board: the answers fill from the top
+    // and the clues are re-seated above them, so naming a player moves every
+    // clue left on the board down a row. Watching ranks, that reads as a clue
+    // nobody took, and the host's screen threw a dialog over the board on
+    // somebody else's correct guess.
+    val hintTimes = round.board.hints.map { it.tMs }
+    LaunchedEffect(hintTimes) {
         val seen = announced
         if (seen == null) {
-            announced = hintRanks.toSet()
+            announced = hintTimes.toSet()
         } else {
-            val fresh = hintRanks.filterNot { seen.contains(it) }
-            announced = seen + hintRanks
-            if (model.isHost) fresh.maxOrNull()?.let { showingClue = it }
+            val fresh = hintTimes.filterNot { seen.contains(it) }
+            announced = seen + hintTimes
+            if (model.isHost) {
+                fresh.maxOrNull()
+                    ?.let { t -> round.board.hints.firstOrNull { it.tMs == t } }
+                    ?.let { showingClue = it.rank }
+            }
         }
     }
 
