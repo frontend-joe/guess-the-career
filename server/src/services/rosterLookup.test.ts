@@ -94,3 +94,37 @@ test('a hyphen is not a wall, whichever side writes it', () => {
   assert.equal(rosterVerdict('Alexander Arnold').kind, 'known')
   assert.equal(rosterVerdict('Alexander-Arnold').kind, 'known')
 })
+
+test('a crowd of near-misses is not a crowd of namesakes', () => {
+  // The bug a live game found: "Balls" is nobody's surname, but a five-letter
+  // word sits within a letter of a great many real ones, so the matcher
+  // forgave its way to dozens of people -- and dozens read as "a common
+  // surname, let the hinted search rank it". The guess span the spinner the
+  // roster was built to stop.
+  for (const n of ['Baills', 'Balas', 'Balis', 'Ballas', 'Bails', 'Balla', 'Ballis', 'Balus']) {
+    roster(`Pascal ${n}`)
+  }
+  assert.equal(rosterVerdict('Balls').kind, 'nobody')
+
+  // One person really spelled that way answers it outright: the exact query
+  // short-circuits the crowd, and a known article needs no search at all.
+  roster('Ada Balls')
+  assert.equal(rosterVerdict('Balls').kind, 'known')
+
+  // And a surname that really is common stays the search's job, because
+  // ordering namesakes is the one thing the roster cannot do -- the refusal
+  // above must not generalise to "lots of people" but only to "lots of
+  // people, none of them named this".
+  for (const f of ['Bo', 'Cy', 'Di', 'Ed', 'Jo', 'Mo']) roster(`${f} Balls`)
+  assert.equal(rosterVerdict('Balls').kind, 'many')
+})
+
+test('a name somebody stopped typing keeps its search', () => {
+  // "Dalo" is nobody's surname and reaches a crowd exactly as "Balls" does.
+  // The difference is that it is the FRONT of a real one, which is how people
+  // type a name they half-remember, and the search does resolve it.
+  for (const n of ['Dalot', 'Dalov', 'Daloz', 'Dalop', 'Dalok', 'Dalom', 'Dalor']) {
+    roster(`Diogo ${n}`)
+  }
+  assert.notEqual(rosterVerdict('Dalo').kind, 'nobody')
+})

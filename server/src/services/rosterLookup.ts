@@ -21,6 +21,15 @@ export interface RosterMatch {
   sex: string | null
   /** The guess was their whole name, not just their surname. */
   whole: boolean
+  /**
+   * Their surname is spelled exactly as it was typed.
+   *
+   * False means they were reached only by the matcher forgiving a
+   * difference -- they are who the guess MIGHT have meant, not someone who
+   * goes by it. See rosterVerdict, where a crowd of those means the opposite
+   * of a crowd of real namesakes.
+   */
+  exact: boolean
 }
 
 // How many namesakes still count as "the article is known".
@@ -104,6 +113,7 @@ export function rosterMatches(raw: string): RosterMatch[] {
     title_norm: string; title_surname_norm: string
   }
   let rows = sqlite.prepare(EXACT).all(surname, surname, g, g) as Row[]
+  const exact = rows.length > 0
   if (rows.length === 0) {
     // One hole remains and it is deliberate: a typo in the FIRST letter of the
     // surname falls through to "nobody". It is narrow — the first letter is
@@ -137,6 +147,7 @@ export function rosterMatches(raw: string): RosterMatch[] {
       wikipedia_url: r.wikipedia_url,
       sex: r.sex,
       whole: r.name_norm === g || r.title_norm === g,
+      exact,
     })
   }
 
@@ -178,6 +189,32 @@ export function rosterVerdict(raw: string): RosterVerdict {
   if (eligible.length === 0) return { kind: 'not_male', names: all.map((m) => m.name) }
 
   if (eligible.length <= FEW) return { kind: 'known', urls: eligible.map((m) => m.wikipedia_url) }
+
+  // A crowd of near-misses is not a crowd of namesakes.
+  //
+  // "Balls" reached forty-seven people and is the name of none of them:
+  // Baills, Balas, Bališ, every one of them pulled in by the matcher
+  // forgiving a letter, because a five-letter word has a great many real
+  // surnames within a letter of it. Read as 'many' that came back "common
+  // surname, let the hinted search rank it" -- and the guess span the
+  // spinner it was supposed to have stopped spinning.
+  //
+  // The tell is that the exact-surname query found nobody at all. A genuine
+  // misspelling has a handful of neighbours and is answered 'known' above; it
+  // is nonsense that has dozens, because nonsense sits in the middle of the
+  // space of real names rather than next to one point in it. So past FEW with
+  // nothing spelled as typed, nobody plays under that name.
+  // Except a name somebody stopped typing. "Dalo" is nobody's surname and
+  // reaches a crowd the same way "Balls" does, but it is the FRONT of Diogo
+  // Dalot's -- which is how people type a name they half-remember, and the
+  // search does resolve it. A truncation is cheap to tell from a collision,
+  // so it keeps its search.
+  const typed = surnameOf(norm(flattenName(raw)))
+  const truncation =
+    typed.length >= 3
+    && eligible.some((m) => surnameOf(norm(flattenName(m.name))).startsWith(typed))
+  if (!eligible.some((m) => m.exact) && !truncation) return { kind: 'nobody' }
+
   return { kind: 'many', n: eligible.length }
 }
 
