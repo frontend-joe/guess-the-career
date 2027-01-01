@@ -1,3 +1,4 @@
+import { watchRosterFreshness } from './services/rosterRefresh.ts'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -217,6 +218,9 @@ process.on('unhandledRejection', (reason) => {
 process.on('uncaughtException', (err) => {
   console.error('[fatal-guard] uncaught exception:', err)
 })
+
+// The roster goes stale every time a transfer window shuts. See rosterRefresh.
+watchRosterFreshness()
 
 const port = parseInt(process.env.PORT ?? '3001')
 console.log(`Server running on http://localhost:${port}`)

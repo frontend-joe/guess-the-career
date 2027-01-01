@@ -306,3 +306,43 @@ export function rosterSlices(now = new Date()): (number | null)[] {
 export function rosterCount(): number {
   return (sqlite.prepare('SELECT COUNT(*) AS n FROM football_roster').get() as { n: number }).n
 }
+
+/**
+ * The refresh date the roster should have been rebuilt since.
+ *
+ * Twice a year, just after each transfer window shuts: 1 September for the
+ * summer and 1 February for January. A window closing is the moment the
+ * set of people somebody might shout at a board actually changes, so it is
+ * the moment the roster is wrong in a way a player would notice -- a deadline
+ * signing is exactly the name that gets guessed the following week.
+ *
+ * Once a year would have left a January arrival carrying a wrong red chip
+ * until the next summer. Two checks cut that to weeks.
+ */
+export function lastRefreshDue(now = new Date()): string {
+  const y = now.getUTCFullYear()
+  const m = now.getUTCMonth()
+  // September has passed this year; otherwise February has; otherwise we are
+  // in January and the last window to close was last September.
+  if (m >= 8) return `${y}-09-01`
+  if (m >= 1) return `${y}-02-01`
+  return `${y - 1}-09-01`
+}
+
+/**
+ * Is the roster older than the window-close it should have been rebuilt since?
+ *
+ * Asked of the OLDEST row, not the newest. A run that died halfway leaves
+ * recent rows beside stale ones, and the newest would call that fresh; the
+ * oldest calls it what it is, so an interrupted refresh is retried rather
+ * than counted as done. An empty roster is not stale — it has never been
+ * imported at all, which is a different thing and the gate already abstains
+ * on it.
+ */
+export function rosterIsStale(now = new Date()): boolean {
+  const row = sqlite
+    .prepare('SELECT MIN(refreshed_at) AS oldest FROM football_roster')
+    .get() as { oldest: string | null }
+  if (!row.oldest) return false
+  return row.oldest < lastRefreshDue(now)
+}
