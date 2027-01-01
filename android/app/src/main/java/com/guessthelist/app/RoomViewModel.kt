@@ -99,29 +99,24 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     val videoEnabled: Boolean get() = state?.video ?: true
 
     /**
-     * Whether the state broadcast can actually reach this phone right now.
-     *
-     * Not the same question as [videoEnabled], and conflating the two is what
-     * made a room feel broken. The broadcast rides LiveKit's data channel, so
-     * it needs a CONNECTION, not a room that permits one -- a phone that never
-     * dialled in, dropped, or is still reconnecting has none, and then
-     * received nothing at all while polling on the ten-second backstop that
-     * only exists because something else is pushing.
-     */
-    val broadcastsLive: Boolean
-        get() = videoEnabled && room?.state == Room.State.CONNECTED
-
-    /**
      * Whether to ask the server to hold the poll open until something
-     * happens.
+     * happens. Always, now.
      *
-     * Exactly when polling is the transport -- every room without a live data
-     * channel. A held request makes that transport as immediate as the
-     * channel was and quieter than the poll it replaces: one answer per thing
-     * that actually happens, rather than a 7.9KB snapshot every 1.5 seconds
-     * saying nothing has.
+     * This used to be "only when the LiveKit data channel is down", on the
+     * reasoning that a live channel already pushes every change and polling is
+     * then just a backstop. The reasoning is sound and the conclusion was
+     * still wrong, because it makes the channel a single point of failure: one
+     * dropped broadcast and the room goes quiet for the whole ten-second
+     * backstop, which in a party game reads as the app being broken.
+     *
+     * A held request is not a second transport competing with the channel, it
+     * is the same answer arriving by another road. It costs less than the poll
+     * it replaces -- nothing at all while nothing happens, instead of a 7.9KB
+     * snapshot every ten seconds saying so -- and it returns the instant the
+     * room's version moves. Whichever road gets there first wins; the loser's
+     * copy lands on state it already agrees with.
      */
-    val holdsRequests: Boolean get() = !broadcastsLive
+    val holdsRequests: Boolean get() = true
 
     /** Who a participant id belongs to, for the things that name a player
      *  rather than draw their tile — the guess feed, and the recording after
@@ -353,32 +348,20 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The backstop. If a broadcast is lost the game still advances, late. */
+    /** The transport. Every change reaches the phone either by the LiveKit
+     *  data channel or by a held request returning, whichever is first, so
+     *  neither one going quiet takes the room with it. */
     private fun startPolling() {
         poller?.cancel()
         poller = viewModelScope.launch {
             while (true) {
                 refresh(holding = holdsRequests)
-                // Ten seconds is a BACKSTOP, and only while something else is
-                // pushing: the state broadcast rides LiveKit's data channel,
-                // and a room created without video has no connection to carry
-                // it. Polling is the whole transport there, so a ten-second
-                // loop would mean somebody else's guess taking up to ten
-                // seconds to appear — in a party game, indistinguishable from
-                // the app being broken.
-                //
-                // Cheap enough to do properly: one small JSON snapshot for one
-                // room of at most four players, rebuilt from SQLite either way.
-                // Ten seconds only while the data channel is genuinely up.
-                // See broadcastsLive: anything else and polling is once again
-                // the whole transport.
-                //
                 // A held request has already waited -- it came back because
                 // something happened, or because the hold ran out -- so going
                 // straight round again is not a busy loop, it is the next
                 // hold. The short delay only stops a server that answers
                 // instantly (an older build, an error) spinning this hot.
-                delay(if (broadcastsLive) 10_000 else if (holdsRequests) 150 else 1_500)
+                delay(150)
             }
         }
     }
