@@ -98,6 +98,19 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
      *  what every room used to be. */
     val videoEnabled: Boolean get() = state?.video ?: true
 
+    /**
+     * Whether the state broadcast can actually reach this phone right now.
+     *
+     * Not the same question as [videoEnabled], and conflating the two is what
+     * made a room feel broken. The broadcast rides LiveKit's data channel, so
+     * it needs a CONNECTION, not a room that permits one -- a phone that never
+     * dialled in, dropped, or is still reconnecting has none, and then
+     * received nothing at all while polling on the ten-second backstop that
+     * only exists because something else is pushing.
+     */
+    val broadcastsLive: Boolean
+        get() = videoEnabled && room?.state == Room.State.CONNECTED
+
     /** Who a participant id belongs to, for the things that name a player
      *  rather than draw their tile — the guess feed, and the recording after
      *  it. "You" for your own, because a feed of your own name reads oddly
@@ -334,7 +347,10 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 //
                 // Cheap enough to do properly: one small JSON snapshot for one
                 // room of at most four players, rebuilt from SQLite either way.
-                delay(if (videoEnabled) 10_000 else 1_500)
+                // Ten seconds only while the data channel is genuinely up.
+                // See broadcastsLive: anything else and polling is once again
+                // the whole transport.
+                delay(if (broadcastsLive) 10_000 else 1_500)
             }
         }
     }

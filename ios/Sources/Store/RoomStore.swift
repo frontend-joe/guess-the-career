@@ -131,6 +131,22 @@ final class RoomStore {
     /// Defaults to true for a room described by a server older than the flag.
     var videoEnabled: Bool { state?.video ?? true }
 
+    /// Whether the state broadcast can actually reach this phone right now.
+    ///
+    /// Not the same question as `videoEnabled`, and conflating the two is
+    /// what made a room feel broken. The broadcast rides LiveKit's data
+    /// channel, so it needs a CONNECTION, not a room that permits one -- and
+    /// a phone that never dialled in, dropped, or is still reconnecting has
+    /// none. It then received nothing at all while polling on the ten-second
+    /// backstop that only exists because something else is pushing.
+    ///
+    /// Every chip, every board change and everybody else's guesses arrived up
+    /// to ten seconds late, which in a party game reads as the app being
+    /// broken rather than slow.
+    var broadcastsLive: Bool {
+        videoEnabled && room?.connectionState == .connected
+    }
+
     /// A code pulled out of an invite link and not yet used. The lobby reads
     /// it, so a link lands you on "type your name" rather than joining under
     /// whatever name happened to be in the field.
@@ -531,7 +547,10 @@ final class RoomStore {
                 // Cheap enough to do properly: one small JSON snapshot for
                 // one room of at most four players, and the server rebuilds
                 // it from SQLite either way.
-                let quiet = self?.videoEnabled ?? true
+                // Ten seconds only while the data channel is genuinely up.
+                // See broadcastsLive: anything else and polling is once again
+                // the whole transport.
+                let quiet = self?.broadcastsLive ?? false
                 try? await Task.sleep(for: .seconds(quiet ? 10 : 1.5))
             }
         }
