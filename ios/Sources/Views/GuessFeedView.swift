@@ -337,7 +337,10 @@ struct GuessFeedView: View {
         // Red lands instantly and a few seconds later the same name can turn
         // out to be eleventh — both states honest, the sequence a bug.
         let waiting = guess.checking == true
-        let colour = waiting ? Self.waitingColour : verdictColour(guess.verdict)
+        // Grey for the same reason, without the spinner: nobody is looking
+        // any more, and our records still cannot say he is wrong.
+        let unsure = !waiting && guess.verdict == "miss" && guess.unconfirmed == true
+        let colour = waiting || unsure ? Self.waitingColour : verdictColour(guess.verdict)
         let name = store.displayName(ofParticipant: guess.byParticipantId)
 
         return HStack(spacing: 5) {
@@ -358,6 +361,11 @@ struct GuessFeedView: View {
                     .controlSize(.mini)
                     .tint(colour)
             }
+            if unsure {
+                Image(systemName: "questionmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(colour)
+            }
         }
         .lineLimit(1)
         .padding(.horizontal, 11)
@@ -376,7 +384,7 @@ struct GuessFeedView: View {
             [
                 name,
                 guess.raw,
-                waiting ? "looking them up" : guess.verdict,
+                waiting ? "looking them up" : unsure ? "can't confirm" : guess.verdict,
                 guess.verdict == "near" ? placing(guess) : nil,
             ]
                 .compactMap { $0 }

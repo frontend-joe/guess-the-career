@@ -25,7 +25,22 @@ export function isEnglishClub(club: string): boolean {
        LIMIT 1`,
     )
     .get(club, ...ENGLISH_ONLY_DIVISIONS);
-  return row !== undefined;
+  if (row === undefined) return false;
+
+  // Scotland has a Championship, a League One and a League Two of its own, and
+  // one row that forgot to say "Scottish" would vouch for the club. So the
+  // rows are weighed: a club mostly seen in Scotland or France is not English,
+  // and its "L1" is not League One.
+  const { english, foreign } = sqlite
+    .prepare(
+      `SELECT COALESCE(SUM(COALESCE(league, division) IN
+                ('Premier League', 'EFL Championship', 'League One', 'League Two')), 0) AS english,
+              COALESCE(SUM(COALESCE(league, division) LIKE 'Scottish%'
+                OR COALESCE(league, division) LIKE 'Ligue %'), 0) AS "foreign"
+       FROM career_statistics WHERE REPLACE(club, ' (loan)', '') = ?`,
+    )
+    .get(club) as { english: number; foreign: number };
+  return english >= foreign;
 }
 
 // The same trick for Germany, whose seasons pages abbreviate the division to

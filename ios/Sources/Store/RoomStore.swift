@@ -1103,7 +1103,11 @@ final class RoomStore {
             // never heard of them; or it knows them and they do not qualify;
             // or it knows them because they were added AFTER this round was
             // frozen, in which case nothing can put them on this board.
-            if let known = result.known {
+            if result.unconfirmed == true {
+                // Not "not on this list", which is a claim our records
+                // cannot back.
+                text = "Can't confirm \(result.known ?? raw) either way"
+            } else if let known = result.known {
                 text = "\(known) is not on this list"
             } else if result.checking == true {
                 // Not "no such player" — the server has just gone to look

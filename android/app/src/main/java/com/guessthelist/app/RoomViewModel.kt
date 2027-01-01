@@ -1065,7 +1065,9 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             // or it knows them because they were added AFTER this round was
             // frozen, in which case nothing can put them on this board.
             else -> {
-                text = result.known?.let { "$it is not on this list" }
+                // Not "not on this list" when our records cannot back it.
+                text = if (result.unconfirmed) "Can't confirm ${result.known ?: raw} either way"
+                else result.known?.let { "$it is not on this list" }
                     // Not "no such player" \u2014 the server has just gone to look
                     // them up, and if they belong here they will land on the
                     // board in a few seconds and score. Saying they do not

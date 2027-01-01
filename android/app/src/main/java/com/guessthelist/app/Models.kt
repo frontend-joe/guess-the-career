@@ -92,6 +92,9 @@ data class ReplayGuess(
      *  back. Null on a phone older than the server and on a round played
      *  before this existed — both of which mean "not waiting". */
     val checking: Boolean? = null,
+    /** Turned down only because our records cannot say whether he played in
+     *  the round's league. Null on an older server. */
+    val unconfirmed: Boolean? = null,
     val tMs: Int = 0,
     /** Who said it. The log has recorded this since guessing stopped being the
      *  host's alone; the apps simply were not reading it. Null on a round
@@ -320,6 +323,8 @@ data class GuessResult(
     /** A miss whose name has just been queued for a Wikipedia lookup, and
      *  which can still land on THIS board and score. */
     val checking: Boolean = false,
+    /** A miss the server cannot stand behind. See [ReplayGuess.unconfirmed]. */
+    val unconfirmed: Boolean = false,
     val rank: Int? = null,
     val value: Double? = null,
     val unit: String? = null,

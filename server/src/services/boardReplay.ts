@@ -87,6 +87,13 @@ export interface ReplayGuess {
    * nobody is playing.
    */
   checking: boolean
+  /**
+   * Turned down, but not because anybody knows he is wrong: he fits the round
+   * in every way we can see, and the seasons that would settle whether he
+   * played in its league are missing from our records. Red would be a claim
+   * the data cannot back. Only ever true on a miss.
+   */
+  unconfirmed: boolean
 }
 
 // A clue taken on a slot that is still blank. It lives in the log like
@@ -234,7 +241,7 @@ function vindicate(state: BoardState, p: Record<string, unknown>): void {
   const vindicated = new Set(raws)
   const rank = nullableNum(p.matchedRank) ?? nullableNum(p.rank)
   state.guesses = state.guesses.map((g) =>
-    vindicated.has(g.raw) ? { ...g, verdict: 'hit', matchedRank: rank, checking: false } : g,
+    vindicated.has(g.raw) ? { ...g, verdict: 'hit', matchedRank: rank, checking: false, unconfirmed: false } : g,
   )
 }
 
@@ -254,6 +261,15 @@ function markChecking(state: BoardState, p: Record<string, unknown>, on: boolean
     // a hit or a near is not still being checked, and must not be dragged
     // back under the spinner by an event that arrives after its correction.
     g.raw === raw && g.verdict === 'miss' ? { ...g, checking: on } : g,
+  )
+}
+
+/** Mark a miss as one we cannot actually stand behind. See ReplayGuess.unconfirmed. */
+function markUnconfirmed(state: BoardState, p: Record<string, unknown>): void {
+  const raw = typeof p.raw === 'string' ? p.raw : null
+  if (raw == null) return
+  state.guesses = state.guesses.map((g) =>
+    g.raw === raw && g.verdict === 'miss' ? { ...g, unconfirmed: true } : g,
   )
 }
 
@@ -312,7 +328,7 @@ function nearMiss(state: BoardState, p: Record<string, unknown>): void {
     // A guess already scored higher than this keeps what it had: a hit is not
     // demoted by a fact about somebody else's chip.
     neared.has(g.raw) && g.verdict === 'miss'
-      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, display, checking: false }
+      ? { ...g, verdict: 'near', matchedRank: rank, value, unit, display, checking: false, unconfirmed: false }
       : g,
   )
 }
@@ -542,6 +558,9 @@ export function reduceEvents(
       case 'lookup_done':
         markChecking(state, p, false)
         break
+      case 'guess_unconfirmed':
+        markUnconfirmed(state, p)
+        break
       case 'guess': {
         state.guesses.push({
           raw: str(p.raw),
@@ -556,6 +575,7 @@ export function reduceEvents(
           // whether anybody went looking is decided after the answer has
           // already gone back. See markChecking.
           checking: false,
+          unconfirmed: false,
         })
         // Two or more in one word. Absent on every ordinary guess, and on
         // every guess logged before the server recorded it — an old round

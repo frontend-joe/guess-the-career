@@ -83,6 +83,9 @@ struct ReplayGuess: Codable, Equatable {
     /// decodes, and because a round played before this existed has none —
     /// both of which mean "not waiting", which is what nil reads as below.
     let checking: Bool?
+    /// Turned down only because our records cannot say whether he played in
+    /// the round's league. Optional so an older server still decodes.
+    let unconfirmed: Bool?
     let tMs: Int
     /// Who said it. The log has recorded this since guessing stopped being the
     /// host's alone; the apps simply were not reading it. Optional so a phone
@@ -350,6 +353,8 @@ struct GuessResult: Codable {
     /// which can still land on THIS board and score. Optional so a phone on
     /// an older build than the server still decodes.
     let checking: Bool?
+    /// A miss the server cannot stand behind. See ReplayGuess.unconfirmed.
+    let unconfirmed: Bool?
     let rank: Int?
     let value: Double?
     let unit: String?

@@ -177,3 +177,21 @@ test('the names already understood are not shadowed by the tier rules', () => {
   // left is the competition's name, not the number.
   assert.equal(league('Premier League (1)', 2005, 'england'), 'Premier League')
 })
+
+test('every way an English page writes League One is League One', () => {
+  // Swansea's 2007-08 was stored as "League 1", which no round has heard of,
+  // and it cost Ferrie Bodde 33 appearances. See migration 0147.
+  for (const raw of ['League 1', 'Lge 1', 'L1', 'Lg1', 'Lg 1', 'FL1', 'EFL One', 'EFL LeagueOne', 'One', 'Lge 1 †', 'League One ‡']) {
+    assert.equal(league(raw, 2007, 'england'), 'League One', raw)
+  }
+  assert.equal(league('Chmp', 2010, 'england'), 'EFL Championship')
+  assert.equal(league('CChampionship', 2010, 'england'), 'EFL Championship')
+  assert.equal(league('League 2', 2007, 'england'), 'League 2')
+})
+
+test('League One did not exist before 2004, or outside England', () => {
+  assert.equal(league('League 1', 1998, 'england'), 'League 1')
+  // Alloa and Dijon both write "L1", and mean Scotland and Ligue 1.
+  assert.equal(league('L1', 2012), 'L1')
+  assert.equal(league('League 1', 2012), 'League 1')
+})

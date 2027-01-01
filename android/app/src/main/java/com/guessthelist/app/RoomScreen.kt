@@ -1068,7 +1068,10 @@ private fun GuessPill(
     // lands instantly and a few seconds later the same name can turn out to
     // be eleventh — both states honest, the sequence a bug.
     val waiting = guess.checking == true
-    val colour = if (waiting) WAITING_COLOUR else verdictColour(guess.verdict)
+    // Grey for the same reason, without the spinner: nobody is looking any
+    // more, and our records still cannot say he is wrong.
+    val unsure = !waiting && guess.verdict == "miss" && guess.unconfirmed == true
+    val colour = if (waiting || unsure) WAITING_COLOUR else verdictColour(guess.verdict)
     val name = model.displayNameOfParticipant(guess.byParticipantId)
     // Only a near miss has anything to say: it is the one verdict where the
     // board gives no feedback at all, and "how close was that?" is the
@@ -1118,6 +1121,10 @@ private fun GuessPill(
                 color = colour,
                 strokeWidth = 1.5.dp,
             )
+        }
+
+        if (unsure) {
+            Text("?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colour, maxLines = 1)
         }
 
         if (near && tipShown) {

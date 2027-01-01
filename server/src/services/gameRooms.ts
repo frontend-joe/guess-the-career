@@ -8,6 +8,7 @@ import {
   cluesForFootballers,
   clueForBoard,
   leagueNamedBy,
+  leagueUnknownFor,
   moveCluesFor,
   impliedCluesFor,
   clueFieldsFor,
@@ -93,6 +94,10 @@ export interface GuessResult {
   /// nothing the first answer did not already score, and announcing it twice
   /// would be announcing a dropped connection.
   swept: string[]
+  /// A miss nobody can stand behind: he fits the round, and our record of
+  /// where his club played has a hole where the answer would be. Absent
+  /// means false.
+  unconfirmed?: boolean
   stateVersion: number
   complete: boolean
 }
@@ -1569,6 +1574,7 @@ export function submitGuess(
   // the board, or deciding nobody here is him and going to look.
   const known = named.fitting
   let checking = false
+  let unconfirmed: string | null = null
 
   if (verdict === 'miss' && category === 'football' && !ownName) {
     if (known == null) {
@@ -1680,11 +1686,21 @@ export function submitGuess(
       // round-level and hour-long guards still apply.
       if (!outcome.inRound) checking = learnUnknownName(raw, instanceId)
     }
+
+    // Nobody is going to look, so this is the final word, and it may only be
+    // "we cannot tell". A lookup that IS running says so itself when it ends.
+    if (!checking) {
+      const maybe = unconfirmedByName(instanceId, raw)
+      if (maybe) {
+        markUnconfirmed(instanceId, raw, maybe.id)
+        unconfirmed = maybe.name
+      }
+    }
   }
 
   return {
     verdict,
-    known: named.reported?.name ?? null,
+    known: unconfirmed ?? named.reported?.name ?? null,
     checking,
     rank: match?.rank ?? null,
     value: match?.value ?? null,
@@ -1698,7 +1714,9 @@ export function submitGuess(
     name: spent ?? match?.name ?? null,
     replayed: false,
     swept: swept.map((a) => a.name),
-    stateVersion,
+    unconfirmed: unconfirmed != null,
+    // Marking the chip moved the room on again after the guess was written.
+    stateVersion: unconfirmed == null ? stateVersion : (roomByCode(room.code)?.state_version ?? stateVersion),
     complete: after.status === 'complete',
   }
 }
@@ -2543,6 +2561,54 @@ export function clearLookupCooldowns(): void {
   if (changes > 0) console.log(`[reviews] cleared ${changes} lookup cooldown(s) on boot`)
 }
 
+/** Whether this round turned the player down only for want of a league record. */
+function unconfirmedFor(instanceId: number, footballerId: number): boolean {
+  const inst = sqlite
+    .prepare('SELECT type, params_json, metric FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as { type: string; params_json: string; metric: string } | undefined
+  if (!inst) return false
+  return leagueUnknownFor(
+    inst.type, JSON.parse(inst.params_json) as Record<string, string>, inst.metric as Metric, footballerId,
+  )
+}
+
+/**
+ * The one player we hold by this name, if this round cannot rule him out.
+ *
+ * Only when the name settles on one man: a surname eight players share would
+ * make a maybe out of nearly every wrong answer.
+ */
+function unconfirmedByName(instanceId: number, raw: string): Candidate | null {
+  const named = knownPlayersNamed(raw)
+  const whole = named.filter((c) => c.whole)
+  const pool = whole.length > 0 ? whole : named
+  return pool.length === 1 && unconfirmedFor(instanceId, pool[0].id) ? pool[0] : null
+}
+
+/**
+ * Put the "can't confirm" on the chip, and on file.
+ *
+ * The review row keeps the player on it, resolved, so the rows wearing this
+ * reason are a list of the club histories worth filling in. It is never left
+ * `unresolved`, because those are swept on every boot. See migration 0149.
+ */
+function markUnconfirmed(instanceId: number, raw: string, footballerId: number): void {
+  const inst = sqlite
+    .prepare('SELECT room_id, started_at_ms FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as { room_id: number; started_at_ms: number | null } | undefined
+  if (!inst) return
+  sqlite
+    .prepare(
+      `UPDATE game_guess_reviews
+       SET status = 'resolved', reason = 'league_unknown', resolved_footballer_id = ?
+       WHERE instance_id = ? AND raw_norm = ?`,
+    )
+    .run(footballerId, instanceId, norm(raw))
+  appendEvent(instanceId, Date.now() - (inst.started_at_ms ?? Date.now()), 'guess_unconfirmed', null, { raw })
+  bumpVersion(inst.room_id)
+  roomChanged?.(inst.room_id, 'guess_unconfirmed')
+}
+
 /**
  * Tell every round that asked about this name that the asking is over.
  *
@@ -2720,6 +2786,14 @@ async function runLearnWorker(): Promise<void> {
              WHERE raw_norm = ? AND status = 'pending'`,
           )
           .run(id == null ? 'unresolved' : 'resolved', reason, id, next.normalized)
+        // The search found nobody, which says nothing about a man we already
+        // hold and could not place.
+        if (id == null) {
+          for (const row of asked) {
+            const maybe = unconfirmedByName(row.instance_id, next.raw)
+            if (maybe) markUnconfirmed(row.instance_id, next.raw, maybe.id)
+          }
+        }
         if (id != null) {
           console.log(`[reviews] learned "${next.raw}" -> footballer ${id}`)
           // If they belong on a board being played right now, put them there.
@@ -2754,7 +2828,18 @@ async function runLearnWorker(): Promise<void> {
           // A live board can also decline a correct answer (see
           // ReshuffleOutcome), and that too is not a reason to delete a real
           // player from the database every future round is derived from.
-          if (created && !belongs) {
+          // Nor is "we cannot tell" a no. He is kept, because he may well be
+          // an answer and the next person to say him should not wait on
+          // Wikipedia to hear the same thing.
+          let unconfirmed = false
+          if (!belongs && !threw) {
+            for (const row of asked) {
+              if (!unconfirmedFor(row.instance_id, id)) continue
+              unconfirmed = true
+              markUnconfirmed(row.instance_id, next.raw, id)
+            }
+          }
+          if (created && !belongs && !unconfirmed) {
             discardScrapedFootballer(id, 'not on the board of the round that asked', next.raw)
             // 'unresolved', not 'rejected'. Rejection is permanent and global
             // — right for an actor, who will still be an actor tomorrow, and

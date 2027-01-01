@@ -1,9 +1,9 @@
-import { normalizeName, sqlite } from "../db/client.ts";
+import { clubKey, normalizeName, sqlite } from "../db/client.ts";
 import { coveredRun } from "./squadNumbers.ts";
 import { normalizeClubAlias } from "../services/scraper.ts";
 import { generalType } from "./general.ts";
 import { deriveList, getListDef, listSummaries } from "./randomLists.ts";
-import { ROUND_GROUPS, getGroup } from "./continents.ts";
+import { ROUND_GROUPS, getGroup, isFrom } from "./continents.ts";
 import { POSITION_BUCKETS } from "./positions.ts";
 
 // Football Tenable — 10-answer list rounds.
@@ -3326,6 +3326,107 @@ export function leagueNamedBy(
 ): string | null {
   if (!LEAGUE_ROUND_TYPES.includes(type)) return null;
   return params?.league ?? null;
+}
+
+/**
+ * Could this player be an answer we are simply unable to see?
+ *
+ * Asked only once he has been turned down. A league round places a player
+ * from his own season table or, without one, from where his clubs were in the
+ * years he was there. When the club's history has a hole in it he gets no
+ * appearances at all, which looks exactly like never having played there.
+ *
+ * True only when everything else the round asks is satisfied and at least one
+ * of his senior spells was at a club known to have played in this league,
+ * with a year of the spell we cannot place. A spell whose every year is
+ * accounted for elsewhere is a real no, and so is one at a club that has
+ * never been in the league: otherwise every stranger would be a maybe.
+ */
+export function leagueUnknownFor(
+  type: string,
+  params: Record<string, string>,
+  metric: Metric,
+  footballerId: number,
+): boolean {
+  const league = leagueNamedBy(type, params);
+  if (!league) return false;
+
+  const who = sqlite
+    .prepare(
+      `SELECT f.nationality AS nationality, f.first_name AS firstName,
+              ${SURNAME_INITIAL} AS letter, ${SURNAME_LETTERS} AS length
+       FROM footballers f WHERE f.id = ?`,
+    )
+    .get(footballerId) as
+    | { nationality: string | null; firstName: string | null; letter: string | null; length: number | null }
+    | undefined;
+  if (!who) return false;
+  if (params.nationality && who.nationality !== params.nationality) return false;
+  if (params.continent && !isFrom(params.continent, who.nationality)) return false;
+  if (params.firstName && normalizeName(who.firstName ?? "") !== normalizeName(params.firstName)) return false;
+  if (params.letter && who.letter !== params.letter.toUpperCase()) return false;
+  if (params.length && who.length !== parseInt(params.length, 10)) return false;
+
+  // His own table names a round league, so the table is what answers for him.
+  // The same predicate STINT_RESOLVED switches its fallback off on.
+  const tabled = sqlite
+    .prepare(
+      `SELECT 1 FROM career_statistics
+       WHERE footballer_id = ? AND COALESCE(league, division) IN (${ROUND_LEAGUES_SQL}) LIMIT 1`,
+    )
+    .get(footballerId);
+  if (tabled) return false;
+
+  const spells = sqlite
+    .prepare(
+      `SELECT ${STINT_CLUB_RAW} AS club, st.years AS years,
+              st.apps AS apps, st.goals AS goals
+       FROM career_stints st
+       WHERE st.footballer_id = ? AND st.stint_type = 'senior'`,
+    )
+    .all(footballerId) as { club: string; years: string; apps: number | null; goals: number | null }[];
+  // A club round needs him to have been at the club, though not necessarily
+  // while it was in this league.
+  const club = params.club;
+  if (club && !spells.some((s) => clubKey(s.club) === clubKey(club))) return false;
+
+  for (const spell of spells) {
+    // Nothing to find there, however the years fell.
+    if (spell.apps === 0 || (metric === "goals" && spell.goals === 0)) continue;
+    const from = parseInt(spell.years.slice(0, 4), 10);
+    const until = parseInt(spell.years.slice(-4), 10);
+    if (!Number.isInteger(from)) continue;
+    const last = Math.max((Number.isInteger(until) ? until : from) - 1, from);
+
+    const seasons = sqlite
+      .prepare(
+        `SELECT season_year AS yr, league FROM club_seasons WHERE club = @club
+         UNION
+         SELECT CAST(SUBSTR(season, 1, 4) AS INTEGER), COALESCE(league, division)
+         FROM career_statistics WHERE club IN (@club, @club || ' (loan)')`,
+      )
+      .all({ club: spell.club }) as { yr: number; league: string | null }[];
+    const inLeague = seasons.filter((s) => s.league === league).map((s) => s.yr);
+    if (inLeague.length === 0) continue;
+
+    // Appearances nobody wrote down, in years the club really was there.
+    if (spell.apps == null) {
+      if (inLeague.some((yr) => yr >= from && yr <= last)) return true;
+      continue;
+    }
+    // A bare number is a cell the scrape misread, not the name of anything.
+    const placed = new Set(
+      seasons.filter((s) => s.league && !/^\d+$/.test(s.league)).map((s) => s.yr),
+    );
+    // Only years the club could plausibly have been in it: between the first
+    // and last time we know it was, give or take a promotion.
+    const lo = Math.min(...inLeague) - 1;
+    const hi = Math.max(...inLeague) + 1;
+    for (let yr = from; yr <= last; yr++) {
+      if (yr >= lo && yr <= hi && !placed.has(yr)) return true;
+    }
+  }
+  return false;
 }
 
 /**

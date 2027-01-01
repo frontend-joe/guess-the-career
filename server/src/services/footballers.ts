@@ -80,6 +80,10 @@ export async function replaceCareerStatistics(
   footballerId: number,
   rows: LeagueStatRow[],
 ): Promise<void> {
+  // A page with no table has nothing to replace the rows WITH. Deleting anyway
+  // would throw away seasons entered by hand for exactly the players whose
+  // article has none. See migration 0148.
+  if (rows.length === 0) return;
   await db.delete(career_statistics).where(eq(career_statistics.footballer_id, footballerId));
   if (rows.length > 0) {
     // "Primera División" is the top flight in Argentina, Chile, Peru, Colombia

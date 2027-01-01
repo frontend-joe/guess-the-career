@@ -4271,7 +4271,7 @@ const GERMAN_DIVISION_CANON: { re: RegExp; name: string; from: number }[] = [
 // games for Valencia and was not an answer to "Italy La Liga players".
 export function cleanDivisionCell(raw: string): string {
   return raw
-    .replace(/[↑↓▲▼]/g, '')
+    .replace(/[↑↓▲▼†‡§*]/g, '')
     .replace(/\((\d+|[ivx]+|tier\s*\d+)\)\s*$/i, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -4384,9 +4384,19 @@ function seasonLeagueFromCell(divisionRaw: string, year: number, country: ClubCo
         : year <= 2003
           ? 'EFL Championship'
           : null
-      : /^champ(ionship)?$/i.test(divisionRaw)
+      : /^(c?champ(ionship)?|chmp|cha|efl championship)$/i.test(divisionRaw)
         ? 'EFL Championship'
-        : null
+        // "League 1", "Lge 1", "L1", "Lg1", "FL1", "EFL One", "One". The
+        // competition has only existed since 2004, and only an English club
+        // gets here: Alloa's "L1" is Scottish and Dijon's is Ligue 1. Swansea's
+        // 2007-08 was stored as "League 1", which cost Ferrie Bodde his 33
+        // League One games. See migration 0147.
+        : year >= 2004 &&
+            /^((efl|football)\s*)?(league|lge|lg|l|fl)\s*(1|one)$|^(efl\s*)?one$/i.test(divisionRaw)
+          ? 'League One'
+          : year >= 1992 && /^(pl|bpremier league)$/i.test(divisionRaw)
+            ? 'Premier League'
+            : null
     if (english) return english
   }
 
