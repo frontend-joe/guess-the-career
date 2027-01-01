@@ -2188,6 +2188,79 @@ const clubHonour: TenableType = {
   },
 };
 
+// ── 8g. An honour, by nationality ────────────────────────────────────────────
+//
+// "German players who have won the Champions League". The club version next
+// door asks the same question of a squad; this asks it of a country, and the
+// two are not the same board even where they overlap — a club's winners are
+// one dressing room, a country's are a generation spread across Europe.
+//
+// The honour list is wider here, and deliberately. club-honour leaves the
+// international medals out because a man's World Cup has nothing to do with
+// the club he is filed under. A country is the other case entirely: the World
+// Cup, the Euros and the Copa América are the trophies a nationality round is
+// FOR, and they are the ones a room can actually argue about.
+const NATION_HONOURS: typeof CLUB_HONOURS = [
+  ...CLUB_HONOURS,
+  { key: "world-cup", col: "honors_world_cup", name: "the World Cup" },
+  { key: "euros", col: "honors_euros", name: "the Euros" },
+  { key: "copa-america", col: "honors_copa_america", name: "the Copa América" },
+];
+const NATION_HONOUR_BY_KEY = new Map(NATION_HONOURS.map((h) => [h.key, h]));
+
+const nationalityHonour: TenableType = {
+  slug: "nationality-honour",
+  minAnswers: HONOUR_MIN,
+  label: "An honour, by nationality",
+  description: "Name any 10 of a country's players who have won a given trophy or title.",
+  example: "Name 10 German players who have won the Champions League",
+  ordered: false,
+  metricless: true,
+  title: (p) =>
+    `${demonym(p.nationality)} players who have won ${
+      NATION_HONOUR_BY_KEY.get(p.honour)?.name ?? p.honour
+    }`,
+  candidates() {
+    const rows = sqlite.prepare(
+      `SELECT f.nationality AS nationality, h.key AS key, COUNT(*) AS n
+       FROM footballers f
+       JOIN (${
+        NATION_HONOURS.map(
+          (h) => `SELECT '${h.key}' AS key, f2.id AS fid
+                  FROM footballers f2 WHERE f2.${h.col} > 0`,
+        ).join(" UNION ALL ")
+      }) h ON h.fid = f.id
+       WHERE f.nationality IS NOT NULL AND f.nationality <> ''
+       GROUP BY f.nationality, h.key
+       HAVING n >= ${HONOUR_MIN}
+       ORDER BY n DESC`,
+    ).all() as { nationality: string; key: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { nationality: r.nationality, honour: r.key },
+      metric: "apps" as Metric,
+      title: this.title({ nationality: r.nationality, honour: r.key }, "apps"),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    const honour = NATION_HONOUR_BY_KEY.get(p.honour);
+    if (!honour) return [];
+    // No badge, and the LEFT JOIN, for the reasons spelled out on
+    // nationality-position: a win count would read as a ranking the round
+    // never made, and a quarter of players have no career-statistics table to
+    // be ordered by at all. They are still answers.
+    return sqlite.prepare(
+      `WITH tot AS (${CAREER_TOTAL_ANY})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}
+       FROM footballers f
+       LEFT JOIN tot ON tot.fid = f.id
+       WHERE f.nationality = ? AND f.${honour.col} > 0
+       ORDER BY COALESCE(tot.apps, 0) DESC, f.name ASC`,
+    ).all(p.nationality) as TenableAnswer[];
+  },
+};
+
 // ── 9. Transfer window ───────────────────────────────────────────────────────
 // Naturally ranked by fee, so the metric is ignored.
 const transferWindow: TenableType = {
@@ -2681,6 +2754,7 @@ export const TENABLE_TYPES: TenableType[] = [
   clubHomePosition,
   clubYouth,
   clubHonour,
+  nationalityHonour,
   transferWindow,
   ballonDor,
   worldCupSquad,
@@ -3223,7 +3297,7 @@ export function impliedCluesFor(type: string, params?: Record<string, string>): 
   // non-English strikers" says only which country they are NOT from, and on
   // a board of eleven different ones the nationality is still the best clue
   // on the sheet.
-  if (["nationality", "nationality-club", "world-cup-squad", "nationality-position", "club-home-position"].includes(type))
+  if (["nationality", "nationality-club", "world-cup-squad", "nationality-position", "nationality-honour", "club-home-position"].includes(type))
     implied.push("nationality");
   // Club is NOT listed here, even though a club round names a club. See
   // CLUB_ROUND_TYPES: whether the club fact restates the question depends on
