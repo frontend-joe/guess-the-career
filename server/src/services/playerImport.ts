@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { db, sqlite, normalizeName } from '../db/client.ts'
 import { footballers, career_stints } from '../db/schema.ts'
 import { scrapeWikipedia, normalizeClubAlias, type ScrapeResult, WIKI_HEADERS } from './scraper.ts'
-import { rosterVerdict } from './rosterLookup.ts'
+import { rosterVerdict, type RosterVerdict } from './rosterLookup.ts'
 import { clubWikiUrl } from './clubs.ts'
 import { replaceCareerStatistics, applyNameSplit } from './footballers.ts'
 import { hasClub } from './football.ts'
@@ -446,7 +446,7 @@ export function exactTitleFirst(titles: string[], name: string): string[] {
 export async function resolveOrCreateFootballer(
   name: string,
   clubHint: string,
-): Promise<{ id: number | null; created: boolean }> {
+): Promise<{ id: number | null; created: boolean; verdict?: RosterVerdict['kind'] }> {
   // A name we already hold used to end this outright. But a name identifies a
   // player far less firmly than that assumed, and the row we hold may simply
   // be a different person who shares it — the Éderson in the database is the
@@ -484,7 +484,7 @@ export async function resolveOrCreateFootballer(
     // way there is nothing worth reading, and the old code's way of finding
     // that out was four searches and up to five scrapes — then, for the
     // second case, importing somebody and deleting them again.
-    return { id: existing, created: false }
+    return { id: existing, created: false, verdict: verdict.kind }
   }
   if (verdict.kind === 'known') {
     // Few enough namesakes that the articles simply ARE the shortlist. No

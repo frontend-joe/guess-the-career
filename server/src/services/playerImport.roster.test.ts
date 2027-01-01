@@ -59,7 +59,9 @@ test('a name nobody plays under costs nothing at all', async () => {
   roster('Gareth Bale', 'male')
   fetches = []
   const res = await resolveOrCreateFootballer('Asdfgh Qwerty', '')
-  assert.deepEqual(res, { id: null, created: false })
+  // The verdict comes back with it, so drainLearnQueue can name the reason
+  // without asking the roster the same question a second time.
+  assert.deepEqual(res, { id: null, created: false, verdict: 'nobody' })
   // The point of the whole exercise.
   assert.deepEqual(fetches, [])
 })
@@ -71,7 +73,7 @@ test('a name only women play under costs nothing either', async () => {
   roster('Lucy Bronze', 'female')
   fetches = []
   const res = await resolveOrCreateFootballer('Lucy Bronze', '')
-  assert.deepEqual(res, { id: null, created: false })
+  assert.deepEqual(res, { id: null, created: false, verdict: 'not_male' })
   assert.deepEqual(fetches, [])
   assert.equal(rosterVerdict('Lucy Bronze').kind, 'not_male')
 })

@@ -24,7 +24,7 @@ import { parseAliases } from './general.ts'
 import { reduceEvents, type BoardState, type ReplayEvent, type TakenHint } from './boardReplay.ts'
 import { resolveOrCreateFootballer, careerMatchesHint, rejectArticle } from './playerImport.ts'
 import { WIKI_HEADERS } from './scraper.ts'
-import { rosterSexForArticle, rosterVerdict } from './rosterLookup.ts'
+import { rosterSexForArticle, rosterVerdict, type RosterVerdict } from './rosterLookup.ts'
 import { moderateMessage } from './moderation.ts'
 
 // Private multiplayer rooms. See migrations 0087-0089 for the data model and
@@ -2323,7 +2323,19 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
     roomChanged?.(inst.room_id, 'lookup')
   }
 
-  void drainLearnQueue()
+  // Next tick, not this one.
+  //
+  // The chip has just been written and broadcast, and the resolver's first
+  // act is synchronous SQLite -- better-sqlite3 has no other kind. Called
+  // here, that work runs before this tick ends, so the socket carrying the
+  // chip does not flush until it finishes, and the next guess's request is
+  // not read until then either. The room saw a name it had typed sit there
+  // with nothing next to it while somebody else's lookup ran.
+  //
+  // setImmediate puts the lookup after the I/O that is already waiting. The
+  // queue still drains one name at a time, which is the point of having a
+  // queue; it just stops holding the door shut behind it.
+  setImmediate(() => void drainLearnQueue())
   return true
 }
 
@@ -2572,12 +2584,20 @@ async function drainLearnQueue(): Promise<void> {
       try {
         let id: number | null = null
         let created = false
+        // What the roster said, carried back from the resolver rather than
+        // asked again. It is the same question over the same 221,000 rows,
+        // and the second asking was pure duplicate work on the one thread the
+        // room is running on.
+        let said: RosterVerdict['kind'] | undefined
         // Which door this went out of, for the row that records it. Null all
         // the way through means nothing went wrong, which is what a resolved
         // row has to say. See noteReason.
         let reason: string | null = null
         try {
-          ;({ id, created } = await resolveOrCreateFootballer(next.raw, hintFor(next.normalized)))
+          ;({ id, created, verdict: said } = await resolveOrCreateFootballer(
+            next.raw,
+            hintFor(next.normalized),
+          ))
         } catch (err) {
           console.warn(`[reviews] could not resolve "${next.raw}":`, err)
           id = null
@@ -2592,10 +2612,10 @@ async function drainLearnQueue(): Promise<void> {
           // fact about the name; "the search came back with nobody usable" is
           // a fact about the search. Both used to be `no_match`, and a red
           // chip that should have been green could not say which it was.
-          const said = rosterVerdict(next.raw)
+          const kind = said ?? rosterVerdict(next.raw).kind
           reason =
-            said.kind === 'nobody' ? 'not_in_roster'
-            : said.kind === 'not_male' ? 'not_a_mens_footballer'
+            kind === 'nobody' ? 'not_in_roster'
+            : kind === 'not_male' ? 'not_a_mens_footballer'
             : 'no_match'
         }
 
