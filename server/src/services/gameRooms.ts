@@ -2566,7 +2566,26 @@ function endLookup(raw: string, normalized: string): void {
 }
 
 const learnQueue: { raw: string; normalized: string }[] = []
-let learning = false
+
+/**
+ * How many names may be looked up at once.
+ *
+ * It was one, and one was right when every unknown name meant four Wikipedia
+ * searches and up to five scrapes: four people shouting at a board would
+ * have started four of those at once on the container running the game.
+ *
+ * The roster changed what is in the queue. Most names now cost no network at
+ * all -- they are refused from disk -- and the ones that do are fewer and
+ * already know which article to read. What is left is a queue where a guess
+ * that needs nothing waits behind one that needs Wikipedia, which is what
+ * five quick guesses all spinning at once actually was.
+ *
+ * Three, not more: the politeness gaps inside a single resolve still hold,
+ * so this is three paced conversations rather than a burst, and a round has
+ * never had more than a handful of unknown names in flight anyway.
+ */
+const LEARN_WORKERS = 3
+let workers = 0
 
 /// Names queued or in the resolver right now. The review row is still
 /// `pending` for the whole of that, so the database cannot answer this.
@@ -2577,9 +2596,20 @@ const inFlight = new Set<string>()
 /// never lost — which is the entire lesson of 0119 and 0123.
 const LOOKUP_COOLDOWN_MINUTES = 60
 
-async function drainLearnQueue(): Promise<void> {
-  if (learning) return
-  learning = true
+/**
+ * Start workers until the queue is covered or the limit is reached.
+ *
+ * Synchronous on purpose: it is called from the guess path by way of
+ * setImmediate, and all it does is decide whether anybody needs to start.
+ */
+function drainLearnQueue(): void {
+  while (workers < LEARN_WORKERS && learnQueue.length > 0) {
+    workers += 1
+    void runLearnWorker()
+  }
+}
+
+async function runLearnWorker(): Promise<void> {
   try {
     while (learnQueue.length > 0) {
       const next = learnQueue.shift()!
@@ -2766,7 +2796,7 @@ async function drainLearnQueue(): Promise<void> {
       }
     }
   } finally {
-    learning = false
+    workers -= 1
   }
 }
 

@@ -91,3 +91,33 @@ test('names stacked up in one tick all get their chip', () => {
   assert.deepEqual(lookupEvents(round), ['Aaaa Bbbb', 'Cccc Dddd', 'Eeee Ffff'])
   assert.equal(fetched, 0, 'no lookup may run while the room is still typing')
 })
+
+test('names stacked up are looked up together, not one after another', async () => {
+  // Five quick guesses used to be five Wikipedia lookups end to end, so the
+  // fourth and fifth chips span for as long as everything before them took.
+  // The queue still paces itself -- it is three conversations, not a burst --
+  // but it is no longer a single file.
+  let inFlight = 0
+  let peak = 0
+  globalThis.fetch = (async () => {
+    inFlight += 1
+    peak = Math.max(peak, inFlight)
+    await new Promise((r) => setTimeout(r, 60))
+    inFlight -= 1
+    return new Response(JSON.stringify({ query: { search: [] } }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }) as typeof globalThis.fetch
+
+  const round = instance()
+  for (const n of ['Gggg Hhhh', 'Iiii Jjjj', 'Kkkk Llll', 'Mmmm Nnnn', 'Oooo Pppp']) {
+    park(round, n)
+    learnUnknownName(n, round)
+  }
+
+  // Long enough for the workers to start and overlap, well short of the time
+  // five sequential lookups would need.
+  await new Promise((r) => setTimeout(r, 400))
+  assert.ok(peak > 1, `lookups ran one at a time (peak ${peak})`)
+  assert.ok(peak <= 3, `too many at once (peak ${peak}) -- the pacing is the point`)
+})
