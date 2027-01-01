@@ -8,6 +8,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.IOException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.livekit.android.LiveKit
@@ -303,8 +304,29 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
      *   transport: every other caller wants the state as it stands now, and
      *   would otherwise block on somebody else taking their turn.
      */
+    /**
+     * Set when a held request came back as a network fault rather than an
+     * answer, which is not the same thing as being offline.
+     *
+     * A hold is a request deliberately left open for up to 25 seconds with no
+     * bytes on it. Anything between here and the server is entitled to take a
+     * silent connection for a dead one and close it -- an edge proxy reaping
+     * idle sockets, a deploy swapping the process out from under the waiters,
+     * a phone changing network. The client cannot tell that apart from the
+     * cable being out, and it used to call every one of them "can't reach the
+     * game" under a board that was working perfectly.
+     *
+     * So a failed hold accuses nobody. It asks the next poll not to hold, and
+     * that one answers the question honestly: a plain request either returns,
+     * which proves the hold was the only casualty, or fails fast, which is a
+     * real connection problem and says so.
+     */
+    private var holdDropped = false
+
     suspend fun refresh(holding: Boolean = false) {
         val current = seat ?: return
+        // One straight question after a dropped hold, then back to holding.
+        val held = holding && !holdDropped
         try {
             // Only where the poll is the transport. In a video game LiveKit
             // carries this, and saying it twice would have the server's
@@ -312,7 +334,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             val next = Api.roomState(
                 current,
                 if (videoEnabled) null else polledTyping,
-                if (holding) version else null,
+                if (held) version else null,
             )
             // Renew the seat before anything else can fail. The token has a
             // life of a day and the poll runs every ten seconds, so a game
@@ -333,6 +355,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             // nothing new to say still carries fresh dots.
             if (!videoEnabled) typingFromPoll = next.typing
             apply(next)
+            holdDropped = false
         } catch (failure: Api.Failure) {
             if (failure.isGone) {
                 error = "That room is no longer available."
@@ -343,6 +366,9 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 // to put words on that line.
                 error = Api.humanMessage(failure)
             }
+        } catch (e: IOException) {
+            // See holdDropped. Say nothing; ask the next poll plainly.
+            if (held) holdDropped = true else error = Api.humanMessage(e)
         } catch (e: Exception) {
             error = Api.humanMessage(e)
         }

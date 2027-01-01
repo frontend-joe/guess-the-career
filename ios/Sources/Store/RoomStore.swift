@@ -479,8 +479,27 @@ final class RoomStore {
     ///   room changes. Only the poll loop does this, and only where it is the
     ///   transport: every other caller wants the state as it stands now, and
     ///   would otherwise block on somebody else taking their turn.
+    /// Set when a held request came back as a network fault rather than an
+    /// answer, which is not the same thing as being offline.
+    ///
+    /// A hold is a request deliberately left open for up to 25 seconds with
+    /// no bytes on it. Anything between here and the server is entitled to
+    /// take a silent connection for a dead one and close it -- an edge proxy
+    /// reaping idle sockets, a deploy swapping the process out from under the
+    /// waiters, a phone changing network. The client cannot tell that apart
+    /// from the cable being out, and it used to call every one of them "can't
+    /// reach the game" under a board that was working perfectly.
+    ///
+    /// So a failed hold accuses nobody. It asks the next poll not to hold,
+    /// and that one answers the question honestly: a plain request either
+    /// returns, which proves the hold was the only casualty, or fails fast,
+    /// which is a real connection problem and says so.
+    private var holdDropped = false
+
     func refresh(holding: Bool = false) async {
         guard let seat else { return }
+        // One straight question after a dropped hold, then back to holding.
+        let holding = holding && !holdDropped
         do {
             // Only where the poll is the transport. In a video game LiveKit
             // carries this, and saying it twice would have the server's
@@ -507,9 +526,13 @@ final class RoomStore {
             // nothing new to say still carries fresh dots.
             if !videoEnabled { typingFromPoll = next.typing ?? [] }
             await apply(next)
+            holdDropped = false
         } catch let failure as API.Failure where failure.isGone {
             error = "That room is no longer available."
             await exit(announce: false)
+        } catch is URLError where holding {
+            // See holdDropped. Say nothing; ask the next poll plainly.
+            holdDropped = true
         } catch {
             // Everything else, the edge answering for the server mid-deploy
             // included, is phrased by humanMessage — the only thing allowed to
