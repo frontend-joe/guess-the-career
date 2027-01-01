@@ -2261,6 +2261,78 @@ const nationalityHonour: TenableType = {
   },
 };
 
+// ── 8h. An honour, by continent or region ───────────────────────
+//
+// "Oceanian players who have won the Premier League", "African players who
+// have won the Champions League". One step out from the country round above,
+// and a different question rather than a looser one: a country's winners are
+// a generation you can half-recite, a continent's are a list nobody has ever
+// had a reason to keep. Oceania is the case that makes it — no single
+// Oceanian nation clears the bar for any honour, and the continent clears it
+// comfortably for the English trophies.
+//
+// Same honour list as the nationality round, international medals included.
+// They behave themselves here without a rule: "Oceanian players who have won
+// the World Cup" is nobody, so the count bar never offers it, and "South
+// American players who have won the Copa América" is a real pool that is
+// still a real question — knowing the trophy is South American does not tell
+// you who lifted it.
+const continentHonour: TenableType = {
+  slug: "continent-honour",
+  minAnswers: HONOUR_MIN,
+  label: "An honour, by continent",
+  description:
+    "Name any 10 of a continent or region's players who have won a given trophy or title.",
+  example: "Name 10 Oceanian players who have won the Premier League",
+  ordered: false,
+  metricless: true,
+  title: (p) =>
+    `${getGroup(p.continent)?.adjective ?? p.continent} players who have won ${
+      NATION_HONOUR_BY_KEY.get(p.honour)?.name ?? p.honour
+    }`,
+  candidates() {
+    // One scan grouped by group AND honour, for the reason continent-club
+    // does the same. See GROUP_NATIONS.
+    const rows = sqlite.prepare(
+      `WITH grp(nation, slug) AS (${GROUP_VALUES})
+       SELECT grp.slug AS slug, h.key AS key, COUNT(*) AS n
+       FROM footballers f
+       JOIN grp ON grp.nation = LOWER(f.nationality)
+       JOIN (${
+        NATION_HONOURS.map(
+          (h) => `SELECT '${h.key}' AS key, f2.id AS fid
+                  FROM footballers f2 WHERE f2.${h.col} > 0`,
+        ).join(" UNION ALL ")
+      }) h ON h.fid = f.id
+       GROUP BY grp.slug, h.key
+       HAVING n >= ${HONOUR_MIN}
+       ORDER BY n DESC`,
+    ).all(...GROUP_PARAMS) as { slug: string; key: string; n: number }[];
+    return rows.map((r) => ({
+      type: this.slug,
+      params: { continent: r.slug, honour: r.key },
+      metric: "apps" as Metric,
+      title: this.title({ continent: r.slug, honour: r.key }, "apps"),
+      answer_count: r.n,
+    }));
+  },
+  answers(p, _metric, _limit = ROUND_SIZE) {
+    const honour = NATION_HONOUR_BY_KEY.get(p.honour);
+    const group = getGroup(p.continent);
+    if (!honour || !group) return [];
+    // No badge and a LEFT JOIN, for the reasons given on nationality-honour.
+    const ph = group.nations.map(() => "?").join(", ");
+    return sqlite.prepare(
+      `WITH tot AS (${CAREER_TOTAL_ANY})
+       SELECT ${ANSWER_COLS}, ${NO_BADGE}
+       FROM footballers f
+       LEFT JOIN tot ON tot.fid = f.id
+       WHERE LOWER(f.nationality) IN (${ph}) AND f.${honour.col} > 0
+       ORDER BY COALESCE(tot.apps, 0) DESC, f.name ASC`,
+    ).all(...group.nations.map((n) => n.toLowerCase())) as TenableAnswer[];
+  },
+};
+
 // ── 9. Transfer window ───────────────────────────────────────────────────────
 // Naturally ranked by fee, so the metric is ignored.
 const transferWindow: TenableType = {
@@ -2755,6 +2827,7 @@ export const TENABLE_TYPES: TenableType[] = [
   clubYouth,
   clubHonour,
   nationalityHonour,
+  continentHonour,
   transferWindow,
   ballonDor,
   worldCupSquad,
