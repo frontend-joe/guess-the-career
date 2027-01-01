@@ -97,15 +97,42 @@ export function rosterMatches(raw: string): RosterMatch[] {
          AND (surname_norm = ? OR title_surname_norm = ?)
        ORDER BY (name_norm = ? OR title_norm = ?) DESC
        LIMIT ${SHORTLIST}`
-  // Ordered by the whole name too, so that when a common surname overflows the
-  // shortlist the person actually typed is still inside it.
-  const WIDE = `SELECT qid, name, wikipedia_url, sex, name_norm, surname_norm,
-              title_norm, title_surname_norm
+  // The wide scan, once per name column, and the shape of it is performance
+  // rather than taste.
+  //
+  // It was one query with `surname_norm GLOB 'b*' OR title_surname_norm GLOB
+  // 'b*'`, and it read all 221,000 rows: SQLite will use an index for a GLOB
+  // prefix, but not for two of them OR'd across different columns, and
+  // length() is not indexable at all. That cost 617ms of a single-threaded
+  // server, inside a guess, with every other guess in the room waiting behind
+  // it -- which is exactly what a room saw as a chip that would not arrive.
+  //
+  // A prefix is a range: everything from "b" up to "c". Written that way each
+  // column's own index answers its own query, and the two results are merged
+  // here. Same rows, 74ms. The length filter stays in SQL, where it is a test
+  // on rows the index has already found rather than a reason to read them
+  // all.
+  // The wide scan, and the shape of it is performance rather than taste.
+  //
+  // It was one query with `surname_norm GLOB 'b*' OR title_surname_norm GLOB
+  // 'b*'`, reading all 221,000 rows: SQLite will use an index for a GLOB
+  // prefix, but not for two of them OR'd across different columns, and
+  // length() is not indexable at all.
+  //
+  // Two things fix it. A prefix is a RANGE -- everything from "b" up to the
+  // top of "b" -- so each column's own index answers its own query. And the
+  // scan asks only for what it needs to DECIDE, which the covering indexes in
+  // 0146 hold, so 13,000 candidates are read without touching the table once.
+  // 591ms became 11ms, and since better-sqlite3 is synchronous that 591ms was
+  // the whole room waiting: every other guess queued behind one nonsense one.
+  //
+  // The full rows are fetched afterwards, for the fifty that matched rather
+  // than the thirteen thousand that were looked at.
+  const SCAN = (surnameCol: string, nameCol: string) => `SELECT qid, ${nameCol} AS n, ${surnameCol} AS s
        FROM football_roster
-       WHERE wikipedia_url IS NOT NULL
-         AND ((surname_norm GLOB ? AND length(surname_norm) BETWEEN ? AND ?)
-           OR (title_surname_norm GLOB ? AND length(title_surname_norm) BETWEEN ? AND ?))
-       ORDER BY (name_norm = ? OR title_norm = ?) DESC`
+       WHERE ${surnameCol} >= ? AND ${surnameCol} < ?
+         AND length(${surnameCol}) BETWEEN ? AND ?
+         AND wikipedia_url IS NOT NULL`
 
   type Row = {
     qid: string; name: string; wikipedia_url: string
@@ -119,18 +146,45 @@ export function rosterMatches(raw: string): RosterMatch[] {
     // surname falls through to "nobody". It is narrow — the first letter is
     // the one people get right — and it fails the way the system already
     // failed before the roster existed: a red chip on a misspelling.
-    rows = sqlite
-      .prepare(WIDE)
-      .all(
-        `${surname.slice(0, 1)}*`,
-        Math.max(1, surname.length - 2),
-        surname.length + 2,
-        `${surname.slice(0, 1)}*`,
-        Math.max(1, surname.length - 2),
-        surname.length + 2,
-        g,
-        g,
-      ) as Row[]
+    const first = surname.slice(0, 1)
+    // The top of the range. Not the next letter by character code -- that is
+    // arithmetic on a code unit and is wrong for half of a surrogate pair.
+    // Every string starting with this letter sorts below the letter followed
+    // by the highest character there is.
+    const after = `${first}\uffff`
+    const lo = Math.max(1, surname.length - 2)
+    const hi = surname.length + 2
+    type Scanned = { qid: string; n: string; s: string }
+    const hit = new Set<string>()
+    for (const [surnameCol, nameCol] of [
+      ['surname_norm', 'name_norm'],
+      ['title_surname_norm', 'title_norm'],
+    ]) {
+      const seen = sqlite.prepare(SCAN(surnameCol, nameCol)).all(first, after, lo, hi) as Scanned[]
+      // Matched here, off the normalised columns the index carries. They are
+      // what saveRosterRows wrote `norm(flattenName(name))` into, so asking
+      // matchesName about them is asking it about the name.
+      for (const r of seen) if (matchesName(flat, r.n, r.s)) hit.add(r.qid)
+    }
+    rows =
+      hit.size === 0
+        ? []
+        : (sqlite
+            .prepare(
+              `SELECT qid, name, wikipedia_url, sex, name_norm, surname_norm,
+                      title_norm, title_surname_norm
+                 FROM football_roster
+                WHERE qid IN (${[...hit].map(() => '?').join(',')})`,
+            )
+            .all(...hit) as Row[])
+    // The exact-name ordering the single query used to do in SQL. It matters
+    // when a common surname overflows the shortlist: the person actually
+    // typed has to be inside it.
+    rows.sort(
+      (a, b) =>
+        Number(b.name_norm === g || b.title_norm === g)
+        - Number(a.name_norm === g || a.title_norm === g),
+    )
   }
 
   const out: RosterMatch[] = []
