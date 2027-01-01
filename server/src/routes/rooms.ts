@@ -1,3 +1,4 @@
+import { waitForRoomChange } from '../services/roomWaiters.ts'
 import { Hono, type Context } from 'hono'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
@@ -415,6 +416,31 @@ roomsRouter.get('/:code/state', async (c) => {
   if (typingNow === '1') noteTyping(room.id, me.id)
   else if (typingNow === '0') clearTyping(room.id, me.id)
 
+  // Held open until the room changes, where the client asks for it.
+  //
+  // `since` is the version the caller already has. Equal means it is up to
+  // date and there is nothing to send yet, so rather than answer "no change"
+  // and be asked again in a second and a half, the request waits -- and comes
+  // back the instant somebody guesses. Every write wakes it; see bumpVersion.
+  //
+  // Opt-in through `wait`, so a client on an older build, a browser, or
+  // anything that cannot hold a request open keeps the poll it has always
+  // had. And `since` is checked BEFORE waiting, so a client that has fallen
+  // behind is answered at once rather than held for a change that has
+  // already happened.
+  //
+  // The room row is re-read afterwards: it is what carries the new version,
+  // and the one fetched above is by then a description of the past.
+  let current = room
+  if (c.req.query('wait') === '1') {
+    const since = Number.parseInt(c.req.query('since') ?? '', 10)
+    if (Number.isFinite(since) && current.state_version <= since) {
+      await waitForRoomChange(room.id)
+      current = (sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(room.id)
+        ?? current) as RoomRow
+    }
+  }
+
   // Somebody has opened the app again after being away, and the poll is where
   // that shows up: restoring a saved seat fetches state and makes no other
   // call, so there is nothing else to hang this on and no app update needed
@@ -431,7 +457,7 @@ roomsRouter.get('/:code/state', async (c) => {
   }
 
   return c.json({
-    ...roomState(room),
+    ...roomState(current),
     participantId: me.id,
     role: me.role,
     typing: typingIn(room.id, me.id),

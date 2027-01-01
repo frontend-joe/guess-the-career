@@ -1,5 +1,6 @@
 package com.guessthelist.app
 
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -22,7 +23,16 @@ import java.util.UUID
 object Api {
     private const val BASE = "https://server-production-2e32.up.railway.app"
     private val JSON_TYPE = "application/json".toMediaType()
-    private val client = OkHttpClient()
+    // OkHttp's default read timeout is ten seconds, which is SHORTER than the
+    // server will hold a state request open (25s, see roomWaiters). Left at
+    // the default, every long poll in a quiet room would fail on the read and
+    // be retried -- turning the one transport the game has into a ten-second
+    // error loop, on a phone, silently.
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .build()
 
     /** Unknown fields are ignored so a server that adds one cannot break a
      *  phone nobody has updated — which, with no App Store, is every phone. */
@@ -270,15 +280,26 @@ object Api {
      * at the right cadence. null says nothing either way, for a room where
      * LiveKit is doing the job.
      */
-    suspend fun roomState(seat: Seat, typing: Boolean? = null): RoomState =
-        get(
-            "api/rooms/${seat.code}/state" + when (typing) {
-                null -> ""
-                true -> "?typing=1"
-                false -> "?typing=0"
-            },
-            seat.token,
-        )
+    /**
+     * @param since the version already held. Passing it asks the server to
+     *   HOLD the request until the room changes rather than answer "nothing
+     *   yet" -- so a chip arrives when it happens instead of on the next
+     *   poll, and a quiet room costs no traffic at all. Null asks the old
+     *   way, which is what every caller that is not the poll wants: an answer
+     *   now, not when somebody else does something.
+     */
+    suspend fun roomState(seat: Seat, typing: Boolean? = null, since: Int? = null): RoomState {
+        val parts = buildList {
+            when (typing) {
+                null -> {}
+                true -> add("typing=1")
+                false -> add("typing=0")
+            }
+            if (since != null) { add("since=$since"); add("wait=1") }
+        }
+        val query = if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
+        return get("api/rooms/${seat.code}/state$query", seat.token)
+    }
 
     suspend fun livekitCredentials(seat: Seat): LivekitCredentials =
         get("api/rooms/${seat.code}/livekit-token", seat.token)

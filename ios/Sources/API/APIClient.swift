@@ -243,8 +243,17 @@ enum API {
     /// channel to carry a typing dot, and this request is already being made
     /// at the right cadence. nil says nothing either way, for a room where
     /// LiveKit is doing the job.
-    static func roomState(seat: Seat, typing: Bool? = nil) async throws -> RoomState {
-        let query = typing.map { "?typing=\($0 ? 1 : 0)" } ?? ""
+    /// - Parameter since: the version already held. Passing it asks the
+    ///   server to HOLD the request until the room changes rather than answer
+    ///   "nothing yet" -- so a chip arrives when it happens instead of on the
+    ///   next poll, and a quiet room costs no traffic at all. Omit it to ask
+    ///   the old way, which is what every call that is not the poll wants:
+    ///   they need an answer now, not when somebody else does something.
+    static func roomState(seat: Seat, typing: Bool? = nil, since: Int? = nil) async throws -> RoomState {
+        var items: [String] = []
+        if let typing { items.append("typing=\(typing ? 1 : 0)") }
+        if let since { items.append("since=\(since)"); items.append("wait=1") }
+        let query = items.isEmpty ? "" : "?" + items.joined(separator: "&")
         return try await get("api/rooms/\(seat.code)/state\(query)", bearer: seat.token)
     }
 

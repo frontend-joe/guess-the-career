@@ -111,6 +111,18 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     val broadcastsLive: Boolean
         get() = videoEnabled && room?.state == Room.State.CONNECTED
 
+    /**
+     * Whether to ask the server to hold the poll open until something
+     * happens.
+     *
+     * Exactly when polling is the transport -- every room without a live data
+     * channel. A held request makes that transport as immediate as the
+     * channel was and quieter than the poll it replaces: one answer per thing
+     * that actually happens, rather than a 7.9KB snapshot every 1.5 seconds
+     * saying nothing has.
+     */
+    val holdsRequests: Boolean get() = !broadcastsLive
+
     /** Who a participant id belongs to, for the things that name a player
      *  rather than draw their tile — the guess feed, and the recording after
      *  it. "You" for your own, because a feed of your own name reads oddly
@@ -290,13 +302,23 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun refresh() {
+    /**
+     * @param holding let the server keep the request open until the room
+     *   changes. Only the poll loop does this, and only where it is the
+     *   transport: every other caller wants the state as it stands now, and
+     *   would otherwise block on somebody else taking their turn.
+     */
+    suspend fun refresh(holding: Boolean = false) {
         val current = seat ?: return
         try {
             // Only where the poll is the transport. In a video game LiveKit
             // carries this, and saying it twice would have the server's
             // answer fighting the data channel's.
-            val next = Api.roomState(current, if (videoEnabled) null else polledTyping)
+            val next = Api.roomState(
+                current,
+                if (videoEnabled) null else polledTyping,
+                if (holding) version else null,
+            )
             // Renew the seat before anything else can fail. The token has a
             // life of a day and the poll runs every ten seconds, so a game
             // that stays open overnight carries on rather than telling four
@@ -336,7 +358,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         poller?.cancel()
         poller = viewModelScope.launch {
             while (true) {
-                refresh()
+                refresh(holding = holdsRequests)
                 // Ten seconds is a BACKSTOP, and only while something else is
                 // pushing: the state broadcast rides LiveKit's data channel,
                 // and a room created without video has no connection to carry
@@ -350,7 +372,13 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 // Ten seconds only while the data channel is genuinely up.
                 // See broadcastsLive: anything else and polling is once again
                 // the whole transport.
-                delay(if (broadcastsLive) 10_000 else 1_500)
+                //
+                // A held request has already waited -- it came back because
+                // something happened, or because the hold ran out -- so going
+                // straight round again is not a busy loop, it is the next
+                // hold. The short delay only stops a server that answers
+                // instantly (an older build, an error) spinning this hot.
+                delay(if (broadcastsLive) 10_000 else if (holdsRequests) 150 else 1_500)
             }
         }
     }

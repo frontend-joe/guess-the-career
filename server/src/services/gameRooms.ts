@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { wakeRoom } from './roomWaiters.ts'
 import { sqlite } from '../db/client.ts'
 import {
   answersForRound,
@@ -130,6 +131,11 @@ function bumpVersion(roomId: number): number {
   const { state_version } = sqlite
     .prepare('SELECT state_version FROM game_rooms WHERE id = ?')
     .get(roomId) as { state_version: number }
+  // Every held request on this room, released. Here rather than beside the
+  // four places that broadcast, because all twenty-one writes that move the
+  // version are changes somebody is waiting for, and a notifier covering
+  // only some of them reads as a dead room. See roomWaiters.
+  wakeRoom(roomId)
   return state_version
 }
 

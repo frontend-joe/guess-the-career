@@ -21,6 +21,8 @@
 // roomState — only the state ROUTE adds it — so there is no path by which it
 // can reach a recording.
 
+import { wakeRoom } from './roomWaiters.ts'
+
 /** Long enough to cover a thinking pause, short enough to clear itself. */
 const TTL_MS = 5_000
 
@@ -30,12 +32,19 @@ const key = (roomId: number, participantId: number) => `${roomId}:${participantI
 
 /** They are typing now. Called from the state poll, not from a write. */
 export function noteTyping(roomId: number, participantId: number): void {
-  until.set(key(roomId, participantId), Date.now() + TTL_MS)
+  const k = key(roomId, participantId)
+  // Only a CHANGE is worth waking the room for. A client repeats "still
+  // typing" on every request it makes, and releasing the room each time
+  // would turn a held request back into a busy poll -- the precise thing it
+  // replaced.
+  const fresh = !until.has(k)
+  until.set(k, Date.now() + TTL_MS)
+  if (fresh) wakeRoom(roomId)
 }
 
 /** They have stopped, or sent. Said explicitly so the dots go at once. */
 export function clearTyping(roomId: number, participantId: number): void {
-  until.delete(key(roomId, participantId))
+  if (until.delete(key(roomId, participantId))) wakeRoom(roomId)
 }
 
 /**

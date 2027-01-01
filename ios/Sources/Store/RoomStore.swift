@@ -147,6 +147,16 @@ final class RoomStore {
         videoEnabled && room?.connectionState == .connected
     }
 
+    /// Whether to ask the server to hold the poll open until something
+    /// happens.
+    ///
+    /// Exactly when polling is the transport — which is every room without a
+    /// live data channel. A held request makes that transport as immediate as
+    /// the channel was and quieter than the poll it replaces: one answer per
+    /// thing that actually happens, rather than a 7.9KB snapshot every 1.5
+    /// seconds saying nothing has.
+    var holdsRequests: Bool { !broadcastsLive }
+
     /// A code pulled out of an invite link and not yet used. The lobby reads
     /// it, so a link lands you on "type your name" rather than joining under
     /// whatever name happened to be in the field.
@@ -473,13 +483,21 @@ final class RoomStore {
 
     // MARK: - State
 
-    func refresh() async {
+    /// - Parameter holding: let the server keep the request open until the
+    ///   room changes. Only the poll loop does this, and only where it is the
+    ///   transport: every other caller wants the state as it stands now, and
+    ///   would otherwise block on somebody else taking their turn.
+    func refresh(holding: Bool = false) async {
         guard let seat else { return }
         do {
             // Only where the poll is the transport. In a video game LiveKit
             // carries this, and saying it twice would have the server's
             // answer fighting the data channel's.
-            let next = try await API.roomState(seat: seat, typing: videoEnabled ? nil : polledTyping)
+            let next = try await API.roomState(
+                seat: seat,
+                typing: videoEnabled ? nil : polledTyping,
+                since: holding ? version : nil,
+            )
             // Renew the seat before anything else can fail. The token has a
             // life of a day and the poll runs every ten seconds, so a game
             // that stays open overnight carries on rather than telling four
@@ -534,7 +552,7 @@ final class RoomStore {
         poller?.cancel()
         poller = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refresh()
+                await self?.refresh(holding: await self?.holdsRequests ?? false)
                 // Ten seconds is a BACKSTOP, and it is only a backstop while
                 // something else is pushing: the state broadcast rides
                 // LiveKit's data channel, and a room created without video
@@ -551,7 +569,14 @@ final class RoomStore {
                 // See broadcastsLive: anything else and polling is once again
                 // the whole transport.
                 let quiet = self?.broadcastsLive ?? false
-                try? await Task.sleep(for: .seconds(quiet ? 10 : 1.5))
+                // A held request has already waited -- it returned because
+                // something happened, or because the hold ran out -- so going
+                // straight round again is not a busy loop, it is the next
+                // hold. The short sleep is only there so a server that starts
+                // answering instantly (an older build, an error) cannot spin
+                // this into a hot loop.
+                let paused = await self?.holdsRequests ?? false
+                try? await Task.sleep(for: .seconds(quiet ? 10 : (paused ? 0.15 : 1.5)))
             }
         }
     }
