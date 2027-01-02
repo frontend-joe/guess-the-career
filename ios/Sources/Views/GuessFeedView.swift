@@ -260,31 +260,12 @@ struct GuessFeedView: View {
         if let display = guess.display, !display.isEmpty {
             return "\(ordinal(rank)) (\(display))"
         }
-        guard let value = guess.value, let stat = stat(value, unit: guess.unit) else {
+        guard let value = guess.value, let stat = BoardStyle.placingStat(
+            value: value, unit: guess.unit, metric: store.round?.board.metric
+        ) else {
             return ordinal(rank)
         }
         return "\(ordinal(rank)) (\(stat))"
-    }
-
-    /// The same rules the board badge uses, because the two numbers describe
-    /// the same thing and reading differently would make them look unrelated.
-    private func stat(_ value: Double, unit: String?) -> String? {
-        if unit == "shirt" { return nil }
-        if unit == "fee" { return BoardStyle.money(value) }
-        // No unit and a zero is BoardStyle.badgeText's signal that the round
-        // has no per-player number at all — a Ballon d'Or ranking is a
-        // ranking, and every row on it carries a nought. The board obeys this
-        // by drawing no badge, and the chip has to obey it too or it composes
-        // that nought with the round's metric: "18th (0 goals)" under rows
-        // that show no goals, on a board that never counted any.
-        if unit?.isEmpty != false && value == 0 { return nil }
-        // `unit` is only set for the odd metrics. On an ordinary round the
-        // metric IS the unit — and "none" is the marker an authored round
-        // carries, not a word to print.
-        let metric = store.round?.board.metric == "none" ? "" : (store.round?.board.metric ?? "")
-        let word = unit?.isEmpty == false ? unit! : metric
-        let number = String(safeInt(value))
-        return word.isEmpty ? number : "\(number) \(word)"
     }
 
     private func tooltip(_ text: String) -> some View {

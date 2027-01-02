@@ -1080,18 +1080,11 @@ final class RoomStore {
         case "near":
             guard let rank = result.rank else { return }
             var placing = ordinal(rank)
-            if let value = result.value {
-                placing += ", \(safeInt(value))"
-                // `unit` is only set for the odd metrics — a fee, a shirt
-                // number. An ordinary round sends nothing, because the metric
-                // IS the unit, which is how this read "11th, 294".
-                //
-                // "none" is the metric an authored round carries, since there
-                // was never a choice of metric to make on it. It is a marker,
-                // not a word to print.
-                let metric = round?.board.metric == "none" ? "" : (round?.board.metric ?? "")
-                let unit = result.unit?.isEmpty == false ? result.unit! : metric
-                if !unit.isEmpty { placing += " \(unit)" }
+            if let value = result.value,
+               let stat = BoardStyle.placingStat(
+                   value: value, unit: result.unit, metric: round?.board.metric
+               ) {
+                placing += ", \(stat)"
             }
             text = "\(result.name ?? "That one") · \(placing)"
             emphatic = true

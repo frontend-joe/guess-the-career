@@ -102,6 +102,16 @@ export interface GuessResult {
   complete: boolean
 }
 
+/** The number to quote beside a placing, or null when the round has none.
+ *
+ *  A zero with no unit is how a Ballon d'Or ranking says "there is no number
+ *  here". Sent as 0, the toast gave it the round's metric: "12th, 0 goals".
+ *  Dropped here as well as in the apps so installed builds are right too. */
+export function quotableValue(value: number | null | undefined, unit: string | null | undefined): number | null {
+  if (value == null || (value === 0 && !unit)) return null
+  return value
+}
+
 function randomCode(): string {
   const bytes = randomBytes(CODE_LENGTH)
   let out = ''
@@ -1352,7 +1362,7 @@ export function submitGuess(
       // did, and the name is in the skip list by now.
       checking: false,
       rank: prior.matched_rank,
-      value: hit?.value ?? null,
+      value: quotableValue(hit?.value, hit?.unit),
       unit: hit?.unit ?? null,
       name: hit?.name ?? null,
       replayed: true,
@@ -1629,7 +1639,7 @@ export function submitGuess(
           known: null,
           checking: false,
           rank: neared.rank,
-          value: neared.value,
+          value: quotableValue(neared.value, neared.unit),
           unit: neared.unit,
           name: neared.name,
           replayed: false,
@@ -1703,7 +1713,7 @@ export function submitGuess(
     known: unconfirmed ?? named.reported?.name ?? null,
     checking,
     rank: match?.rank ?? null,
-    value: match?.value ?? null,
+    value: quotableValue(match?.value, match?.unit),
     unit: match?.unit ?? null,
     // Named on a near miss too: the host already said it, and confirming who
     // the server thinks they meant is the useful half of "16th, 54 goals".

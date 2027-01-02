@@ -80,6 +80,22 @@ enum BoardStyle {
         return "\(number) \(unit)"
     }
 
+    /// The number beside a near miss's placing, for the feed's chip and the
+    /// guesser's toast alike. They were two copies, and the rule that a zero
+    /// with no unit means "this round has no number" reached only the chip,
+    /// so the toast still read "12th, 0 goals" on a Ballon d'Or ranking.
+    static func placingStat(value: Double, unit: String?, metric: String?) -> String? {
+        if unit == "shirt" { return nil }
+        if unit == "fee" { return money(value) }
+        if unit?.isEmpty != false && value == 0 { return nil }
+        // `unit` is only set for the odd metrics. On an ordinary round the
+        // metric IS the unit — and "none" is the marker an authored round
+        // carries, not a word to print.
+        let word = unit?.isEmpty == false ? unit! : (metric == "none" ? "" : (metric ?? ""))
+        let number = String(safeInt(value))
+        return word.isEmpty ? number : "\(number) \(word)"
+    }
+
     /// 56% at rank 1, widening by 4.9 points a row — the web game's formula.
     static func widthFraction(rank: Int) -> CGFloat {
         min(1.0, (56 + CGFloat(rank - 1) * 4.9) / 100)

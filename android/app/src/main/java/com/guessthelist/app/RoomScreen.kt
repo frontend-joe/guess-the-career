@@ -1145,29 +1145,8 @@ private fun placing(model: RoomViewModel, guess: ReplayGuess): String {
     // year and the metric is goals, so composing the two gave "13th (1997
     // goals)" one row under a badge that read 97-99.
     guess.display?.takeIf { it.isNotEmpty() }?.let { return "${ordinal(rank)} ($it)" }
-    val stat = guess.value?.let { stat(model, it, guess.unit) } ?: return ordinal(rank)
+    val stat = guess.value?.let { placingStat(it, guess.unit, model.round?.board?.metric) } ?: return ordinal(rank)
     return "${ordinal(rank)} ($stat)"
-}
-
-/** The same rules the board badge uses, because the two numbers describe the
- *  same thing and reading differently would make them look unrelated. */
-private fun stat(model: RoomViewModel, value: Double, unit: String?): String? {
-    if (unit == "shirt") return null
-    if (unit == "fee") return money(value)
-    // No unit and a zero is badgeText's signal that the round has no
-    // per-player number at all — a Ballon d'Or ranking is a ranking, and every
-    // row on it carries a nought. The board obeys this by drawing no badge,
-    // and the chip has to obey it too or it composes that nought with the
-    // round's metric: "18th (0 goals)" under rows that show no goals, on a
-    // board that never counted any.
-    if (unit.isNullOrEmpty() && value == 0.0) return null
-    // `unit` is only set for the odd metrics. On an ordinary round the metric
-    // IS the unit — and "none" is the marker an authored round carries, not a
-    // word to print.
-    val metric = model.round?.board?.metric.orEmpty().takeIf { it != "none" }.orEmpty()
-    val word = unit?.takeIf { it.isNotEmpty() } ?: metric
-    val number = value.toInt().toString()
-    return if (word.isEmpty()) number else "$number $word"
 }
 
 private val TIP_GAP = 8.dp

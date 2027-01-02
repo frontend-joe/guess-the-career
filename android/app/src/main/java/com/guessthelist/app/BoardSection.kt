@@ -714,3 +714,18 @@ internal fun money(value: Double): String {
     }
 }
 
+/** The number beside a near miss's placing, for the feed's chip and the
+ *  guesser's toast alike. They were two copies, and the rule that a zero with
+ *  no unit means "this round has no number" reached only the chip, so the
+ *  toast still read "12th, 0 goals" on a Ballon d'Or ranking. */
+internal fun placingStat(value: Double, unit: String?, metric: String?): String? {
+    if (unit == "shirt") return null
+    if (unit == "fee") return money(value)
+    if (unit.isNullOrEmpty() && value == 0.0) return null
+    // `unit` is only set for the odd metrics. On an ordinary round the metric
+    // IS the unit — and "none" is the marker an authored round carries, not a
+    // word to print.
+    val word = unit?.takeIf { it.isNotEmpty() } ?: metric.orEmpty().takeIf { it != "none" }.orEmpty()
+    val number = value.toInt().toString()
+    return if (word.isEmpty()) number else "$number $word"
+}
