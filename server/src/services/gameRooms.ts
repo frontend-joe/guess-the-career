@@ -14,6 +14,7 @@ import {
   impliedCluesFor,
   clueFieldsFor,
   isOrdered,
+  asksHeight,
   roundGiveaway,
   roundOwnName,
   surnamesForFootballers,
@@ -28,6 +29,8 @@ import { parseAliases } from './general.ts'
 import { reduceEvents, type BoardState, type ReplayEvent, type TakenHint } from './boardReplay.ts'
 import { resolveOrCreateFootballer, careerMatchesHint, rejectArticle } from './playerImport.ts'
 import { WIKI_HEADERS } from './scraper.ts'
+import { fillSilentFields, missingSilentFields } from './footballers.ts'
+import { heightLabel } from './randomLists.ts'
 import { rosterSexForArticle, rosterVerdict, type RosterVerdict } from './rosterLookup.ts'
 import { moderateMessage } from './moderation.ts'
 
@@ -1811,6 +1814,7 @@ function scoreGuess(
         unconfirmed = maybe.name
       }
     }
+    if (named.reported) measureMiss(instanceId, raw, named.reported.id)
   }
 
   return {
@@ -1831,7 +1835,7 @@ function scoreGuess(
     swept: swept.map((a) => a.name),
     unconfirmed: unconfirmed != null,
     // Marking the chip moved the room on again after the guess was written.
-    stateVersion: unconfirmed == null ? stateVersion : (roomByCode(room.code)?.state_version ?? stateVersion),
+    stateVersion: verdict === 'miss' ? (roomByCode(room.code)?.state_version ?? stateVersion) : stateVersion,
     complete: after.status === 'complete',
   }
 }
@@ -2411,7 +2415,15 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
        WHERE raw_norm = ? AND instance_id = ? AND status <> 'pending' LIMIT 1`,
     )
     .get(normalized, instanceId)
-  if (triedHere) {
+  // Unless the answer turned on a height we never saved. Marco Verratti, 165cm,
+  // was refused by "5'6\" and under" for that, and asking his article settles it.
+  const unmeasured = instanceAsksHeight(instanceId)
+    && knownPlayersNamed(raw).some((c) => missingSilentFields(c.id))
+  if (triedHere && unmeasured) {
+    sqlite
+      .prepare("UPDATE game_guess_reviews SET status = 'pending', reason = NULL WHERE raw_norm = ? AND instance_id = ?")
+      .run(normalized, instanceId)
+  } else if (triedHere) {
     noteReason(normalized, instanceId, 'asked_this_round')
     return false
   }
@@ -2433,7 +2445,7 @@ export function learnUnknownName(raw: string, instanceId: number): boolean {
          AND created_at > datetime('now', ?)`,
     )
     .all(normalized, `-${LOOKUP_COOLDOWN_MINUTES} minutes`) as { id: number }[]
-  if (recent.some((r) => hintForInstance(r.id) === hint)) {
+  if (!unmeasured && recent.some((r) => hintForInstance(r.id) === hint)) {
     noteReason(normalized, instanceId, 'asked_recently')
     return false
   }
@@ -2725,6 +2737,72 @@ function markUnconfirmed(instanceId: number, raw: string, footballerId: number):
 }
 
 /**
+ * Read the heights we never saved for the players of this name, and return the
+ * one who turns out to be an answer to a round that asked.
+ *
+ * Before the search, which looks for people we do NOT hold: "Verratti" is a
+ * surname on a player already in the database, and it came back with nobody.
+ */
+async function heldButUnmeasured(raw: string, normalized: string): Promise<number | null> {
+  const rounds = (sqlite
+    .prepare("SELECT DISTINCT instance_id AS id FROM game_guess_reviews WHERE raw_norm = ? AND status = 'pending'")
+    .all(normalized) as { id: number }[]).filter((r) => instanceAsksHeight(r.id))
+  if (rounds.length === 0) return null
+  const filled: number[] = []
+  for (const c of knownPlayersNamed(raw)) {
+    if (!missingSilentFields(c.id)) continue
+    try {
+      await fillSilentFields(c.id)
+      filled.push(c.id)
+    } catch (err) {
+      console.warn(`[reviews] could not fill in footballer ${c.id}:`, err)
+    }
+  }
+  if (filled.length === 0) return null
+  // The fingerprint counts in whole seconds, and this may be the second write
+  // of this one.
+  answerCache.clear()
+  for (const r of rounds) {
+    const inst = sqlite.prepare('SELECT * FROM game_round_instances WHERE id = ?').get(r.id) as InstanceRow
+    const fits = derivedAnswers(inst).find((a) => a.footballer_id != null && filled.includes(a.footballer_id))
+    if (fits) return fits.footballer_id
+  }
+  return null
+}
+
+function instanceAsksHeight(instanceId: number): boolean {
+  const inst = sqlite
+    .prepare('SELECT type, params_json FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as { type: string; params_json: string } | undefined
+  return inst != null && asksHeight(inst.type, JSON.parse(inst.params_json) as Record<string, string>)
+}
+
+/**
+ * On a round about height, tell the room how tall the wrong answer is.
+ *
+ * His name goes with it when several players share the one that was typed:
+ * "Silva" is eight men, and a bare figure would not say whose it is.
+ */
+function measureMiss(instanceId: number, raw: string, footballerId: number): void {
+  if (!instanceAsksHeight(instanceId)) return
+  const him = sqlite
+    .prepare('SELECT name, height_cm FROM footballers WHERE id = ?')
+    .get(footballerId) as { name: string; height_cm: number | null } | undefined
+  if (him?.height_cm == null) return
+  const inst = sqlite
+    .prepare('SELECT room_id, started_at_ms FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as { room_id: number; started_at_ms: number | null }
+  const height = heightLabel(him.height_cm)
+  const shared = norm(him.name) !== norm(raw) && knownPlayersNamed(raw).length > 1
+  appendEvent(instanceId, Date.now() - (inst.started_at_ms ?? Date.now()), 'guess_measured', null, {
+    raw,
+    actual: shared ? `${him.name}, ${height}` : height,
+  })
+  bumpVersion(inst.room_id)
+  roomChanged?.(inst.room_id, 'guess_measured')
+}
+
+/**
  * Tell every round that asked about this name that the asking is over.
  *
  * Rounds, not live rounds. A round that ended while Wikipedia was being slow
@@ -2813,10 +2891,13 @@ async function runLearnWorker(): Promise<void> {
         // row has to say. See noteReason.
         let reason: string | null = null
         try {
-          ;({ id, created, verdict: said } = await resolveOrCreateFootballer(
-            next.raw,
-            hintFor(next.normalized),
-          ))
+          id = await heldButUnmeasured(next.raw, next.normalized)
+          if (id == null) {
+            ;({ id, created, verdict: said } = await resolveOrCreateFootballer(
+              next.raw,
+              hintFor(next.normalized),
+            ))
+          }
         } catch (err) {
           console.warn(`[reviews] could not resolve "${next.raw}":`, err)
           id = null
@@ -2907,6 +2988,8 @@ async function runLearnWorker(): Promise<void> {
         // hold and could not place.
         if (id == null) {
           for (const row of asked) {
+            const held = knownForRound(row.instance_id, next.raw).reported
+            if (held) measureMiss(row.instance_id, next.raw, held.id)
             const maybe = unconfirmedByName(row.instance_id, next.raw)
             if (maybe) markUnconfirmed(row.instance_id, next.raw, maybe.id)
           }
@@ -2956,6 +3039,8 @@ async function runLearnWorker(): Promise<void> {
               markUnconfirmed(row.instance_id, next.raw, id)
             }
           }
+          // Before the discard, which is the last moment his height is known.
+          if (!belongs) for (const row of asked) measureMiss(row.instance_id, next.raw, id)
           if (created && !belongs && !unconfirmed) {
             discardScrapedFootballer(id, 'not on the board of the round that asked', next.raw)
             // 'unresolved', not 'rejected'. Rejection is permanent and global

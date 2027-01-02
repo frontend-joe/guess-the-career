@@ -56,6 +56,8 @@ export interface ListDef {
   /** Words the question hands over, so that naming a player takes the rest of
    * his name. "Black" is no answer to "a colour in their name". */
   giveaway?: string[];
+  /** The rule is a height and nothing else, so a wrong answer can be told his. */
+  onlyHeight?: boolean;
 }
 
 // ── Shared data loaders ───────────────────────────────────────────────────────
@@ -157,7 +159,7 @@ const isDefender = (p: string | null) => {
 };
 
 // ft'in" from centimetres, e.g. 188 → 6'2"
-function heightLabel(cm: number): string {
+export function heightLabel(cm: number): string {
   const inch = Math.round(cm / 2.54);
   return `${Math.floor(inch / 12)}'${inch % 12}"`;
 }
@@ -300,10 +302,10 @@ export const LIST_DEFS: ListDef[] = [
     metric: (c) => c.englandCaps, dir: "desc", stat: (c) => `${c.englandCaps} cap${c.englandCaps === 1 ? "" : "s"}` },
   { id: "under-5ft7", title: "Pocket rockets", subtitle: "Players 5'6\" (168cm) and under",
     qualifies: (c) => c.height_cm != null && c.height_cm <= 168,
-    metric: (c) => c.height_cm ?? 0, dir: "asc", stat: heightStat },
+    metric: (c) => c.height_cm ?? 0, dir: "asc", stat: heightStat, onlyHeight: true },
   { id: "over-6ft5", title: "Giants", subtitle: "Players 6'6\" (197cm) and over",
     qualifies: (c) => c.height_cm != null && c.height_cm >= 197,
-    metric: (c) => c.height_cm ?? 0, dir: "desc", stat: heightStat },
+    metric: (c) => c.height_cm ?? 0, dir: "desc", stat: heightStat, onlyHeight: true },
 ];
 
 const LIST_BY_ID = new Map(LIST_DEFS.map((d) => [d.id, d]));

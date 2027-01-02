@@ -3084,6 +3084,11 @@ export function roundOwnName(type: string, params: Record<string, string>): stri
   return typeof asked === "string" && asked.trim() !== "" ? asked : null;
 }
 
+/** Whether a round asks about height alone. See ListDef.onlyHeight. */
+export function asksHeight(type: string, params: Record<string, string>): boolean {
+  return type === "random-list" && getListDef(params.listId)?.onlyHeight === true;
+}
+
 /**
  * The words a round's question hands over, on a round about a kind of word
  * rather than one name. Empty everywhere else. See ListDef.giveaway.

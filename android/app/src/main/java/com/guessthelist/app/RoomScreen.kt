@@ -1033,7 +1033,7 @@ private fun GuessFeed(model: RoomViewModel) {
                     // other verdict that names somebody the board knows, and
                     // being beaten to a name is exactly when you want to look
                     // the man up. A miss names nobody, so it does nothing.
-                    tappable = guess.verdict == "near" ||
+                    tappable = guess.verdict == "near" || height(guess) != null ||
                         guess.verdict == "hit" ||
                         guess.verdict == "duplicate",
                     onTap = {
@@ -1111,12 +1111,13 @@ private fun GuessPill(
     // Grey for the same reason, without the spinner: nobody is looking any
     // more, and our records still cannot say he is wrong.
     val unsure = !waiting && guess.verdict == "miss" && guess.unconfirmed == true
-    val colour = if (waiting || unsure) WAITING_COLOUR else verdictColour(guess.verdict)
+    val colour = if (waiting || unsure) WAITING_COLOUR
+        else verdictColour(if (height(guess) != null) "near" else guess.verdict)
     val name = model.displayNameOfParticipant(guess.byParticipantId)
     // Only a near miss has anything to say: it is the one verdict where the
     // board gives no feedback at all, and "how close was that?" is the
     // question the whole room asks out loud.
-    val near = guess.verdict == "near"
+    val tip = if (guess.verdict == "near") placing(model, guess) else height(guess)
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1167,15 +1168,19 @@ private fun GuessPill(
             Text("?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colour, maxLines = 1)
         }
 
-        if (near && tipShown) {
+        if (tip != null && tipShown) {
             // A Popup rather than an overlay inside the row: the band is 50dp
             // and a LazyRow clips, so anything drawn in place would be cut off
             // at the top edge. A popup is positioned against the chip's bounds
             // in window space and escapes both.
-            ChipTip(placing(model, guess), Color(0xFFFBBF24))
+            ChipTip(tip, Color(0xFFFBBF24))
         }
     }
 }
+
+/** How tall a wrong answer really is, on a round about height. */
+private fun height(guess: ReplayGuess): String? =
+    guess.actual.takeIf { guess.verdict == "miss" && guess.checking != true }
 
 /** "12th (4 goals)", or just the placing when the round was played before the
  *  server logged the number. */

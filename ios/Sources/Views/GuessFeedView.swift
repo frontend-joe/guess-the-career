@@ -105,7 +105,7 @@ struct GuessFeedView: View {
                             // all, and "how close was that?" is the question
                             // the whole room asks out loud.
                             .anchorPreference(key: ChipAnchors.self, value: .bounds) {
-                                item.guess.verdict == "near" ? [item.id: $0] : [:]
+                                tip(item.guess) != nil ? [item.id: $0] : [:]
                             }
                             .onTapGesture { tap(item) }
                             .transition(
@@ -142,9 +142,10 @@ struct GuessFeedView: View {
         // pushed the row around would move the chip it is pointing at.
         .overlayPreferenceValue(ChipAnchors.self) { anchors in
             GeometryReader { proxy in
-                if let id = tipFor, let anchor = anchors[id], let guess = guess(at: id) {
+                if let id = tipFor, let anchor = anchors[id],
+                   let text = guess(at: id).flatMap(tip) {
                     let chip = proxy[anchor]
-                    tooltip(placing(guess))
+                    tooltip(text)
                         .fixedSize()
                         .background(
                             GeometryReader { g in
@@ -225,8 +226,17 @@ struct GuessFeedView: View {
                 name: found?.name ?? item.guess.raw
             )
         default:
-            break
+            guard tip(item.guess) != nil else { break }
+            tipFor = tipFor == item.id ? nil : item.id
         }
+    }
+
+    /// What a chip's tooltip says, or nil for a chip that has none: a near
+    /// miss its placing, and a wrong answer on a height round his height.
+    private func tip(_ guess: ReplayGuess) -> String? {
+        if guess.verdict == "near" { return placing(guess) }
+        guard guess.verdict == "miss", guess.checking != true else { return nil }
+        return guess.actual
     }
 
     /// The board row a scoring guess filled. Matched on rank rather than on
@@ -321,7 +331,8 @@ struct GuessFeedView: View {
         // Grey for the same reason, without the spinner: nobody is looking
         // any more, and our records still cannot say he is wrong.
         let unsure = !waiting && guess.verdict == "miss" && guess.unconfirmed == true
-        let colour = waiting || unsure ? Self.waitingColour : verdictColour(guess.verdict)
+        let colour = waiting || unsure ? Self.waitingColour
+            : verdictColour(tip(guess) != nil ? "near" : guess.verdict)
         let name = store.displayName(ofParticipant: guess.byParticipantId)
 
         return HStack(spacing: 5) {
@@ -366,7 +377,7 @@ struct GuessFeedView: View {
                 name,
                 guess.raw,
                 waiting ? "looking them up" : unsure ? "can't confirm" : guess.verdict,
-                guess.verdict == "near" ? placing(guess) : nil,
+                tip(guess),
             ]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }

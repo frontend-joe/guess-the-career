@@ -138,6 +138,9 @@ struct ReplayGuess: Codable, Equatable {
     /// Turned down only because our records cannot say whether he played in
     /// the round's league. Optional so an older server still decodes.
     let unconfirmed: Bool?
+    /// How tall a wrong answer really is, on a round about height. Optional
+    /// so an older server still decodes, and nil on every other round.
+    let actual: String?
     let tMs: Int
     /// Who said it. The log has recorded this since guessing stopped being the
     /// host's alone; the apps simply were not reading it. Optional so a phone

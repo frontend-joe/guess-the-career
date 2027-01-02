@@ -97,6 +97,9 @@ data class ReplayGuess(
     /** Turned down only because our records cannot say whether he played in
      *  the round's league. Null on an older server. */
     val unconfirmed: Boolean? = null,
+    /** How tall a wrong answer really is, on a round about height. Null on
+     *  every other round and on an older server. */
+    val actual: String? = null,
     val tMs: Int = 0,
     /** Who said it. The log has recorded this since guessing stopped being the
      *  host's alone; the apps simply were not reading it. Null on a round

@@ -197,6 +197,29 @@ export function silentFields(result: ScrapeResult) {
   };
 }
 
+/** Whether he was saved by the door that dropped his silentFields. */
+export function missingSilentFields(id: number): boolean {
+  return sqlite
+    .prepare(
+      `SELECT 1 FROM footballers WHERE id = ? AND wikipedia_url IS NOT NULL
+         AND height_cm IS NULL AND birthplace IS NULL AND full_name IS NULL`,
+    )
+    .get(id) != null;
+}
+
+/** Read them off his article now. Nothing else about him is touched. */
+export async function fillSilentFields(id: number): Promise<void> {
+  const row = sqlite.prepare("SELECT wikipedia_url AS url FROM footballers WHERE id = ?").get(id) as
+    { url: string | null } | undefined;
+  if (!row?.url) return;
+  const { scrapeWikipedia } = await import("./scraper.ts");
+  const result = await scrapeWikipedia(row.url);
+  await db
+    .update(footballers)
+    .set({ ...silentFields(result), updated_at: sql`(datetime('now'))` })
+    .where(eq(footballers.id, id));
+}
+
 // Single canonical write path for a scrape result: update every footballer field
 // (including honors) and replace the player's career stints. Used by the
 // single-player rescrape, the bulk "rescrape all" stream, and the standalone

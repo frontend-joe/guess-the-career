@@ -94,6 +94,11 @@ export interface ReplayGuess {
    * the data cannot back. Only ever true on a miss.
    */
   unconfirmed: boolean
+  /**
+   * What he actually measures, on a round that asks only that: 5'7" for a man
+   * shouted at "5'6" and under". Still a miss, drawn orange with this on a tap.
+   */
+  actual: string | null
 }
 
 // A clue taken on a slot that is still blank. It lives in the log like
@@ -261,6 +266,16 @@ function markChecking(state: BoardState, p: Record<string, unknown>, on: boolean
     // a hit or a near is not still being checked, and must not be dragged
     // back under the spinner by an event that arrives after its correction.
     g.raw === raw && g.verdict === 'miss' ? { ...g, checking: on } : g,
+  )
+}
+
+/** Put a wrong answer's own figure on his chip. See ReplayGuess.actual. */
+function markMeasured(state: BoardState, p: Record<string, unknown>): void {
+  const raw = typeof p.raw === 'string' ? p.raw : null
+  const actual = nullableStr(p.actual)
+  if (raw == null || actual == null) return
+  state.guesses = state.guesses.map((g) =>
+    g.raw === raw && g.verdict === 'miss' ? { ...g, actual } : g,
   )
 }
 
@@ -561,6 +576,9 @@ export function reduceEvents(
       case 'guess_unconfirmed':
         markUnconfirmed(state, p)
         break
+      case 'guess_measured':
+        markMeasured(state, p)
+        break
       case 'guess': {
         state.guesses.push({
           raw: str(p.raw),
@@ -576,6 +594,10 @@ export function reduceEvents(
           // already gone back. See markChecking.
           checking: false,
           unconfirmed: false,
+          // Somebody already said him, and he has not changed height since.
+          actual: str(p.verdict) === 'miss'
+            ? state.guesses.find((g) => g.raw === str(p.raw) && g.actual)?.actual ?? null
+            : null,
         })
         // Two or more in one word. Absent on every ordinary guess, and on
         // every guess logged before the server recorded it — an old round
