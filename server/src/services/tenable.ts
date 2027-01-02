@@ -402,7 +402,7 @@ const STINT_RESOLVED = `
   WHERE pl.league IN (${ROUND_LEAGUES_SQL})
 `;
 
-const PLAYER_LEAGUE = `
+let PLAYER_LEAGUE = `
   SELECT fid, league, SUM(apps) AS apps, SUM(goals) AS goals FROM (
     SELECT cs.footballer_id AS fid,
            COALESCE(cs.league, cs.division) AS league,
@@ -425,7 +425,7 @@ const PLAYER_LEAGUE = `
 // is about those leagues, and wrong for one that is not: "Brazilian
 // goalkeepers" has no business excluding Rogério Ceni for spending his
 // career at São Paulo.
-const CAREER_TOTAL_ANY = `
+let CAREER_TOTAL_ANY = `
   SELECT cs.footballer_id AS fid,
          SUM(COALESCE(cs.total_apps,  cs.league_apps,  0)) AS apps,
          SUM(COALESCE(cs.total_goals, cs.league_goals, 0)) AS goals
@@ -472,7 +472,7 @@ const CAREER_STINT_TOTAL = `
  * the whole answer rather than a zero. Per column, because a career can be
  * fully described for appearances and not for goals.
  */
-const CAREER_BEST_TOTAL = `
+let CAREER_BEST_TOTAL = `
   SELECT fid, MAX(apps) AS apps, MAX(goals) AS goals
   FROM (
     SELECT fid, apps, goals FROM (${CAREER_TOTAL_ANY})
@@ -527,7 +527,7 @@ const GROUP_NATIONS: [string, string][] = ROUND_GROUPS.flatMap((g) =>
 const GROUP_VALUES = `VALUES ${GROUP_NATIONS.map(() => "(?, ?)").join(", ")}`;
 const GROUP_PARAMS = GROUP_NATIONS.flat();
 
-const PLAYER_CLUB = `
+let PLAYER_CLUB = `
   SELECT fid, club, SUM(apps) AS apps, SUM(goals) AS goals FROM (
     -- All competitions, not just the league: "most goals for Real Madrid"
     -- means 242 for Puskás, not his 156 La Liga goals. Cup and European
@@ -1299,7 +1299,7 @@ const clubLeague: TenableType = {
 // ── 7. Two clubs ─────────────────────────────────────────────────────────────
 // Distinct player/club pairs, loans excluded, used by both two-clubs and
 // nationality-club.
-const PLAYER_CLUB_DISTINCT = `
+let PLAYER_CLUB_DISTINCT = `
   SELECT DISTINCT cs.footballer_id AS fid, ${CS_CLUB} AS club
   FROM career_statistics cs
   ${CS_CLUB_JOINS}
@@ -1717,7 +1717,7 @@ const LEAGUE_COUNTRY: Record<string, string> = {
   Bundesliga: "Germany",
 };
 
-const CLUB_COUNTRY = `
+let CLUB_COUNTRY = `
   SELECT club, country FROM (
     SELECT REPLACE(cs.club, ' (loan)', '') AS club,
            CASE COALESCE(cs.league, cs.division)
@@ -2017,7 +2017,7 @@ const YS_CLUB_JOINS = `
 // Fos-sur-Mer — and one boy is not a round. Twenty of them at the same place
 // is not an accident; it is a club that is actually feeding the game, which
 // is the whole thing this round is looking for.
-const PLAYER_YOUTH_CLUB = `
+let PLAYER_YOUTH_CLUB = `
   SELECT DISTINCT y.footballer_id AS fid, ${YS_CLUB} AS club
   FROM career_stints y
   ${YS_CLUB_JOINS}
@@ -3205,6 +3205,31 @@ export function birthYearsOf(
   const out: Record<string, number> = {};
   for (const y of [...years, ...youngest.values()]) out[y] = (out[y] ?? 0) + 1;
   return out;
+}
+
+/**
+ * Work the shared totals out once and read every round from the copy.
+ *
+ * ONLY for a process that derives rounds by the thousand and then exits. Each
+ * round starts by totting up every player's whole career, which is nearly all
+ * of its nine seconds in production, and the answer is the same every time.
+ * The copies are temporary tables, so nothing but this connection sees them,
+ * and they do not notice anything that changes afterwards, which is exactly
+ * what a live game must never be given.
+ */
+export function saveTotalsForThisProcess(): void {
+  const save = (name: string, query: string, ...keys: string[]): string => {
+    sqlite.exec(`CREATE TEMP TABLE ${name} AS ${query}`);
+    for (const key of keys) sqlite.exec(`CREATE INDEX temp.${name}_${key} ON ${name}(${key})`);
+    return `SELECT * FROM temp.${name}`;
+  };
+  PLAYER_LEAGUE = save("saved_league", PLAYER_LEAGUE, "league", "fid");
+  PLAYER_CLUB = save("saved_club", PLAYER_CLUB, "club", "fid");
+  PLAYER_CLUB_DISTINCT = save("saved_club_distinct", PLAYER_CLUB_DISTINCT, "club", "fid");
+  PLAYER_YOUTH_CLUB = save("saved_youth", PLAYER_YOUTH_CLUB, "fid");
+  CAREER_TOTAL_ANY = save("saved_career", CAREER_TOTAL_ANY, "fid");
+  CAREER_BEST_TOTAL = save("saved_best", CAREER_BEST_TOTAL, "fid");
+  CLUB_COUNTRY = save("saved_country", CLUB_COUNTRY);
 }
 
 export function countBornFrom(birthYears: string, year: number): number {

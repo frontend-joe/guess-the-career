@@ -1,6 +1,7 @@
 import { setPriority } from 'node:os'
 import { setImmediate as breathe } from 'node:timers/promises'
 import { countRound, nextDue } from '../services/roundBirthYears.ts'
+import { saveTotalsForThisProcess } from '../services/tenable.ts'
 
 // The process roundBirthYears.ts starts. Works through every round that is
 // due, then stops.
@@ -9,6 +10,8 @@ import { countRound, nextDue } from '../services/roundBirthYears.ts'
 try { setPriority(15) } catch { /* not allowed here, and not worth failing over */ }
 // The server has gone, and the next one will start its own.
 process.on('disconnect', () => process.exit(0))
+
+saveTotalsForThisProcess()
 
 let n = 0
 for (let round = nextDue(); round; round = nextDue()) {
