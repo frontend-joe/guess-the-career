@@ -129,6 +129,85 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         return state?.participants?.firstOrNull { it.id == id }?.displayName?.takeIf { it.isNotEmpty() }
     }
 
+    /** Whether the introduction is on screen.
+     *
+     *  Shown once, to a phone that has never played: one that already knows
+     *  its owner's name, or is holding a seat, does not need the game
+     *  explained to it. The lobby can bring it back. */
+    var showingOnboarding by mutableStateOf(onboardingDue(app)); private set
+
+    /** In a room, but still on the introduction's invite step. The call and
+     *  the push registration wait until the room is actually on screen. */
+    private var arrivalPending = false
+
+    fun openOnboarding() { showingOnboarding = true }
+
+    /** [seen] is false for somebody who tapped a mate's link: they are here to
+     *  join that game, and the introduction is still there the next time they
+     *  open the app on their own. */
+    fun closeOnboarding(seen: Boolean = true) {
+        if (seen) prefs.edit().putBoolean(ONBOARDED_KEY, true).apply()
+        showingOnboarding = false
+        arrive()
+    }
+
+    /** Create the introduction's first game: a room, with its round lined up.
+     *
+     *  Marked as seen here rather than at the end. Sharing the invite means
+     *  leaving for another app, and a host Android kills while they are in
+     *  WhatsApp must come back to their room, not to the first slide.
+     *
+     *  Returns whether the round is waiting. Answered rather than left in
+     *  [error], which the next poll to get through clears. */
+    suspend fun hostFirstGame(joined: JoinedRoom, roundId: Int): Boolean {
+        enter(joined, settingUp = true)
+        prefs.edit().putBoolean(ONBOARDED_KEY, true).apply()
+        runCatching { seat?.let { Api.freezeRound(it, roundId) } }
+        refresh()
+        return pendingInstanceId != null
+    }
+
+    /** The half of entering a room that puts something in front of the player. */
+    private fun arrive() {
+        if (!arrivalPending) return
+        arrivalPending = false
+        if (!inRoom) return
+        viewModelScope.launch { connectMedia() }
+        // Asked for here, in a room, because this is the first moment
+        // "we'll tell you when the next game starts" explains itself — and
+        // because registering a guest's phone needs the participant token of a
+        // game they are in, which they now have.
+        Push.start(getApplication())
+    }
+
+    // Turns and lives
+
+    val takingTurns: Boolean get() = state?.mode == MODE_TURNS
+
+    /** Whether a guess from this phone would be accepted right now. */
+    val canGuess: Boolean
+        get() {
+            val current = round?.takeIf { it.isLive } ?: return false
+            return !takingTurns || current.turnParticipantId == null ||
+                current.turnParticipantId == seat?.participantId
+        }
+
+    /** This player's lives, or the room's when they are shared. */
+    val livesLeft: Int? get() = if (takingTurns) me?.livesLeft else round?.livesLeft
+
+    /** "Your turn" or "Sam's turn", while there is one. */
+    val turnLabel: String?
+        get() {
+            val id = round?.takeIf { takingTurns && it.isLive }?.turnParticipantId ?: return null
+            if (id == seat?.participantId) return "Your turn"
+            return displayNameOfParticipant(id)?.let { "$it\u2019s turn" }
+        }
+
+    fun skipTurn() {
+        val instanceId = round?.instanceId ?: return
+        act { Api.skipTurn(it, instanceId) }
+    }
+
     /** The one-time launch restore, held so the invite handler can wait on
      *  the same work instead of racing it. */
     private val launchRestore: Job = viewModelScope.launch {
@@ -185,7 +264,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
 
     // MARK: Entering and leaving
 
-    fun enter(joined: JoinedRoom) {
+    fun enter(joined: JoinedRoom, settingUp: Boolean = false) {
         val newSeat = Seat(joined.code, joined.participantId, joined.participantToken)
         seat = newSeat
         state = joined.state
@@ -193,12 +272,8 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         inRoom = true
         saveSeat(newSeat)
         startPolling()
-        viewModelScope.launch { connectMedia() }
-        // Asked for here, in a room, because this is the first moment
-        // "we'll tell you when the next game starts" explains itself — and
-        // because registering a guest's phone needs the participant token of a
-        // game they are in, which they now have.
-        Push.start(getApplication())
+        arrivalPending = true
+        if (!settingUp) arrive()
     }
 
     // Leave the screen FIRST, then tell the network. The leave call and
@@ -214,6 +289,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         room = null
         tiles = emptyList()
         seat = null; state = null; version = 0; inRoom = false
+        arrivalPending = false
         micOn = false; cameraOn = false
         CallService.stop(getApplication())
         prefs.edit().remove(SEAT_KEY).apply()
@@ -1170,6 +1246,14 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     // quietly stops matching.
     companion object {
         const val SEAT_KEY = "seat"
+        private const val ONBOARDED_KEY = "onboarded"
+
+        fun onboardingDue(context: Context): Boolean {
+            val prefs = context.getSharedPreferences("gtl", Context.MODE_PRIVATE)
+            return !prefs.getBoolean(ONBOARDED_KEY, false) &&
+                prefs.getString(SEAT_KEY, null) == null &&
+                Push.displayName(context).isNullOrBlank()
+        }
 
         /** The host's refresh token. Thirty days, and the reason a sign-in
          *  outlives the process — see [restoreSession]. In the app's own

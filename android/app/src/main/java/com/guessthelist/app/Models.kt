@@ -30,6 +30,8 @@ data class RoomParticipant(
      *  Defaulted rather than required, so an app that reaches a server older
      *  than the field shows a room with no rings instead of no room. */
     val active: Boolean = false,
+    /** What they have left this round, when each player has their own lives. */
+    val livesLeft: Int? = null,
 ) {
     val isHost: Boolean get() = role == "host"
 }
@@ -226,6 +228,12 @@ data class RoomRound(
     val startedAtMs: Long? = null,
     val board: BoardState,
     val blanks: List<Int> = emptyList(),
+    /** Whose go it is, while a round of turns is live. */
+    val turnParticipantId: Int? = null,
+    /** What the room has left, when the lives are shared. */
+    val livesLeft: Int? = null,
+    /** The round ended because the lives ran out. */
+    val outOfLives: Boolean = false,
 ) {
     val isLive: Boolean get() = status == "live"
     val isPending: Boolean get() = status == "pending"
@@ -269,6 +277,11 @@ data class RoomState(
      *  server is older than the flag, and absent means yes — which is what
      *  every room used to be. */
     val video: Boolean? = null,
+    /** "collaborate" or "turns". A String so a mode this build has never
+     *  heard of does not fail the whole room's decode. */
+    val mode: String = MODE_COLLABORATE,
+    /** Wrong answers allowed each round. Null is unlimited. */
+    val lives: Int? = null,
     val hostUserId: Int,
     /** The round picked and waiting to be started. Separate from [round],
      *  which is what the board is showing. */
@@ -297,6 +310,11 @@ data class JoinedRoom(
      *  server is older than the flag, and absent means yes — which is what
      *  every room used to be. */
     val video: Boolean? = null,
+    /** "collaborate" or "turns". A String so a mode this build has never
+     *  heard of does not fail the whole room's decode. */
+    val mode: String = MODE_COLLABORATE,
+    /** Wrong answers allowed each round. Null is unlimited. */
+    val lives: Int? = null,
     val hostUserId: Int,
     val pendingInstanceId: Int? = null,
     val participants: List<RoomParticipant> = emptyList(),
@@ -310,7 +328,7 @@ data class JoinedRoom(
 ) {
     val state: RoomState
         get() = RoomState(
-            code, status, stateVersion, livekitRoom, video, hostUserId,
+            code, status, stateVersion, livekitRoom, video, mode, lives, hostUserId,
             pendingInstanceId, participants, messages, round,
         )
 }
@@ -362,6 +380,8 @@ data class PoolRound(
     val title: String,
     val metric: String,
     val category: String? = null,
+    /** Which [RoundType] it belongs to. */
+    val type: String? = null,
     /** How big a pool the round draws its ten from. */
     val answerCount: Int = 0,
     /** "easy" / "medium" / "hard", decided by the server from [answerCount].
@@ -594,3 +614,42 @@ data class HistoryRound(
 
 @Serializable
 data class HistoryPage(val rounds: List<HistoryRound> = emptyList())
+
+/** What a host picks from first, before any single round. */
+@Serializable
+data class RoundType(
+    val slug: String,
+    val label: String,
+    val example: String,
+    /** What the board asks for: "Top ten", "Any ten" and so on. */
+    val kind: String,
+    val rounds: Int,
+)
+
+const val MODE_COLLABORATE = "collaborate"
+const val MODE_TURNS = "turns"
+
+/** What a host chooses before a game exists. None of it can change after. */
+data class GameRules(
+    val video: Boolean = true,
+    val mode: String = MODE_COLLABORATE,
+    /** Wrong answers allowed each round. Null is unlimited. */
+    val lives: Int? = null,
+) {
+    val modeDetail: String
+        get() = if (mode == MODE_TURNS) TURNS_DETAIL else COLLABORATE_DETAIL
+
+    val livesDetail: String
+        get() = when {
+            lives == null -> "Get as many wrong as you like."
+            mode == MODE_TURNS -> "Each player gets their own, every round."
+            else -> "Shared by the room. Lose them all and the round is over."
+        }
+
+    companion object {
+        const val COLLABORATE_DETAIL = "Everyone guesses at once, as a team."
+        const val TURNS_DETAIL =
+            "One player at a time. You\u2019ll get a notification when it\u2019s your go."
+        val LIVES = 1..5
+    }
+}

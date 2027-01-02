@@ -41,6 +41,22 @@ class MainActivity : ComponentActivity() {
         // the root includes that inset, which is what makes the layout
         // compress as the keyboard comes up instead of hiding behind it.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Before the first notification can be drawn, and creating it twice
+        // is a no-op.
+        Push.ensureChannel(this)
+        pendingInvite.value = inviteCode(intent)
+        // Three permission prompts are no way to meet a game, so somebody
+        // being introduced to it is asked at the end of the introduction.
+        if (!RoomViewModel.onboardingDue(this)) askPermissions()
+
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Surface(modifier = Modifier.fillMaxSize()) { Root(pendingInvite, ::askPermissions) }
+            }
+        }
+    }
+
+    private fun askPermissions() {
         // POST_NOTIFICATIONS only arrived in API 33, and asking for a
         // permission the platform has never heard of is an immediate denial
         // rather than a no-op. It is for the in-a-game notification; refusing
@@ -53,16 +69,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         permissions.launch(wanted.toTypedArray())
-        // Before the first notification can be drawn, and creating it twice
-        // is a no-op.
-        Push.ensureChannel(this)
-        pendingInvite.value = inviteCode(intent)
-
-        setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize()) { Root(pendingInvite) }
-            }
-        }
     }
 
     // A link tapped while the app is already open arrives here instead, and
@@ -98,8 +104,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(invite: MutableState<String?>, model: RoomViewModel = viewModel()) {
+private fun Root(
+    invite: MutableState<String?>,
+    askPermissions: () -> Unit,
+    model: RoomViewModel = viewModel(),
+) {
     val pending = invite.value
+    // Somebody who tapped a mate's link is here to join that game, not to be
+    // taught how to host one.
+    LaunchedEffect(pending) {
+        if (pending != null && model.showingOnboarding) {
+            askPermissions()
+            model.closeOnboarding(seen = false)
+        }
+    }
     // An invite is a move, not a notification.
     //
     // Only the lobby reads a pending code, so a link tapped while you were in a
@@ -113,5 +131,14 @@ private fun Root(invite: MutableState<String?>, model: RoomViewModel = viewModel
         // what tapping your own invite should do.
         if (pending == model.state?.code) invite.value = null else model.leave()
     }
-    if (model.inRoom) RoomScreen(model) else LobbyScreen(model, invite)
+    // Ahead of the room, because its last step happens in one that already
+    // exists: the invite cannot be shared before there is a room to share.
+    when {
+        model.showingOnboarding -> OnboardingScreen(model) {
+            askPermissions()
+            model.closeOnboarding()
+        }
+        model.inRoom -> RoomScreen(model)
+        else -> LobbyScreen(model, invite)
+    }
 }

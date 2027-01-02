@@ -17,6 +17,7 @@ import {
   getType,
   difficultyOf,
   isOrdered,
+  uniqueNationality,
   roundOwnName,
   titleFor,
   rankOf,
@@ -547,21 +548,21 @@ tenableRouter.delete("/admin/general/rounds/:slug", (c) => {
   }
 });
 
-// ── The pool a room picks from ───────────────────────────────────────────────
-// GET /api/tenable/rounds?category=general
-//
-// Separate from /schedule/rounds, which is the solo web game's calendar and
-// answers "what is today's round". A room does not want a calendar: the host
-// picks any round of whichever category they fancy, and the new categories have
-// no schedule at all.
-//
-// Football still comes back scheduled-first so the list opens on the rounds
-// that have been vetted by being scheduled, with the rest behind them — there
-// are a couple of thousand, and the picker is a search box.
-tenableRouter.get("/rounds", (c) => {
-  const category = c.req.query("category") ?? "football";
-  if (!getCategory(category)) return c.json({ error: "Unknown category" }, 404);
+// The rounds a brand new host is offered first. Household names, and between
+// them one of each kind the apps' introduction has just described. By title,
+// because ids differ between databases; one that has been renamed or disabled
+// is left out of the list rather than breaking it. Football only, like the rest
+// of the introduction.
+const STARTER_ROUNDS = [
+  "Premier League players (most goals of all time)",
+  "Brazilian players who have won the World Cup",
+  "Arsenal players (10 different nationalities)",
+  "The 2008 Ballon d'Or final ranking",
+  "English players who have won the Champions League",
+  "England's 2006 World Cup squad",
+];
 
+function roundsIn(category: string) {
   // Which rounds have been played before, across every room rather than this
   // one. The question the host is actually asking is "have we done this on the
   // podcast yet", and the answer does not depend on which room they happen to
@@ -598,28 +599,91 @@ tenableRouter.get("/rounds", (c) => {
     last_played_at: string | null;
   }[];
 
+  return rows.map((r) => {
+    const params = JSON.parse(r.params) as Record<string, string>;
+    return {
+      roundId: r.round_id,
+      category,
+      date: r.date,
+      type: r.type,
+      title: titleFor(r.type, params, asMetric(r.metric), r.title),
+      metric: asMetric(r.metric),
+      ordered: isOrdered(r.type, params),
+      target: ROUND_SIZE,
+      answerCount: r.answer_count,
+      // Served rather than worked out on each phone, so iOS, Android and
+      // anything later cannot drift into labelling the same round two
+      // different ways.
+      difficulty: difficultyOf(r.answer_count),
+      playedCount: r.played_count,
+      lastPlayedAt: r.last_played_at,
+    };
+  });
+}
+
+// ── The pool a room picks from ───────────────────────────────────────────────
+// GET /api/tenable/rounds?category=general
+//
+// Separate from /schedule/rounds, which is the solo web game's calendar and
+// answers "what is today's round". A room does not want a calendar: the host
+// picks any round of whichever category they fancy, and the new categories have
+// no schedule at all.
+//
+// Football still comes back scheduled-first so the list opens on the rounds
+// that have been vetted by being scheduled, with the rest behind them — there
+// are a couple of thousand, and the picker is a search box.
+tenableRouter.get("/rounds", (c) => {
+  const category = c.req.query("category") ?? "football";
+  if (!getCategory(category)) return c.json({ error: "Unknown category" }, 404);
+  return c.json(roundsIn(category));
+});
+
+// GET /api/tenable/rounds/types — the first thing a host picks from.
+//
+// Thousands of rounds in one list only works for somebody who already knows
+// what they are looking for. Grouped by what the board asks of the room, in
+// the same kinds the apps' introduction teaches, and served rather than
+// built on the phone so a new type turns up without a release.
+tenableRouter.get("/rounds/types", (c) => {
+  const kinds = ["Top ten", "Any ten", "All different", "Not football"];
+  const byType = new Map<string, ReturnType<typeof roundsIn>>();
+  for (const category of TENABLE_CATEGORIES) {
+    for (const round of roundsIn(category.slug)) {
+      const list = byType.get(round.type);
+      if (list) list.push(round);
+      else byType.set(round.type, [round]);
+    }
+  }
   return c.json(
-    rows.map((r) => {
-      const params = JSON.parse(r.params) as Record<string, string>;
-      return {
-        roundId: r.round_id,
-        category,
-        date: r.date,
-        type: r.type,
-        title: titleFor(r.type, params, asMetric(r.metric), r.title),
-        metric: asMetric(r.metric),
-        ordered: isOrdered(r.type, params),
-        target: ROUND_SIZE,
-        answerCount: r.answer_count,
-        // Served rather than worked out on each phone, so iOS, Android and
-        // anything later cannot drift into labelling the same round two
-        // different ways.
-        difficulty: difficultyOf(r.answer_count),
-        playedCount: r.played_count,
-        lastPlayedAt: r.last_played_at,
-      };
-    }),
+    [...byType]
+      .map(([slug, rounds]) => ({
+        slug,
+        label: getType(slug)?.label ?? slug,
+        // A real one, the most played and then the biggest pool, so what is
+        // shown is a round that exists, worded the way the board will word it.
+        example: rounds.reduce((best, r) =>
+          (r.playedCount - best.playedCount || r.answerCount - best.answerCount) > 0 ? r : best,
+        ).title,
+        kind:
+          rounds[0].category !== "football" ? "Not football"
+          : uniqueNationality(slug) ? "All different"
+          : rounds[0].ordered ? "Top ten"
+          : "Any ten",
+        rounds: rounds.length,
+      }))
+      .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || b.rounds - a.rounds),
   );
+});
+
+// GET /api/tenable/rounds/starters — a handful to choose a first game from.
+//
+// Somebody who has never played cannot pick from five thousand rounds, and an
+// "easy" grade is no help on its own: it means a big pool, so it happily
+// offers Wigan Athletic's non-English players. Chosen here rather than in the
+// apps so the list can change without a release. See STARTER_ROUNDS.
+tenableRouter.get("/rounds/starters", (c) => {
+  const football = roundsIn("football");
+  return c.json(STARTER_ROUNDS.flatMap((title) => football.find((r) => r.title === title) ?? []));
 });
 
 // ── Schedule ─────────────────────────────────────────────────────────────────

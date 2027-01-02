@@ -156,6 +156,25 @@ object Api {
     )
 
     /**
+     * Open an account and sign straight in to it.
+     *
+     * Two calls, because signup answers a browser with a cookie and only the
+     * token route hands out the pair an app keeps. An address already taken is
+     * tried as a sign-in before it is reported: if the first call lands and
+     * the second is lost to a tunnel, the retry would otherwise tell somebody
+     * their own new account belongs to someone else.
+     */
+    suspend fun signUp(email: String, password: String): TokenPair {
+        try {
+            call("POST", "api/auth/signup", buildJsonObject { put("email", email); put("password", password) })
+        } catch (taken: Failure) {
+            if (taken.status != 409) throw taken
+            return runCatching { signIn(email, password) }.getOrNull() ?: throw taken
+        }
+        return signIn(email, password)
+    }
+
+    /**
      * Spend a stored refresh token for a new pair.
      *
      * The pair that comes back REPLACES the one that went in: the server
@@ -185,7 +204,7 @@ object Api {
     suspend fun createRoom(
         accessToken: String,
         pushToken: String? = null,
-        video: Boolean = true,
+        rules: GameRules,
         deviceSecret: String? = null,
     ): JoinedRoom =
         // An empty object, not {"name": null} — see the commit that taught the
@@ -202,7 +221,9 @@ object Api {
                 // Always sent, never omitted: it is a decision the host made,
                 // and a server that defaults it would turn "no video" into a
                 // video call on a dropped field.
-                put("video", video)
+                put("video", rules.video)
+                put("mode", rules.mode)
+                rules.lives?.let { put("lives", it) }
                 // What this phone was called last time. A push token changes
                 // on a reinstall and this does not, so it is the thing that
                 // says the host is on the same handset as yesterday.
@@ -321,6 +342,11 @@ object Api {
     suspend fun startRound(seat: Seat, instanceId: Int): RoomState =
         post("api/rooms/${seat.code}/rounds/$instanceId/start", null, seat.token)
 
+    /** The host moves past somebody who is not answering. */
+    suspend fun skipTurn(seat: Seat, instanceId: Int) {
+        call("POST", "api/rooms/${seat.code}/rounds/$instanceId/skip-turn", bearer = seat.token)
+    }
+
     suspend fun guess(seat: Seat, instanceId: Int, raw: String): GuessResult = post(
         "api/rooms/${seat.code}/guess",
         buildJsonObject {
@@ -416,6 +442,12 @@ object Api {
      */
     suspend fun roundPool(category: String): List<PoolRound> =
         get("api/tenable/rounds?category=$category")
+
+    suspend fun roundTypes(): List<RoundType> = get("api/tenable/rounds/types")
+
+    /** A short list to choose a first game from, for somebody who has never
+     *  played and cannot pick out of five thousand. */
+    suspend fun starterRounds(): List<PoolRound> = get("api/tenable/rounds/starters")
 
     /**
      * A player's career, for the card opened by tapping a found row. No seat

@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Cancel
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Visibility
@@ -73,9 +75,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -273,6 +272,8 @@ fun RoomScreen(model: RoomViewModel) {
             GuessToastView(model.guessToast, Modifier.align(Alignment.Center))
         }
 
+        RoundStatusLine(model)
+
         // Choosing, starting and ending a round are the host's calls.
         // Guessing is not — the bar below is everyone's.
         // Only what you need BEFORE a round: pick one, start it. It goes away
@@ -441,7 +442,7 @@ fun RoomScreen(model: RoomViewModel) {
             // Everyone types, and the field takes the space the controls do
             // not — instead of sitting on a row of its own under an
             // almost-empty one.
-            val live = model.round?.isLive == true
+            val live = model.canGuess
             val canSend = live && guess.isNotBlank()
             // Matched to iOS's GlassField, value for value: the same 42pt
             // capsule, the same 0.10 fill, and the same hairline on the edge —
@@ -483,7 +484,14 @@ fun RoomScreen(model: RoomViewModel) {
                     modifier = Modifier.weight(1f).padding(start = 14.dp),
                     decorationBox = { inner ->
                         if (guess.isEmpty()) {
-                            Text("Your guess…", color = Color.Gray, fontSize = 15.sp)
+                            Text(
+                                // Says why the box is not taking a guess, on
+                                // the box itself.
+                                if (model.round?.isLive != true || model.canGuess) "Your guess…"
+                                else if (model.livesLeft == 0) "Out of lives"
+                                else model.turnLabel ?: "Your guess…",
+                                color = Color.Gray, fontSize = 15.sp, maxLines = 1,
+                            )
                         }
                         inner()
                     },
@@ -552,6 +560,11 @@ fun RoomScreen(model: RoomViewModel) {
                         ActionRow(Icons.Filled.Flag, "Give up") {
                             confirmingGiveUp = true; showingActions = false
                         }
+                        if (model.takingTurns) {
+                            ActionRow(Icons.Filled.SkipNext, "Skip this turn") {
+                                model.skipTurn(); showingActions = false
+                            }
+                        }
                     }
                     // Everybody, host or not, live round or not. Checking
                     // a name before you say it is the whole point, and the
@@ -588,7 +601,7 @@ fun RoomScreen(model: RoomViewModel) {
             // No backing out mid-freeze: the round is already being built and
             // closing the dialog would just hide that it is.
             onDismiss = { if (freezing == null) picking = false },
-            onPick = { model.freezeRound(it) },
+            onPick = { model.freezeRound(it.roundId) },
         )
         // Closed when the round is BUILT, not when it is tapped. The spinner
         // in the row is the only thing telling the host their pick landed, so
@@ -716,6 +729,8 @@ private fun PlayerCard(model: RoomViewModel, player: RoomParticipant, modifier: 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val total = model.state?.lives
+        if (player.livesLeft != null && total != null) LivesRow(player.livesLeft, total, 9.dp)
     }
 
     if (confirmingRemove) {
@@ -1229,66 +1244,115 @@ private fun verdictColour(verdict: String): Color = when (verdict) {
     else -> Color(0xFFFF6B6B)
 }
 
-// A couple of thousand football rounds, so this is a filter box over a list —
-// plus a category to filter within, because Tenable is more than one game now
-// and the geography rounds are not findable by typing a club name.
+// Round types first, then the rounds of one type.
+//
+// Thousands of rounds in a single list is only any use to somebody who already
+// knows the one they want, so that is what the search at the top is for: it
+// looks across every type. Everybody else starts from what kind of round they
+// fancy.
 @Composable
-private fun RoundPickerDialog(freezing: Int?, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    var categories by remember { mutableStateOf<List<TenableCategory>>(emptyList()) }
-    var category by remember { mutableStateOf("football") }
+internal fun RoundPickerDialog(
+    freezing: Int?,
+    onDismiss: () -> Unit,
+    /** The introduction only talks about football, so it only offers it. */
+    footballOnly: Boolean = false,
+    onPick: (PoolRound) -> Unit,
+) {
+    var types by remember { mutableStateOf<List<RoundType>>(emptyList()) }
     var rounds by remember { mutableStateOf<List<PoolRound>>(emptyList()) }
+    var type by remember { mutableStateOf<RoundType?>(null) }
     var query by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var attempt by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        categories = runCatching { Api.tenableCategories() }.getOrDefault(emptyList())
-    }
-    LaunchedEffect(category) {
-        query = ""
-        rounds = runCatching { Api.roundPool(category) }.getOrDefault(emptyList())
+    LaunchedEffect(attempt) {
+        loading = true
+        val categories =
+            if (footballOnly) listOf("football")
+            else runCatching { Api.tenableCategories() }.getOrDefault(emptyList()).map { it.slug }
+        val pool = categories.flatMap { runCatching { Api.roundPool(it) }.getOrDefault(emptyList()) }
+        val held = pool.mapNotNull { it.type }.toSet()
+        types = runCatching { Api.roundTypes() }.getOrDefault(emptyList()).filter { it.slug in held }
+        rounds = pool
+        loading = false
     }
 
-    val matches = remember(query, rounds) {
+    val matches = remember(query, rounds, type) {
         val q = query.trim().lowercase()
-        (if (q.isEmpty()) rounds
-         else rounds.filter { "${it.date ?: ""} ${it.title}".lowercase().contains(q) })
-            .take(200)
+        rounds.asSequence()
+            .filter { type == null || it.type == type?.slug }
+            .filter { q.isEmpty() || it.title.lowercase().contains(q) }
+            .take(200).toList()
     }
+    val choosingType = type == null && query.isBlank() && types.isNotEmpty()
+    fun upToTypes() { type = null; query = "" }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Choose a round") },
+        // Back goes up a level before it goes away.
+        onDismissRequest = { if (type != null && freezing == null) upToTypes() else onDismiss() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (type != null) {
+                    IconButton(onClick = ::upToTypes, enabled = freezing == null) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to round types")
+                    }
+                }
+                Text(type?.label ?: "Choose a round type", fontSize = 20.sp)
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss, enabled = freezing == null) { Text("Cancel") }
         },
         text = {
             Column {
-                // Only worth drawing once there is a choice to make.
-                if (categories.size > 1) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        categories.forEachIndexed { i, cat ->
-                            SegmentedButton(
-                                selected = category == cat.slug,
-                                onClick = { category = cat.slug },
-                                shape = SegmentedButtonDefaults.itemShape(i, categories.size),
-                            ) { Text(cat.label, fontSize = 13.sp) }
-                        }
-                    }
-                }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("Filter rounds") },
+                    label = { Text(if (type == null) "Search every round" else "Filter these rounds") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (matches.isEmpty()) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.padding(24.dp).align(Alignment.CenterHorizontally))
+                } else if (rounds.isEmpty()) {
+                    TextButton(onClick = { attempt++ }) { Text("Couldn\u2019t load the rounds. Try again") }
+                } else if (choosingType) {
+                    LazyColumn(Modifier.fillMaxHeight(0.7f)) {
+                        types.groupBy { it.kind }.forEach { (kind, members) ->
+                            item(key = kind) {
+                                Text(
+                                    kind,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF8A8A93),
+                                    modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(members, key = { it.slug }) { each ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { type = each }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(each.label, fontSize = 15.sp, color = Color.White)
+                                        Text(each.example, fontSize = 12.sp, color = Color(0xFF8A8A93))
+                                    }
+                                    Text(
+                                        "${each.rounds}",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF8A8A93),
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (matches.isEmpty()) {
                     Text(
-                        // Two different emptinesses: a category with nothing
-                        // in it, and a filter that has excluded everything.
-                        // Saying the first when the second is true reads as
-                        // the app having lost the rounds.
-                        if (query.isBlank()) "No rounds in this category yet."
-                        else "Nothing matches \u201C${query.trim()}\u201D.",
+                        "Nothing matches \u201C${query.trim()}\u201D.",
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
@@ -1296,7 +1360,7 @@ private fun RoundPickerDialog(freezing: Int?, onDismiss: () -> Unit, onPick: (In
                     LazyColumn(Modifier.fillMaxHeight(0.7f)) {
                         items(matches) { round ->
                             TextButton(
-                                onClick = { onPick(round.roundId) },
+                                onClick = { onPick(round) },
                                 enabled = freezing == null,
                             ) {
                               Row(
@@ -1409,7 +1473,7 @@ private fun TypingDots(size: Dp = 3.5.dp, lift: Float = 2.5f) {
  * answer, because it is a three-point scale nobody needs explained.
  */
 @Composable
-private fun GradeBadge(grade: RoundGrade) {
+internal fun GradeBadge(grade: RoundGrade) {
     val tint = when (grade) {
         RoundGrade.EASY -> Color(0xFF4ADE80)
         RoundGrade.MEDIUM -> Color(0xFFFABF4A)
@@ -1532,7 +1596,7 @@ private fun ChatPanel(model: RoomViewModel, messages: List<ChatMessage>) {
 // the website routes and what the two association files claim. A link that
 // opens the app on one platform and the website on the other would be the same
 // bug twice.
-private fun shareInvite(context: Context, code: String?) {
+internal fun shareInvite(context: Context, code: String?) {
     if (code.isNullOrEmpty()) return
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

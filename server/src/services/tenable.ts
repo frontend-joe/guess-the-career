@@ -2267,9 +2267,9 @@ const nationalityHonour: TenableType = {
 // have won the Champions League". One step out from the country round above,
 // and a different question rather than a looser one: a country's winners are
 // a generation you can half-recite, a continent's are a list nobody has ever
-// had a reason to keep. Oceania is the case that makes it — no single
-// Oceanian nation clears the bar for any honour, and the continent clears it
-// comfortably for the English trophies.
+// had a reason to keep. Uruguay or
+// Chile alone rarely clears the bar; South America clears it for every trophy
+// on the list. Oceania does not, and so is never offered.
 //
 // Same honour list as the nationality round, international medals included.
 // They behave themselves here without a rule: "Oceanian players who have won
@@ -2283,7 +2283,7 @@ const continentHonour: TenableType = {
   label: "An honour, by continent",
   description:
     "Name any 10 of a continent or region's players who have won a given trophy or title.",
-  example: "Name 10 Oceanian players who have won the Premier League",
+  example: "Name 10 South American players who have won the Premier League",
   ordered: false,
   metricless: true,
   title: (p) =>

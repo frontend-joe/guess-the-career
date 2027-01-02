@@ -34,9 +34,15 @@ struct RootView: View {
     @Environment(RoomStore.self) private var store
 
     var body: some View {
-        switch store.phase {
-        case .lobby: LobbyView()
-        case .inRoom: RoomView()
+        // Ahead of the phase, because its last step happens in a room that
+        // already exists: the invite cannot be shared before there is one.
+        if store.showingOnboarding {
+            OnboardingView()
+        } else {
+            switch store.phase {
+            case .lobby: LobbyView()
+            case .inRoom: RoomView()
+            }
         }
     }
 }

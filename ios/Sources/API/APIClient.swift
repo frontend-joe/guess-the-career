@@ -133,6 +133,26 @@ enum API {
         ])
     }
 
+    /// Open an account and sign straight in to it.
+    ///
+    /// Two calls, because signup answers a browser with a cookie and only the
+    /// token route hands out the pair an app keeps.
+    ///
+    /// An address that is already taken is tried as a sign-in before it is
+    /// reported. If the first call lands and the second is lost to a tunnel,
+    /// the retry would otherwise tell somebody their own new account belongs
+    /// to someone else.
+    static func signUp(email: String, password: String) async throws -> TokenPair {
+        struct Created: Decodable { let id: Int }
+        do {
+            let _: Created = try await post("api/auth/signup", body: ["email": email, "password": password])
+        } catch let failure as Failure where failure.status == 409 {
+            guard let pair = try? await signIn(email: email, password: password) else { throw failure }
+            return pair
+        }
+        return try await signIn(email: email, password: password)
+    }
+
     /// Spend a stored refresh token for a new pair.
     ///
     /// The pair that comes back REPLACES the one that went in: the server
@@ -175,7 +195,7 @@ enum API {
         let name: String?
         let pushToken: String?
         let pushPlatform: String?
-        let video: Bool
+        let rules: GameRules
         let deviceSecret: String?
 
         func encode(to encoder: Encoder) throws {
@@ -183,15 +203,17 @@ enum API {
             try c.encodeIfPresent(name, forKey: .name)
             try c.encodeIfPresent(pushToken, forKey: .pushToken)
             try c.encodeIfPresent(pushPlatform, forKey: .pushPlatform)
-            try c.encode(video, forKey: .video)
+            try c.encode(rules.video, forKey: .video)
+            try c.encode(rules.mode, forKey: .mode)
+            try c.encodeIfPresent(rules.lives, forKey: .lives)
             try c.encodeIfPresent(deviceSecret, forKey: .deviceSecret)
         }
 
-        enum CodingKeys: String, CodingKey { case name, pushToken, pushPlatform, video, deviceSecret }
+        enum CodingKeys: String, CodingKey { case name, pushToken, pushPlatform, video, mode, lives, deviceSecret }
     }
 
     static func createRoom(
-        accessToken: String, name: String?, pushToken: String? = nil, video: Bool = true,
+        accessToken: String, name: String?, pushToken: String? = nil, rules: GameRules,
         deviceSecret: String? = nil
     ) async throws -> JoinedRoom {
         // Omit a key rather than sending null. Swift's synthesised encoder
@@ -208,7 +230,7 @@ enum API {
             // every time you start a game.
             pushToken: pushToken,
             pushPlatform: pushToken == nil ? nil : "ios",
-            video: video,
+            rules: rules,
             // What this phone was called last time. A push token changes —
             // sandbox and production issue different ones, so a move to
             // TestFlight looks like a new handset — and this does not.
@@ -277,6 +299,14 @@ enum API {
         try await post("api/rooms/\(seat.code)/rounds/\(instanceId)/start", bearer: seat.token)
     }
 
+    /// The host moves past somebody who is not answering.
+    static func skipTurn(seat: Seat, instanceId: Int) async throws {
+        struct Skipped: Decodable { let stateVersion: Int }
+        let _: Skipped = try await post(
+            "api/rooms/\(seat.code)/rounds/\(instanceId)/skip-turn", bearer: seat.token
+        )
+    }
+
     static func guess(seat: Seat, instanceId: Int, raw: String) async throws -> GuessResult {
         try await post(
             "api/rooms/\(seat.code)/guess",
@@ -343,6 +373,17 @@ enum API {
     /// categories after Football have no schedule at all.
     static func roundPool(category: String) async throws -> [PoolRound] {
         try await get("api/tenable/rounds?category=\(category)")
+    }
+
+    /// What a host picks from first, before any single round.
+    static func roundTypes() async throws -> [RoundType] {
+        try await get("api/tenable/rounds/types")
+    }
+
+    /// A short list to choose a first game from, for somebody who has never
+    /// played and cannot pick out of five thousand.
+    static func starterRounds() async throws -> [PoolRound] {
+        try await get("api/tenable/rounds/starters")
     }
 
     /// A player's career, for the card opened by tapping a found row. No seat

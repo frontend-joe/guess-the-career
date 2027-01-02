@@ -25,6 +25,7 @@ import {
   onPlayerBumped,
   onPlayerDiscovered,
   onRoundCompleted,
+  onTurnChanged,
   participantsOf,
   postMessage,
   removeParticipant,
@@ -33,6 +34,8 @@ import {
   roomByCode,
   roomState,
   roomWentQuiet,
+  seatOnDevice,
+  skipTurn,
   slotsRemaining,
   startRound,
   submitGuess,
@@ -45,6 +48,7 @@ import {
 import { noteTyping, clearTyping, typingIn } from '../services/typingPresence.ts'
 import { broadcastState, ejectParticipant, livekitConfig, mintJoinToken } from '../services/livekit.ts'
 import {
+  deviceBySecret,
   recordRegistrationAttempt,
   registerDevice,
   sendClueFact,
@@ -60,6 +64,7 @@ import {
   sendRoomResumed,
   sendRoundComplete,
   sendRoundStarted,
+  sendYourTurn,
   type Actor,
 } from '../services/push.ts'
 
@@ -242,6 +247,21 @@ onRoundCompleted((roomId, byParticipantId) => {
   ).catch((err: unknown) => console.warn('push: complete ping failed:', err))
 })
 
+// Hooked, like the others, because a turn can move with no request in flight:
+// a background lookup that comes back wrong spends somebody's last life.
+onTurnChanged((roomId, participantId) => {
+  const room = sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(roomId) as RoomRow | undefined
+  const seat = sqlite
+    .prepare('SELECT user_id, device_id FROM game_participants WHERE id = ?')
+    .get(participantId) as { user_id: number | null; device_id: number | null } | undefined
+  const round = sqlite
+    .prepare("SELECT title FROM game_round_instances WHERE room_id = ? AND status = 'live'")
+    .get(roomId) as { title: string } | undefined
+  if (!room || !seat || !round) return
+  void sendYourTurn(room, { userId: seat.user_id, deviceId: seat.device_id }, round.title)
+    .catch((err: unknown) => console.warn('push: turn ping failed:', err))
+})
+
 function announce(code: string, kind: string): void {
   const room = roomByCode(code)
   if (!room) return
@@ -276,6 +296,10 @@ roomsRouter.post(
     // means yes, so a client on an older build creates exactly the room it
     // always did.
     video: z.boolean().nullish(),
+    // How it is played. Absent means the way every game was before there was
+    // a choice: everybody at once, and no limit on wrong answers.
+    mode: z.enum(['collaborate', 'turns']).nullish(),
+    lives: z.number().int().min(1).max(5).nullish(),
     // What this phone was called last time. See registerDevice: a push token
     // changes and this does not, so it is the thing that says the host is on
     // the same handset as yesterday.
@@ -284,10 +308,18 @@ roomsRouter.post(
   async (c) => {
     const user = await getCurrentUser(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
-    const { name, pushToken, pushPlatform, video, deviceSecret: knownSecret } = c.req.valid('json')
+    const { name, pushToken, pushPlatform, video, mode, lives, deviceSecret: knownSecret } = c.req.valid('json')
     const hostName = user.display_name ?? user.email.split('@')[0]
-    const room = createRoom({ id: user.id, displayName: hostName }, name ?? undefined, video ?? true)
+    const room = createRoom({ id: user.id, displayName: hostName }, name ?? undefined, video ?? true, {
+      mode: mode ?? 'collaborate',
+      lives: lives ?? null,
+    })
     const host = participantsOf(room.id)[0]
+
+    // Before the token, for the same reason as on join: an app that has just
+    // been opened may not have one yet.
+    const known = knownSecret ? deviceBySecret(knownSecret) : null
+    if (known) seatOnDevice(host.id, known.id)
 
     let deviceSecret: string | null = null
     if (pushToken && pushPlatform) {
@@ -378,11 +410,15 @@ roomsRouter.post(
           deviceId: device.id,
         })
       }
+      // An iPhone that has just been opened has not been given its token yet,
+      // but it knows what it was called last time, and that is enough to say
+      // whose seat this is.
+      const known = device ?? (knownSecret ? deviceBySecret(knownSecret) : null)
 
       const { room, participant } = joinRoom(c.req.param('code'), displayName, {
         userId: user?.id ?? null,
         platform,
-        deviceId: device?.id ?? null,
+        deviceId: known?.id ?? null,
       })
       announce(room.code, 'participant_joined')
       const deviceSecret: string | null = device?.secret ?? null
@@ -852,6 +888,21 @@ roomsRouter.post('/:code/rounds/:instanceId/give-up', async (c) => {
   try {
     const result = giveUp(Number(c.req.param('instanceId')), me)
     announce(room.code, 'gave_up')
+    return c.json(result)
+  } catch (err) {
+    return fail(err)
+  }
+})
+
+// POST /api/rooms/:code/rounds/:instanceId/skip-turn — the host moves on from
+// somebody who is not answering.
+roomsRouter.post('/:code/rounds/:instanceId/skip-turn', async (c) => {
+  const room = mustFindRoom(c.req.param('code'))
+  const me = await participantFor(c, room)
+  if (!me) return c.json({ error: 'Not in this room' }, 403)
+  try {
+    const result = skipTurn(Number(c.req.param('instanceId')), me)
+    announce(room.code, 'turn')
     return c.json(result)
   } catch (err) {
     return fail(err)

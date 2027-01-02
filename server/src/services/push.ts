@@ -787,18 +787,56 @@ async function fanOut(
     | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
     | 'clue' | 'clue-fact' | 'initials' | 'sweep' | 'bumped' | 'discovery',
 ): Promise<void> {
-  if (!pushConfigured()) return
-  const devices = audienceExcluding(actor)
-  if (!devices.length) return
+  await deliver(audienceExcluding(actor), code, text, kind, INVITE_COLLAPSE)
+}
+
+async function deliver(
+  devices: PushDeviceRow[],
+  code: string,
+  text: { title: string; body: string },
+  kind: string,
+  collapse: string,
+): Promise<void> {
+  if (!pushConfigured() || !devices.length) return
 
   const data = { code, kind }
   const android = devices.filter((d) => d.platform === 'android')
   const ios = devices.filter((d) => d.platform === 'ios')
 
   await Promise.all([
-    sendToAndroid(android, text.title, text.body, data),
-    sendToIos(ios, text.title, text.body, data),
+    sendToAndroid(android, text.title, text.body, data, collapse),
+    sendToIos(ios, text.title, text.body, data, collapse),
   ])
+}
+
+// Its own key, unlike every ping above. Those are news, and the newest is the
+// only one worth reading. This one is a question the game is stopped on, and a
+// clue going up must not wipe it off the lock screen.
+const TURN_COLLAPSE = 'gtl-turn'
+
+export function turnText(title: string, roomName: string | null): { title: string; body: string } {
+  const where = roomName?.trim()
+  return { title: where ? `Your turn in ${where}` : 'It\u2019s your turn', body: title }
+}
+
+/** The phones belonging to one seat: a guest's handset, or a host's account. */
+export function devicesOf(seat: Actor): PushDeviceRow[] {
+  return sqlite
+    .prepare(
+      `SELECT * FROM push_devices
+       WHERE disabled_at IS NULL AND muted = 0 AND (id = ? OR user_id = ?)
+       ORDER BY id`,
+    )
+    .all(seat.deviceId, seat.userId) as PushDeviceRow[]
+}
+
+/** It is this player's turn. The one ping that goes to a single person. */
+export async function sendYourTurn(
+  room: { code: string; name: string | null },
+  seat: Actor,
+  roundTitle: string,
+): Promise<void> {
+  await deliver(devicesOf(seat), room.code, turnText(roundTitle, room.name), 'turn', TURN_COLLAPSE)
 }
 
 async function sendToAndroid(
@@ -806,6 +844,7 @@ async function sendToAndroid(
   title: string,
   body: string,
   data: Record<string, string>,
+  collapse: string,
 ): Promise<void> {
   if (!devices.length || fcmMissing().length) return
   const messages: FcmMessage[] = devices.map((d) => ({
@@ -813,7 +852,7 @@ async function sendToAndroid(
     title,
     body,
     data,
-    collapseKey: INVITE_COLLAPSE,
+    collapseKey: collapse,
   }))
   const results = await sendFcmBatch(messages)
   results.forEach((result, index) => {
@@ -843,6 +882,7 @@ async function sendToIos(
   title: string,
   body: string,
   data: Record<string, string>,
+  collapse: string,
 ): Promise<void> {
   if (!devices.length || apnsMissing().length) return
 
@@ -853,7 +893,7 @@ async function sendToIos(
       title,
       body,
       data,
-      collapseId: INVITE_COLLAPSE,
+      collapseId: collapse,
     }))
     const results = await sendApnsBatch(messages, environment)
     const retry: PushDeviceRow[] = []

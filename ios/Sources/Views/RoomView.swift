@@ -74,6 +74,8 @@ struct RoomView: View {
                         // band it sits in.
                         .zIndex(1)
 
+                    RoundStatusLine()
+
                     if store.isHost { hostControls }
 
                     // A third of the screen, always — in a game that has
@@ -505,12 +507,12 @@ struct RoomView: View {
     // It sits IN the control row, taking the width the buttons do not, rather
     // than on a row of its own beneath an almost-empty one.
     private var guessField: some View {
-        let live = store.round?.isLive == true
+        let live = store.canGuess
         let canSend = live && !guess.trimmed.isEmpty
 
         return GlassField {
             HStack(spacing: 4) {
-                TextField("Your guess…", text: $guess)
+                TextField(guessPrompt, text: $guess)
                     .onChange(of: guess) { _, text in store.noteTyping(text) }
                     .onChange(of: typing) { _, focused in
                         // Putting the keyboard away is leaving the guess, even
@@ -543,6 +545,13 @@ struct RoomView: View {
             }
             .frame(height: GlassStyle.controlHeight)
         }
+    }
+
+    /// Says why the box is not taking a guess, on the box itself.
+    private var guessPrompt: String {
+        guard store.round?.isLive == true, !store.canGuess else { return "Your guess\u{2026}" }
+        if store.livesLeft == 0 { return "Out of lives" }
+        return store.turnLabel ?? "Your guess\u{2026}"
     }
 
     private func submit() {

@@ -5,6 +5,43 @@ import Foundation
 // these change with them, and a mismatch should fail to decode loudly rather
 // than silently drop a field mid-game.
 
+/// How a room is played.
+///
+/// A mode this build has never heard of reads as collaborate rather than
+/// failing the whole room's decode.
+enum GameMode: String, Codable {
+    case collaborate, turns
+
+    init(from decoder: Decoder) throws {
+        self = GameMode(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .collaborate
+    }
+}
+
+/// What a host chooses before a game exists. None of it can change after.
+struct GameRules: Equatable {
+    var video = true
+    var mode = GameMode.collaborate
+    /// Wrong answers allowed each round. Nil is unlimited.
+    var lives: Int?
+
+    static let livesRange = 1...5
+
+    var modeDetail: String {
+        switch mode {
+        case .collaborate: "Everyone guesses at once, as a team."
+        case .turns: "One player at a time. You\u{2019}ll get a notification when it\u{2019}s your go."
+        }
+    }
+
+    var livesDetail: String {
+        guard lives != nil else { return "Get as many wrong as you like." }
+        return switch mode {
+        case .collaborate: "Shared by the room. Lose them all and the round is over."
+        case .turns: "Each player gets their own, every round."
+        }
+    }
+}
+
 struct RoomParticipant: Codable, Identifiable, Equatable {
     let id: Int
     let displayName: String
@@ -20,6 +57,8 @@ struct RoomParticipant: Codable, Identifiable, Equatable {
     /// failing the decode, so an app that reaches a server older than the
     /// field shows a room with no rings instead of no room.
     let active: Bool?
+    /// What they have left this round, when each player has their own lives.
+    let livesLeft: Int?
 
     var isHost: Bool { role == "host" }
 
@@ -211,6 +250,12 @@ struct RoomRound: Codable, Equatable {
     let startedAtMs: Int?
     let board: BoardState
     let blanks: [Int]
+    /// Whose go it is, while a round of turns is live.
+    let turnParticipantId: Int?
+    /// What the room has left, when the lives are shared.
+    let livesLeft: Int?
+    /// The round ended because the lives ran out.
+    let outOfLives: Bool?
 
     var isLive: Bool { status == "live" }
     var isPending: Bool { status == "pending" }
@@ -241,6 +286,10 @@ struct RoomState: Codable, Equatable {
     /// phone talking to a server older than the flag still decodes a room,
     /// and absent means yes — which is what every room used to be.
     let video: Bool?
+    /// Absent from a server older than the choice, which means collaborate
+    /// with no limit: the only way there used to be.
+    let mode: GameMode?
+    let lives: Int?
     let hostUserId: Int
     /// The round picked and waiting to be started. Separate from `round`,
     /// which is what the board is showing — after a round finishes the board
@@ -263,6 +312,10 @@ struct JoinedRoom: Codable {
     let stateVersion: Int
     let livekitRoom: String
     let video: Bool?
+    /// Absent from a server older than the choice, which means collaborate
+    /// with no limit: the only way there used to be.
+    let mode: GameMode?
+    let lives: Int?
     let hostUserId: Int
     let pendingInstanceId: Int?
     let participants: [RoomParticipant]
@@ -277,7 +330,7 @@ struct JoinedRoom: Codable {
     var state: RoomState {
         RoomState(
             code: code, status: status, stateVersion: stateVersion,
-            livekitRoom: livekitRoom, video: video, hostUserId: hostUserId,
+            livekitRoom: livekitRoom, video: video, mode: mode, lives: lives, hostUserId: hostUserId,
             pendingInstanceId: pendingInstanceId,
             participants: participants, messages: messages, round: round,
             participantToken: nil
@@ -390,6 +443,8 @@ struct PoolRound: Codable, Identifiable, Equatable {
     let title: String
     let metric: String
     let category: String?
+    /// Which RoundType it belongs to.
+    let type: String?
     /// How big a pool the round draws its ten from.
     let answerCount: Int?
     /// "easy" / "medium" / "hard", decided by the server from `answerCount`.
@@ -434,6 +489,17 @@ enum RoundGrade: String {
 
 /// One of the games Tenable is made of. Served rather than hardcoded, so a new
 /// category does not need an app release.
+struct RoundType: Codable, Identifiable, Hashable {
+    let slug: String
+    let label: String
+    let example: String
+    /// What the board asks for: "Top ten", "Any ten" and so on.
+    let kind: String
+    let rounds: Int
+
+    var id: String { slug }
+}
+
 struct TenableCategory: Codable, Identifiable, Equatable {
     let slug: String
     let label: String

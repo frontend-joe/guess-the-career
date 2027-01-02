@@ -65,10 +65,10 @@ import kotlinx.coroutines.delay
 // clients drawing the same board differently would be three chances for the
 // recorded video to match none of them.
 
-private val GreenTop = Color(0xFF4ADE80)    // tailwind green-400
-private val GreenBottom = Color(0xFF16A34A) // green-600
-private val VioletTop = Color(0xFF8B5CF6)   // violet-500
-private val VioletBottom = Color(0xFF6D28D9) // violet-700
+internal val GreenTop = Color(0xFF4ADE80)    // tailwind green-400
+internal val GreenBottom = Color(0xFF16A34A) // green-600
+internal val VioletTop = Color(0xFF8B5CF6)   // violet-500
+internal val VioletBottom = Color(0xFF6D28D9) // violet-700
 
 // Revealed by giving up. Deliberately colourless next to the green: the board
 // should read at a glance as what you got and what you didn't, and a second
@@ -110,7 +110,12 @@ fun BoardSection(model: RoomViewModel) {
     if (round == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                if (model.isHost) "Choose a round, then Start." else "No round yet",
+                when {
+                    !model.isHost -> "No round yet"
+                    model.pendingInstanceId != null -> "Your round is ready. Press Start when everyone\u2019s here."
+                    else -> "Choose a round, then Start."
+                },
+                textAlign = TextAlign.Center,
                 color = Color.Gray,
             )
         }

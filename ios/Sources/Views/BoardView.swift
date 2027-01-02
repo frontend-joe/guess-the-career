@@ -194,9 +194,11 @@ struct BoardView: View {
                 }
         } else {
             VStack(spacing: 6) {
-                Text("No round yet").font(.body(15)).foregroundStyle(.secondary)
+                let ready = store.isHost && store.pendingInstanceId != nil
+                Text(ready ? "Your round is ready" : "No round yet")
+                    .font(.body(15)).foregroundStyle(.secondary)
                 if store.isHost {
-                    Text("Choose a round, then Start.")
+                    Text(ready ? "Press Start when everyone\u{2019}s here." : "Choose a round, then Start.")
                         .font(.body(12)).foregroundStyle(.secondary)
                 }
             }

@@ -19,13 +19,10 @@ struct LobbyView: View {
     /// never met them.
     @State private var remembered = false
 
-    /// Whether the game being created is a video call.
-    ///
-    /// Decided here because it cannot be decided later: with it off nobody
-    /// dials LiveKit at all, and turning it on mid-game would mean
-    /// reconnecting everybody. Defaults on, which is what the game has always
-    /// been.
-    @State private var video = true
+    /// How the game being created is played. Decided here because it cannot be
+    /// decided later: with video off nobody dials LiveKit at all, and turning
+    /// it on mid-game would mean reconnecting everybody.
+    @State private var rules = GameRules()
 
     /// The host's name, and the one the server last confirmed.
     ///
@@ -85,15 +82,28 @@ struct LobbyView: View {
                             .textInputAutocapitalization(.words)
                             .focused($focus, equals: .hostName)
                             .onSubmit { run { try await saveHostName() } }
-                        Toggle("Video call", isOn: $video)
-                        Text(video
+                        Picker("Mode", selection: $rules.mode) {
+                            Text("Collaborate").tag(GameMode.collaborate)
+                            Text("Take turns").tag(GameMode.turns)
+                        }
+                        note(rules.modeDetail)
+                        Picker("Lives", selection: $rules.lives) {
+                            Image(systemName: "infinity").accessibilityLabel("Unlimited").tag(Int?.none)
+                            ForEach(GameRules.livesRange, id: \.self) { Text("\($0)").tag(Int?.some($0)) }
+                        }
+                        note(rules.livesDetail)
+                        Toggle("Video call", isOn: $rules.video)
+                        note(rules.video
                              ? "Everyone sees and hears each other."
-                             : "No camera or microphone \u{2014} just the board and the guesses. This cannot be changed once the game starts.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                             : "No camera or microphone \u{2014} just the board and the guesses.")
+                        note("None of this can be changed once the game is created.")
                         Button("Create a room") { run { try await create() } }
                             .disabled(busy || hostName.trimmed.isEmpty)
                     }
+                }
+
+                Section {
+                    Button("How it works") { store.openOnboarding() }
                 }
 
                 if let error = store.error {
@@ -134,6 +144,10 @@ struct LobbyView: View {
                 run { try await join() }
             }
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(.secondary)
     }
 
     private func signIn() async throws {
@@ -179,7 +193,7 @@ struct LobbyView: View {
         // phone the host is on before it sends the invite that must skip it.
         let joined = try await API.createRoom(
             accessToken: token, name: nil, pushToken: PushStore.shared.tokenForJoin,
-            video: video, deviceSecret: PushStore.shared.secret
+            rules: rules, deviceSecret: PushStore.shared.secret
         )
         PushStore.shared.adopt(secret: joined.deviceSecret)
         store.enter(joined)

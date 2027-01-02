@@ -763,6 +763,10 @@ export const game_rooms = sqliteTable('game_rooms', {
   // Set once, at creation, and never changed: with it off nobody dials
   // LiveKit at all. See 0114_rooms_without_video.sql.
   video_enabled: integer('video_enabled').notNull().default(1),
+  // 'collaborate' | 'turns', and wrong answers per round (null: unlimited).
+  // See 0150_game_mode_and_lives.sql.
+  mode: text('mode').notNull().default('collaborate'),
+  lives: integer('lives'),
   created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
   ended_at: text('ended_at'),
 })
@@ -794,6 +798,7 @@ export const game_round_instances = sqliteTable('game_round_instances', {
   status: text('status').notNull().default('pending'),
   started_at_ms: integer('started_at_ms'),
   ended_at_ms: integer('ended_at_ms'),
+  turn_participant_id: integer('turn_participant_id'),
   created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
 })
 

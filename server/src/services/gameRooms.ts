@@ -169,7 +169,14 @@ export interface RoomRow {
   /// clients never dial LiveKit at all, so turning it on later would mean
   /// reconnecting everybody mid-game.
   video_enabled: number
+  /// 'collaborate' or 'turns'. See 0150_game_mode_and_lives.sql.
+  mode: GameMode
+  /// Wrong answers allowed per round: the room's in collaborate, each
+  /// player's in turns. Null is unlimited.
+  lives: number | null
 }
+
+export type GameMode = 'collaborate' | 'turns'
 
 export function roomByCode(code: string): RoomRow | null {
   return (sqlite
@@ -181,6 +188,7 @@ export function createRoom(
   host: { id: number; displayName: string },
   name?: string,
   video = true,
+  rules: { mode?: GameMode; lives?: number | null } = {},
 ): RoomRow {
   // Retry on the astronomically unlikely code collision rather than pretending
   // it cannot happen; 28^6 is large but the UNIQUE constraint is the authority.
@@ -190,8 +198,8 @@ export function createRoom(
       const created = sqlite.transaction(() => {
         const info = sqlite
           .prepare(
-            `INSERT INTO game_rooms (code, livekit_room, host_user_id, name, max_players, video_enabled)
-             VALUES (?, ?, ?, ?, 0, ?)`,
+            `INSERT INTO game_rooms (code, livekit_room, host_user_id, name, max_players, video_enabled, mode, lives)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
           )
           // The livekit_room name is allocated either way. It costs nothing,
           // it keeps the column NOT NULL and UNIQUE as it has always been,
@@ -202,6 +210,8 @@ export function createRoom(
             host.id,
             name ?? null,
             video ? 1 : 0,
+            rules.mode ?? 'collaborate',
+            rules.lives ?? null,
           )
         const roomId = Number(info.lastInsertRowid)
         sqlite
@@ -273,6 +283,21 @@ export function markSeen(participantId: number, awayMinutes: number): boolean {
   // client watches, and bumping it here would have four polling phones
   // invalidating each other's snapshots for ever.
   return row.away === 1
+}
+
+/**
+ * Tie a phone to the seat it is sitting in.
+ *
+ * A first-time player's phone only learns its push token after it has joined,
+ * because the permission prompt is asked inside the room. The seat was taken
+ * without a device by then, and nothing went back to fill it in, so a ping
+ * meant for one player had nowhere to go for exactly the people playing for
+ * the first time.
+ */
+export function seatOnDevice(participantId: number, deviceId: number): void {
+  sqlite
+    .prepare('UPDATE game_participants SET device_id = ? WHERE id = ? AND device_id IS NULL')
+    .run(deviceId, participantId)
 }
 
 export function participantsOf(roomId: number): ParticipantRow[] {
@@ -358,8 +383,11 @@ export function joinRoom(
     // the one just typed is the one they want on their card.
     if (existing) {
       sqlite
-        .prepare('UPDATE game_participants SET left_at = NULL, display_name = ? WHERE id = ?')
-        .run(displayName, existing.id)
+        .prepare(
+          `UPDATE game_participants
+           SET left_at = NULL, display_name = ?, device_id = COALESCE(device_id, ?) WHERE id = ?`,
+        )
+        .run(displayName, opts.deviceId ?? null, existing.id)
       bumpVersion(room.id)
       return sqlite.prepare('SELECT * FROM game_participants WHERE id = ?').get(existing.id) as ParticipantRow
     }
@@ -403,7 +431,9 @@ export function leaveRoom(participantId: number): void {
     const row = sqlite
       .prepare('SELECT room_id FROM game_participants WHERE id = ?')
       .get(participantId) as { room_id: number } | undefined
-    if (row) bumpVersion(row.room_id)
+    if (!row) return
+    bumpVersion(row.room_id)
+    settleLiveRound(row.room_id)
   })()
 }
 
@@ -431,6 +461,7 @@ export function removeParticipant(roomId: number, actor: ParticipantRow, targetI
       .prepare("UPDATE game_participants SET left_at = datetime('now'), removed = 1 WHERE id = ?")
       .run(target.id)
     bumpVersion(roomId)
+    settleLiveRound(roomId)
   })()
   return target
 }
@@ -583,6 +614,8 @@ export interface InstanceRow {
   status: string
   started_at_ms: number | null
   ended_at_ms: number | null
+  /// Whose turn it is. Null in every collaborate round.
+  turn_participant_id: number | null
 }
 
 // The surname to freeze onto an answer row: the one the database recorded for
@@ -828,6 +861,7 @@ export function startRound(roomId: number, instanceId: number): InstanceRow {
       metric: inst.metric,
       impliedClues: JSON.parse(inst.implied_clues),
     })
+    openTurns(inst)
     bumpVersion(inst.room_id)
   })()
 
@@ -1333,6 +1367,26 @@ export function submitGuess(
   clientGuessId: string,
   raw: string,
 ): GuessResult {
+  const result = scoreGuess(instanceId, participant, clientGuessId, raw)
+  if (result.replayed) return result
+  // A duplicate keeps the turn: naming something already up there is not an
+  // answer, so it is not a go either.
+  if (result.verdict !== 'duplicate') passTurn(instanceId, participant.id)
+  settleRound(instanceId)
+  // `complete` is left as the guess found it. It is what announces that
+  // somebody FINISHED the board, and running out of lives is the opposite.
+  const { state_version } = sqlite
+    .prepare('SELECT state_version FROM game_rooms WHERE id = ?')
+    .get(participant.room_id) as { state_version: number }
+  return { ...result, stateVersion: state_version }
+}
+
+function scoreGuess(
+  instanceId: number,
+  participant: ParticipantRow,
+  clientGuessId: string,
+  raw: string,
+): GuessResult {
   const inst = sqlite
     .prepare('SELECT * FROM game_round_instances WHERE id = ?')
     .get(instanceId) as InstanceRow | undefined
@@ -1373,6 +1427,10 @@ export function submitGuess(
       complete: inst.status !== 'live',
     }
   }
+
+  // After the replay above, so a retry of a guess that was theirs to make is
+  // not refused because the turn has moved on since.
+  refuseOutOfTurn(room, inst, participant)
 
   // Server clock, always. Four phones disagreeing about the time must never
   // reach the board track that the recording is rendered from.
@@ -2637,6 +2695,8 @@ function endLookup(raw: string, normalized: string): void {
     if (!inst) continue
     appendEvent(id, Date.now() - (inst.started_at_ms ?? Date.now()), 'lookup_done', null, { raw })
     bumpVersion(inst.room_id)
+    // The guess has its final verdict now, and it may have been the last life.
+    settleRound(id)
     roomChanged?.(inst.room_id, 'lookup_done')
   }
 }
@@ -3742,6 +3802,152 @@ export function onRoundCompleted(
   roundCompleted = fn
 }
 
+// ── Turns and lives ─────────────────────────────────────────────────────────
+
+let turnChanged: ((roomId: number, participantId: number) => void) | null = null
+/** It is somebody's turn, and not because of anything they just did. */
+export function onTurnChanged(fn: (roomId: number, participantId: number) => void): void {
+  turnChanged = fn
+}
+
+/**
+ * Lives remaining: one player's when given one, otherwise the room's.
+ *
+ * Counted from the guesses each time rather than kept as a number. A name
+ * still being looked up has not been wrong yet, one we cannot confirm never
+ * will be, and one the host counts after all stops being wrong, so each of
+ * those gives the life back just by not being counted.
+ *
+ * A near miss costs a life. It is close, and it is not on the board.
+ *
+ * In a shared pool the same wrong name costs once however many people shout
+ * it, since everybody guesses at the same moment. A player taking turns pays
+ * every time, or repeating a name already known to be wrong would be a free go.
+ */
+function livesLeft(room: RoomRow, instanceId: number, participantId?: number): number {
+  if (room.lives == null) return Number.POSITIVE_INFINITY
+  const wrong = (sqlite
+    .prepare(
+      `SELECT g.raw_norm AS name FROM game_guesses g
+       WHERE g.instance_id = ? AND g.verdict IN ('miss', 'near')
+         AND (? IS NULL OR g.participant_id = ?)
+         AND NOT EXISTS (
+           SELECT 1 FROM game_guess_reviews r
+           WHERE r.instance_id = g.instance_id AND r.raw_norm = g.raw_norm
+             AND g.verdict = 'miss' AND r.reason = 'league_unknown')`,
+    )
+    .all(instanceId, participantId ?? null, participantId ?? null) as { name: string }[])
+    .map((g) => g.name)
+    .filter((name) => !inFlight.has(name))
+  const spent = participantId == null ? new Set(wrong).size : wrong.length
+  return Math.max(0, room.lives - spent)
+}
+
+function roomOf(inst: InstanceRow): RoomRow {
+  return sqlite.prepare('SELECT * FROM game_rooms WHERE id = ?').get(inst.room_id) as RoomRow
+}
+
+function instanceById(instanceId: number): InstanceRow | undefined {
+  return sqlite
+    .prepare('SELECT * FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as InstanceRow | undefined
+}
+
+/** Everybody who can still take a turn, in seat order. Somebody whose phone is
+ *  in their pocket is included: their turn is what the notification is for. */
+function playersInTurn(room: RoomRow, instanceId: number): ParticipantRow[] {
+  return participantsOf(room.id).filter(
+    (p) => p.left_at == null && livesLeft(room, instanceId, p.id) > 0,
+  )
+}
+
+function giveTurn(inst: InstanceRow, to: ParticipantRow | undefined, causedBy: number | null): void {
+  sqlite
+    .prepare('UPDATE game_round_instances SET turn_participant_id = ? WHERE id = ?')
+    .run(to?.id ?? null, inst.id)
+  bumpVersion(inst.room_id)
+  // Not to the person who moved it there. They are holding the phone.
+  if (to && to.id !== causedBy && to.id !== inst.turn_participant_id) turnChanged?.(inst.room_id, to.id)
+}
+
+/** The first turn of a round. It moves round the seats, so the host does not
+ *  open every board. */
+function openTurns(inst: InstanceRow): void {
+  const room = roomOf(inst)
+  if (room.mode !== 'turns') return
+  const players = playersInTurn(room, inst.id)
+  const { n } = sqlite
+    .prepare(
+      `SELECT COUNT(*) AS n FROM game_round_instances
+       WHERE room_id = ? AND started_at_ms IS NOT NULL AND id != ?`,
+    )
+    .get(room.id, inst.id) as { n: number }
+  const host = players.find((p) => p.role === 'host')
+  giveTurn(inst, players[n % Math.max(1, players.length)], host?.id ?? null)
+}
+
+/** On to the next player after this one, by seat, round to the front again. */
+function passTurn(instanceId: number, causedBy: number | null): void {
+  const inst = instanceById(instanceId)
+  if (!inst || inst.status !== 'live') return
+  const room = roomOf(inst)
+  if (room.mode !== 'turns') return
+  const players = playersInTurn(room, instanceId)
+  // Looked up whether or not they are still in it: a player who has just left
+  // still has a seat, and the turn goes to whoever sits after it.
+  const slot = participantsOf(room.id).find((p) => p.id === inst.turn_participant_id)?.slot ?? -1
+  giveTurn(inst, players.find((p) => p.slot > slot) ?? players[0], causedBy)
+}
+
+/** Put the round right after anything that can spend a life or empty a seat:
+ *  end it if nobody can guess, or move the turn off somebody who cannot. */
+function settleRound(instanceId: number): void {
+  const inst = instanceById(instanceId)
+  if (!inst || inst.status !== 'live') return
+  const room = roomOf(inst)
+  if (room.mode === 'turns') {
+    const players = playersInTurn(room, instanceId)
+    // Nobody left to play is only out of lives if there is somebody here.
+    if (players.length === 0) {
+      if (participantsOf(room.id).some((p) => p.left_at == null)) endUnfinished(inst, null, 'out_of_lives')
+      return
+    }
+    if (!players.some((p) => p.id === inst.turn_participant_id)) passTurn(instanceId, null)
+  } else if (livesLeft(room, instanceId) === 0) {
+    endUnfinished(inst, null, 'out_of_lives')
+  }
+}
+
+function settleLiveRound(roomId: number): void {
+  const live = sqlite
+    .prepare("SELECT id FROM game_round_instances WHERE room_id = ? AND status = 'live'")
+    .get(roomId) as { id: number } | undefined
+  if (live) settleRound(live.id)
+}
+
+function refuseOutOfTurn(room: RoomRow, inst: InstanceRow, participant: ParticipantRow): void {
+  if (room.mode !== 'turns' || inst.turn_participant_id === participant.id) return
+  if (livesLeft(room, inst.id, participant.id) === 0) {
+    throw new RoomError('You\u2019re out of lives for this round', 409)
+  }
+  const whose = participantsOf(room.id).find((p) => p.id === inst.turn_participant_id)
+  // Nobody's, when everyone had left and somebody has come back. Theirs, then.
+  if (whose) throw new RoomError(`It\u2019s ${whose.display_name}\u2019s turn`, 409)
+}
+
+/** The host moves the game past somebody who is not answering. Free: a flat
+ *  battery is not a wrong answer. */
+export function skipTurn(instanceId: number, participant: ParticipantRow): { stateVersion: number } {
+  const inst = instanceById(instanceId)
+  if (!inst) throw new RoomError('Unknown round instance', 404)
+  if (inst.room_id !== participant.room_id) throw new RoomError('Wrong room', 403)
+  if (participant.role !== 'host') throw new RoomError('Only the host can skip a turn', 403)
+  if (inst.status !== 'live') throw new RoomError(`That round is ${inst.status}`, 409)
+  if (roomOf(inst).mode !== 'turns') throw new RoomError('This game isn\u2019t taking turns', 409)
+  passTurn(instanceId, participant.id)
+  return { stateVersion: roomOf(inst).state_version }
+}
+
 // ── Giving up ───────────────────────────────────────────────────────────────
 
 export interface GiveUpResult {
@@ -3900,7 +4106,18 @@ export function giveUp(instanceId: number, participant: ParticipantRow): GiveUpR
   if (inst.room_id !== participant.room_id) throw new RoomError('Wrong room', 403)
   if (participant.role !== 'host') throw new RoomError('Only the host can give up', 403)
   if (inst.status !== 'live') throw new RoomError(`That round is ${inst.status}`, 409)
+  return endUnfinished(inst, participant.id, 'gave_up')
+}
 
+/// End a round with blanks still on the board, showing what they were.
+/// Whether the host chose to or the lives ran out, the room sees the same
+/// thing, so it is the same event.
+function endUnfinished(
+  inst: InstanceRow,
+  actorId: number | null,
+  reason: 'gave_up' | 'out_of_lives',
+): GiveUpResult {
+  const instanceId = inst.id
   // On an unordered round only enough to fill the board: a squad has
   // twenty-three players and the board has ten slots, so revealing every
   // unfound answer would hand back more rows than there is board.
@@ -3927,7 +4144,7 @@ export function giveUp(instanceId: number, participant: ParticipantRow): GiveUpR
 
   const stateVersion = sqlite.transaction(() => {
     const tMs = Date.now() - (inst.started_at_ms ?? Date.now())
-    appendEvent(instanceId, tMs, 'give_up', participant.id, {
+    appendEvent(instanceId, tMs, 'give_up', actorId, {
       answers: missed.map((a) => ({
         rank: a.rank,
         name: a.name,
@@ -3943,7 +4160,7 @@ export function giveUp(instanceId: number, participant: ParticipantRow): GiveUpR
       .prepare("UPDATE game_round_instances SET status = 'complete', ended_at_ms = ? WHERE id = ?")
       .run(tMs, instanceId)
     appendEvent(instanceId, tMs, 'round_end', null, {
-      reason: 'gave_up',
+      reason,
       found: inst.target - missed.length,
       target: inst.target,
     })
@@ -4084,6 +4301,9 @@ export interface RoomState {
   /// Whether this game is a video call. False means no LiveKit connection is
   /// ever made, so the clients have no broadcast channel and poll instead.
   video: boolean
+  mode: GameMode
+  /// Lives per round, or null for unlimited.
+  lives: number | null
   hostUserId: number
   /// The round picked and waiting to be started, if any. Separate from
   /// `round`, which is what the board is showing.
@@ -4099,6 +4319,9 @@ export interface RoomState {
     /// Their app has asked for the state inside the last minute, so they are
     /// in the room in the sense that matters: able to hear you.
     active: boolean
+    /// What this player has left, in a turns game with limited lives. Null
+    /// everywhere else, where the number belongs to the room or to nobody.
+    livesLeft: number | null
   }[]
   messages: ChatMessage[]
   round: {
@@ -4108,6 +4331,12 @@ export interface RoomState {
     startedAtMs: number | null
     board: BoardState
     blanks: number[]
+    /// Whose turn it is, while the round is live.
+    turnParticipantId: number | null
+    /// What the room has left, in a collaborate game with limited lives.
+    livesLeft: number | null
+    /// The round ended because the lives ran out.
+    outOfLives: boolean
   } | null
 }
 
@@ -4166,6 +4395,14 @@ export function roomState(room: RoomRow): RoomState {
             { length: Math.max(0, inst.target - board.revealed.length) },
             (_, i) => board.revealed.length + i + 1,
           ),
+      turnParticipantId: inst.status === 'live' ? inst.turn_participant_id : null,
+      livesLeft:
+        room.mode === 'collaborate' && room.lives != null && inst.started_at_ms != null
+          ? livesLeft(room, inst.id)
+          : null,
+      outOfLives: events.some(
+        (e) => e.type === 'round_end' && JSON.parse(String(e.payload)).reason === 'out_of_lives',
+      ),
     }
   }
 
@@ -4183,6 +4420,8 @@ export function roomState(room: RoomRow): RoomState {
     stateVersion: room.state_version,
     livekitRoom: room.livekit_room,
     video: room.video_enabled === 1,
+    mode: room.mode,
+    lives: room.lives,
     hostUserId: room.host_user_id,
     // Removed is not the same as left. Somebody who walked out is still part
     // of this game and is still listed, greyed — that is the whole point of
@@ -4203,6 +4442,10 @@ export function roomState(room: RoomRow): RoomState {
         // polled, and the poll that set their timestamp was the one that
         // carried the leave.
         active: p.left_at == null && here.has(p.id),
+        livesLeft:
+          room.mode !== 'turns' || room.lives == null
+            ? null
+            : inst?.started_at_ms != null ? livesLeft(room, inst.id, p.id) : room.lives,
       })))(activeIds(room.id)),
     messages: messagesOf(room.id),
     round,

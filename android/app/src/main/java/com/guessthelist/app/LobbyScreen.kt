@@ -14,7 +14,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -59,7 +63,7 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
     // "admin".
     var hostName by remember { mutableStateOf("") }
     var savedHostName by remember { mutableStateOf("") }
-    var video by remember { mutableStateOf(true) }
+    var rules by remember { mutableStateOf(GameRules()) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
@@ -210,27 +214,36 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            // Whether the game being created is a video call.
-            //
-            // Decided here because it cannot be decided later: with it off
-            // nobody dials LiveKit at all, and turning it on mid-game would
-            // mean reconnecting everybody. Defaults on, which is what the
-            // game has always been.
+            // How the game is played. Decided here because it cannot be decided
+            // later: with video off nobody dials LiveKit at all, and turning
+            // it on mid-game would mean reconnecting everybody.
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(MODE_COLLABORATE to "Collaborate", MODE_TURNS to "Take turns")
+                    .forEachIndexed { i, (mode, label) ->
+                        SegmentedButton(
+                            selected = rules.mode == mode,
+                            onClick = { rules = rules.copy(mode = mode) },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        ) { Text(label) }
+                    }
+            }
+            Note(rules.modeDetail)
+            Text("Lives")
+            LivesPicker(rules.lives) { rules = rules.copy(lives = it) }
+            Note(rules.livesDetail)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("Video call")
-                Switch(checked = video, onCheckedChange = { video = it })
+                Switch(checked = rules.video, onCheckedChange = { rules = rules.copy(video = it) })
             }
-            Text(
-                if (video) "Everyone sees and hears each other."
-                else "No camera or microphone \u2014 just the board and the guesses. " +
-                    "This cannot be changed once the game starts.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF9AA0A6),
+            Note(
+                if (rules.video) "Everyone sees and hears each other."
+                else "No camera or microphone \u2014 just the board and the guesses.",
             )
+            Note("None of this can be changed once the game is created.")
             Button(
                 onClick = {
                     run {
@@ -250,7 +263,7 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
                         // The push token goes out WITH the create, so the
                         // server knows which phone the host is on before it
                         // sends the invite that must skip it.
-                        val joined = Api.createRoom(token, Push.token(context), video, Push.secret(context))
+                        val joined = Api.createRoom(token, Push.token(context), rules, Push.secret(context))
                         Push.adoptSecret(context, joined.deviceSecret)
                         model.enter(joined)
                     }
@@ -259,6 +272,12 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
             ) { Text("Create a room") }
         }
 
+        TextButton(onClick = { model.openOnboarding() }) { Text("How it works") }
+
         model.error?.let { Text(it, color = Color(0xFFFF6B6B)) }
     }
 }
+
+@Composable
+private fun Note(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = Color(0xFF9AA0A6))

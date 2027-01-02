@@ -23,6 +23,19 @@ final class RoomStore {
     }
 
     private(set) var phase: Phase = .lobby
+
+    /// Whether the introduction is on screen.
+    ///
+    /// Shown once, to a phone that has never played: one that already knows
+    /// its owner's name, or is holding a seat, does not need the game
+    /// explained to it. The lobby can bring it back.
+    private(set) var showingOnboarding = !UserDefaults.standard.bool(forKey: onboardedKey)
+        && PushStore.shared.savedDisplayName == nil
+        && SeatStore.load() == nil
+    private static let onboardedKey = "gtl.onboarded"
+    /// In a room, but still on the introduction's invite step. The call and
+    /// the notification prompt wait until the room is actually on screen.
+    private var arrivalPending = false
     private(set) var seat: Seat?
     /// Setting this renames the tiles, because that is where their names come
     /// from. LiveKit fires nothing when a participant's name turns up, so
@@ -287,6 +300,11 @@ final class RoomStore {
         let cleaned = code.uppercased().filter { $0.isLetter || $0.isNumber }
         guard !cleaned.isEmpty else { return }
 
+        // Somebody who tapped a mate's link is here to join that game, not to
+        // be taught how to host one. Not marked as seen, so the introduction
+        // is still there the next time they open the app on their own.
+        showingOnboarding = false
+
         // An invite is a move, not a notification.
         //
         // Only the lobby reads a pending code, so a link tapped while you were
@@ -312,7 +330,7 @@ final class RoomStore {
                 pendingJoinCode = cleaned
                 return
             }
-            guard cleaned != state?.code else { return }
+            guard cleaned != state?.code else { return arrive() }
             await exit()
             pendingJoinCode = cleaned
         }
@@ -370,7 +388,39 @@ final class RoomStore {
 
     // MARK: - Entering and leaving
 
-    func enter(_ joined: JoinedRoom) {
+    func openOnboarding() { showingOnboarding = true }
+
+    func finishOnboarding() {
+        UserDefaults.standard.set(true, forKey: Self.onboardedKey)
+        showingOnboarding = false
+        arrive()
+    }
+
+    /// Create the introduction's first game: a room, with its round lined up.
+    ///
+    /// Marked as seen here rather than at the end. Sharing the invite means
+    /// leaving for another app, and a host iOS kills while they are in
+    /// WhatsApp must come back to their room, not to the first slide.
+    ///
+    /// - Returns: whether the round is waiting. Answered rather than left in
+    ///   `error`, which the next poll to get through clears.
+    func hostFirstGame(_ joined: JoinedRoom, roundId: Int) async -> Bool {
+        enter(joined, settingUp: true)
+        UserDefaults.standard.set(true, forKey: Self.onboardedKey)
+        await freezeRound(roundId: roundId)
+        return pendingInstanceId != nil
+    }
+
+    /// The half of entering a room that puts something in front of the player.
+    private func arrive() {
+        guard arrivalPending else { return }
+        arrivalPending = false
+        guard phase == .inRoom else { return }
+        Task { await connectMedia() }
+        Task { await armNotifications() }
+    }
+
+    func enter(_ joined: JoinedRoom, settingUp: Bool = false) {
         let seat = Seat(code: joined.code, participantId: joined.participantId, token: joined.participantToken)
         self.seat = seat
         self.state = joined.state
@@ -378,8 +428,8 @@ final class RoomStore {
         self.phase = .inRoom
         SeatStore.save(seat)
         startPolling()
-        Task { await connectMedia() }
-        Task { await armNotifications() }
+        arrivalPending = true
+        if !settingUp { arrive() }
     }
 
     /// Ask for notifications, and register this phone.
@@ -424,6 +474,7 @@ final class RoomStore {
         state = nil
         version = 0
         phase = .lobby
+        arrivalPending = false
         SeatStore.clear()
 
         if announce, let leaving { try? await API.leave(seat: leaving) }
@@ -907,6 +958,31 @@ final class RoomStore {
     func startRound() async {
         guard let instanceId = pendingInstanceId else { return }
         await act { seat in _ = try await API.startRound(seat: seat, instanceId: instanceId) }
+    }
+
+    // MARK: Turns and lives
+
+    var takingTurns: Bool { state?.mode == .turns }
+
+    /// Whether a guess from this phone would be accepted right now.
+    var canGuess: Bool {
+        guard let round, round.isLive else { return false }
+        return !takingTurns || round.turnParticipantId == nil || round.turnParticipantId == seat?.participantId
+    }
+
+    /// This player's lives, or the room's when they are shared.
+    var livesLeft: Int? { takingTurns ? me?.livesLeft : round?.livesLeft }
+
+    /// "Your turn" or "Sam's turn", while there is one.
+    var turnLabel: String? {
+        guard takingTurns, let round, round.isLive, let id = round.turnParticipantId else { return nil }
+        if id == seat?.participantId { return "Your turn" }
+        return displayName(ofParticipant: id).map { "\($0)\u{2019}s turn" }
+    }
+
+    func skipTurn() async {
+        guard let instanceId = round?.instanceId else { return }
+        await act { seat in try await API.skipTurn(seat: seat, instanceId: instanceId) }
     }
 
     // MARK: Typing

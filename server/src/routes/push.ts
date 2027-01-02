@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
+import { seatOnDevice } from '../services/gameRooms.ts'
+import { sqlite } from '../db/client.ts'
 import { requestBearer, requireAdmin, verifyParticipantToken } from '../services/auth.ts'
 import {
   apnsMissing,
@@ -82,7 +84,16 @@ pushRouter.post('/devices', zValidator('json', registration), async (c) => {
     return c.json({ error: 'A first registration needs the participant token of a game you are in' }, 403)
   }
 
-  const device = registerDevice({ platform, token, displayName: displayName ?? null })
+  // A host's phone carries their account, which is how it is kept off the
+  // pings they cause. Creating a room does that when the phone already has a
+  // token, and a host's very first game is the one where it does not.
+  const host = sqlite
+    .prepare("SELECT user_id FROM game_participants WHERE id = ? AND role = 'host'")
+    .get(participant.pid) as { user_id: number | null } | undefined
+  const device = registerDevice({
+    platform, token, displayName: displayName ?? null, userId: host?.user_id ?? null,
+  })
+  seatOnDevice(participant.pid, device.id)
   recordRegistrationAttempt({ platform, token, outcome: 'registered', deviceId: device.id })
   return c.json({ secret: device.secret, muted: !!device.muted }, 201)
 })

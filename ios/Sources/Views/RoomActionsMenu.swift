@@ -26,6 +26,11 @@ struct RoomActionsMenu: View {
         VStack(alignment: .leading, spacing: 0) {
             if store.isHost, store.round?.isLive == true {
                 row("flag.fill", "Give up", action: onGiveUp)
+                if store.takingTurns {
+                    row("forward.end.fill", "Skip this turn") {
+                        Task { await store.skipTurn() }
+                    }
+                }
             }
 
             // Everybody, host or not, live round or not. Checking a name
