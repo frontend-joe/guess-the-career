@@ -4,7 +4,7 @@ import { footballers, career_stints } from '../db/schema.ts'
 import { scrapeWikipedia, normalizeClubAlias, type ScrapeResult, WIKI_HEADERS } from './scraper.ts'
 import { rosterVerdict, type RosterVerdict } from './rosterLookup.ts'
 import { clubWikiUrl } from './clubs.ts'
-import { replaceCareerStatistics, applyNameSplit } from './footballers.ts'
+import { replaceCareerStatistics, applyNameSplit, silentFields } from './footballers.ts'
 import { hasClub } from './football.ts'
 
 // Shared player/club import helpers used by the Transfermarkt-scraping games
@@ -225,6 +225,7 @@ export async function insertScrapedFootballer(wikiUrl: string): Promise<number |
       born: scraped.born,
       died: scraped.died ?? null,
       photo_url: scraped.photo_url ?? null,
+      ...silentFields(scraped),
     })
     .returning()
 

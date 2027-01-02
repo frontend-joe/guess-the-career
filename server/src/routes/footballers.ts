@@ -742,7 +742,7 @@ footballersRouter.post('/backfill/:type/start', (c) => {
   const type = c.req.param('type')
   if (type !== 'photos' && type !== 'career-stats' && type !== 'repair'
       && type !== 'club-seasons' && type !== 'positions' && type !== 'youth'
-      && type !== 'international' && type !== 'honours' && type !== 'roster'
+      && type !== 'international' && type !== 'honours' && type !== 'details' && type !== 'roster'
       && type !== 'squad-numbers' && type !== 'squad-players'
       && type !== 'club-urls' && type !== 'duplicate-players'
       && type !== 'player-urls') {

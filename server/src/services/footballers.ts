@@ -165,6 +165,38 @@ export async function fetchSportsDbPhoto(name: string): Promise<string | null> {
   }
 }
 
+/**
+ * The parts of an article that leave no trace when they are forgotten.
+ *
+ * A player the game learned mid-round was saved without any of these, and
+ * nothing looked broken: a missing height reads as "not 6'6\"", and no
+ * trophies reads as having won none. Vanja Milinković-Savić, 202cm, was told
+ * he was not on a board of players 197cm and over, then thrown away for it.
+ *
+ * Every path that writes a scraped player takes them from here.
+ */
+export function silentFields(result: ScrapeResult) {
+  return {
+    full_name: result.full_name ?? null,
+    birthplace: result.birthplace ?? null,
+    style_of_play: result.style_of_play ?? null,
+    height_cm: result.height_cm,
+    honors_champions_league: result.honors_champions_league,
+    honors_fa_cup: result.honors_fa_cup,
+    honors_league_cup: result.honors_league_cup,
+    honors_club_world_cup: result.honors_club_world_cup,
+    honors_world_cup: result.honors_world_cup,
+    honors_euros: result.honors_euros,
+    honors_copa_america: result.honors_copa_america,
+    honors_ballon_dor: result.honors_ballon_dor,
+    honors_world_player: result.honors_world_player,
+    honors_premier_league: result.honors_premier_league,
+    honors_bundesliga: result.honors_bundesliga,
+    honors_la_liga: result.honors_la_liga,
+    honors_serie_a: result.honors_serie_a,
+  };
+}
+
 // Single canonical write path for a scrape result: update every footballer field
 // (including honors) and replace the player's career stints. Used by the
 // single-player rescrape, the bulk "rescrape all" stream, and the standalone
@@ -198,29 +230,13 @@ export async function applyScrapeResult(
     .set({
       name,
       nationality: result.nationality,
-      full_name: result.full_name ?? null,
-      birthplace: result.birthplace ?? null,
       position: result.position,
       all_positions: result.all_positions ?? null,
       prose_position: result.prose_position ?? null,
-      style_of_play: result.style_of_play ?? null,
       born: result.born,
       died: result.died ?? null,
-      height_cm: result.height_cm,
       photo_url: photoUrl,
-      honors_champions_league: result.honors_champions_league,
-      honors_fa_cup: result.honors_fa_cup,
-      honors_league_cup: result.honors_league_cup,
-      honors_club_world_cup: result.honors_club_world_cup,
-      honors_world_cup: result.honors_world_cup,
-      honors_euros: result.honors_euros,
-      honors_copa_america: result.honors_copa_america,
-      honors_ballon_dor: result.honors_ballon_dor,
-      honors_world_player: result.honors_world_player,
-      honors_premier_league: result.honors_premier_league,
-      honors_bundesliga: result.honors_bundesliga,
-      honors_la_liga: result.honors_la_liga,
-      honors_serie_a: result.honors_serie_a,
+      ...silentFields(result),
       updated_at: sql`(datetime('now'))`,
     })
     .where(eq(footballers.id, id));

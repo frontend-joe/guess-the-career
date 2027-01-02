@@ -37,6 +37,7 @@ const ARTICLE = `
     <h1 id="firstHeading">André Onana</h1>
     <table class="infobox vcard"><tbody>
       <tr><th class="infobox-header">Personal information</th></tr>
+      <tr><th class="infobox-label">Height</th><td class="infobox-data">2.02 m (6 ft 8 in)</td></tr>
 
       <tr><th colspan="4" class="infobox-header">Youth career</th></tr>
       <tr>
@@ -113,4 +114,9 @@ test('a player the game learns keeps every section of their career', async () =>
     stints.filter((s) => s.stint_type === 'youth').map((s) => s.club),
     ['Barcelona'],
   )
+
+  // And his height, which was never saved: "not recorded" reads as "not
+  // tall", so the board of players 6'6" and over turned away a man of 202cm.
+  const { deriveList } = await import('./randomLists.ts')
+  assert.ok(deriveList('over-6ft5')?.some((p) => p.id === id))
 })

@@ -7,7 +7,7 @@ import {
   resolveWikiUrls,
   wikiUrlSpellings,
 } from "./scraper.ts";
-import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult } from "./footballers.ts";
+import { replaceCareerStatistics, fetchSportsDbPhoto, applyScrapeResult, silentFields } from "./footballers.ts";
 import { refreshClubSeasons } from "./clubSeasons.ts";
 import { refreshSquadNumbers } from "./squadNumbers.ts";
 import { importFootballerByUrl } from "./footballers.ts";
@@ -30,7 +30,7 @@ import { fetchRosterSlice, saveRosterRows, rosterSlices, rosterCount } from "./r
 
 export type BackfillType =
   | "photos" | "career-stats" | "repair" | "club-seasons" | "positions" | "youth"
-  | "international" | "honours" | "roster"
+  | "international" | "honours" | "details" | "roster"
   | "squad-numbers" | "squad-players" | "club-urls" | "duplicate-players" | "player-urls";
 
 // A `position` this long is never a real position — it's the whole nested
@@ -215,6 +215,23 @@ async function selectTargets(
       .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
       .from(footballers)
       .where(where)
+      .orderBy(footballers.id) as Promise<{ id: number; name: string; url: string }[]>;
+  }
+
+  if (type === "details") {
+    // Players saved without their silentFields. One with a height, a
+    // birthplace or a full name came in by a door that kept them.
+    return db
+      .select({ id: footballers.id, name: footballers.name, url: footballers.wikipedia_url })
+      .from(footballers)
+      .where(
+        onlyMissing
+          ? sql`${footballers.wikipedia_url} IS NOT NULL
+                AND ${footballers.height_cm} IS NULL
+                AND ${footballers.birthplace} IS NULL
+                AND ${footballers.full_name} IS NULL`
+          : isNotNull(footballers.wikipedia_url),
+      )
       .orderBy(footballers.id) as Promise<{ id: number; name: string; url: string }[]>;
   }
 
@@ -764,6 +781,12 @@ export function startBackfill(type: BackfillType, onlyMissing = true): boolean {
                 honors_serie_a: result.honors_serie_a,
                 updated_at: sql`(datetime('now'))`,
               })
+              .where(eq(footballers.id, player.id));
+            job.updated += 1;
+          } else if (type === "details") {
+            await db
+              .update(footballers)
+              .set({ ...silentFields(result), updated_at: sql`(datetime('now'))` })
               .where(eq(footballers.id, player.id));
             job.updated += 1;
           } else if (type === "positions") {
