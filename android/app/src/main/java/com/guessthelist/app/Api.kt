@@ -4,6 +4,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -286,6 +287,31 @@ object Api {
         },
         participantToken,
     )
+
+    /** Read the settings, or change one thing and read them back. */
+    suspend fun pushSettings(
+        secret: String, muted: Boolean? = null, group: String? = null, on: Boolean? = null,
+    ): PushSettings = post(
+        "api/push/devices/settings",
+        buildJsonObject {
+            put("secret", secret)
+            muted?.let { put("muted", it) }
+            group?.let { put("group", it) }
+            on?.let { put("on", it) }
+        },
+    )
+
+    /** Every game this person is in, by whatever proves it: their account,
+     *  this phone, or the seats it is holding. */
+    suspend fun myRooms(tokens: List<String>, deviceSecret: String?, accessToken: String?): List<RoomSummary> =
+        post(
+            "api/rooms/mine",
+            buildJsonObject {
+                put("tokens", JsonArray(tokens.map { JsonPrimitive(it) }))
+                deviceSecret?.let { put("deviceSecret", it) }
+            },
+            accessToken,
+        )
 
     suspend fun setPushMuted(secret: String, muted: Boolean): Boolean {
         val result: MuteResult = post(

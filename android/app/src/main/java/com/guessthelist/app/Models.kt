@@ -615,6 +615,41 @@ data class HistoryRound(
 @Serializable
 data class HistoryPage(val rounds: List<HistoryRound> = emptyList())
 
+/** One of the games this person is in, for choosing between them. */
+@Serializable
+data class RoomSummary(
+    val code: String,
+    val name: String? = null,
+    val participantId: Int,
+    val participantToken: String,
+    val isHost: Boolean = false,
+    val players: List<String> = emptyList(),
+    val roundTitle: String? = null,
+    val live: Boolean = false,
+    val yourTurn: Boolean = false,
+) {
+    val seat: Seat get() = Seat(code, participantId, participantToken)
+
+    /** What to call it: the host's name for it, or who is in it. */
+    val title: String
+        get() = when {
+            !name.isNullOrBlank() -> name
+            players.isEmpty() -> "Just you"
+            players.size == 1 -> "With ${players[0]}"
+            else -> "With ${players.dropLast(1).joinToString(", ")} and ${players.last()}"
+        }
+
+    val detail: String
+        get() = (if (isHost) "Hosting" else "Playing") + " \u00B7 " + (roundTitle ?: "No round yet")
+}
+
+/** Which notifications this phone gets. The wording is the server's. */
+@Serializable
+data class PushSettings(val muted: Boolean, val groups: List<PushGroup>)
+
+@Serializable
+data class PushGroup(val key: String, val label: String, val detail: String, val on: Boolean)
+
 /** What a host picks from first, before any single round. */
 @Serializable
 data class RoundType(

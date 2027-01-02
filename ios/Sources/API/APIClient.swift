@@ -491,6 +491,27 @@ enum API {
 
     private struct MuteResult: Decodable { let muted: Bool }
 
+    /// Read the settings, or change one thing and read them back.
+    static func pushSettings(
+        secret: String, muted: Bool? = nil, group: String? = nil, on: Bool? = nil
+    ) async throws -> PushSettings {
+        struct Body: Encodable { let secret: String; let muted: Bool?; let group: String?; let on: Bool? }
+        return try await post(
+            "api/push/devices/settings", body: Body(secret: secret, muted: muted, group: group, on: on)
+        )
+    }
+
+    /// Every game this person is in, by whatever proves it: their account,
+    /// this phone, or the seats it is holding.
+    static func myRooms(
+        tokens: [String], deviceSecret: String?, accessToken: String?
+    ) async throws -> [RoomSummary] {
+        struct Body: Encodable { let tokens: [String]; let deviceSecret: String? }
+        return try await post(
+            "api/rooms/mine", body: Body(tokens: tokens, deviceSecret: deviceSecret), bearer: accessToken
+        )
+    }
+
     static func setPushMuted(secret: String, muted: Bool) async throws -> Bool {
         let result: MuteResult = try await post(
             "api/push/devices/mute", body: MuteBody(secret: secret, muted: muted)

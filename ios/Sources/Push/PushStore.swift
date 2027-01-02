@@ -102,14 +102,14 @@ final class PushStore {
     /// next time somebody joins a game.
     func sync() async {
         guard let token = deviceToken, !registering else { return }
-        if secret == nil && SeatStore.load() == nil { return }
+        if secret == nil && SeatStore.all.isEmpty { return }
         registering = true
         defer { registering = false }
         do {
             let result = try await API.registerPushDevice(
                 token: token,
                 secret: secret,
-                participantToken: secret == nil ? SeatStore.load()?.token : nil,
+                participantToken: secret == nil ? (SeatStore.load() ?? SeatStore.all.last)?.token : nil,
                 displayName: Defaults.displayName
             )
             secret = result.secret

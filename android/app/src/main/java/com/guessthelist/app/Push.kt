@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 
 /**
  * Notifications, from the phone's side. The mirror of iOS's PushStore.swift,
@@ -69,16 +68,13 @@ object Push {
 
     /**
      * The participant token of a game this phone is sitting in, read straight
-     * out of where RoomViewModel keeps it.
+     * out of where SeatStore keeps it.
      *
      * Read rather than passed in because the token arrives from Firebase on a
      * callback, at a moment that has no view model to hand.
      */
-    private fun savedSeatToken(context: Context): String? {
-        val raw = context.getSharedPreferences("gtl", Context.MODE_PRIVATE)
-            .getString(RoomViewModel.SEAT_KEY, null) ?: return null
-        return runCatching { Json.decodeFromString<Seat>(raw).token }.getOrNull()
-    }
+    private fun savedSeatToken(context: Context): String? =
+        (SeatStore.current(context) ?: SeatStore.all(context).lastOrNull())?.token
 
     fun noteDisplayName(context: Context, name: String) {
         if (name.isBlank() || name == prefs(context).getString(KEY_NAME, null)) return
@@ -194,7 +190,7 @@ object Push {
      * has stopped working, looking at the screen, and somebody has just
      * started a new one for you to come to.
      */
-    fun show(context: Context, title: String, body: String, code: String?) {
+    fun show(context: Context, title: String, body: String, code: String?, kind: String? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -209,7 +205,9 @@ object Push {
         }
         val pending = PendingIntent.getActivity(
             context,
-            0,
+            // One per game, or every notification would open whichever game
+            // the newest one was about.
+            code.hashCode(),
             intent,
             // MUTABLE is not needed and IMMUTABLE is required from API 31 up.
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -232,6 +230,10 @@ object Push {
         // A fixed id, so a newer invite REPLACES the last one rather than
         // stacking beneath it. Two live invites on a lock screen is a way to
         // send somebody to the wrong game.
-        runCatching { NotificationManagerCompat.from(context).notify(1, notification) }
+        //
+        // A turn is the exception, and is kept one to a game: it is a question
+        // that game is stopped on, not news the next ping makes stale.
+        val tag = if (kind == "turn") "turn-$code" else null
+        runCatching { NotificationManagerCompat.from(context).notify(tag, 1, notification) }
     }
 }

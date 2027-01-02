@@ -33,6 +33,7 @@ import {
   resolvePendingReviews,
   roomByCode,
   roomState,
+  roomsFor,
   roomWentQuiet,
   seatOnDevice,
   skipTurn,
@@ -360,6 +361,34 @@ roomsRouter.post(
       participantToken: await signParticipantToken(room.id, host.id),
       deviceSecret,
     }, 201)
+  },
+)
+
+// POST /api/rooms/mine — every game this person is in, each with a fresh token.
+//
+// Fresh because a seat's token lasts a day and is renewed by being looked at,
+// so a game left alone while playing another would otherwise lock its own
+// player out. Each proof here already opens the same seats: an account and a
+// phone's secret are both how a seat is recognised on joining.
+roomsRouter.post(
+  '/mine',
+  zValidator('json', z.object({
+    deviceSecret: z.string().trim().min(1).max(128).nullish(),
+    tokens: z.array(z.string().max(2000)).max(50).nullish(),
+  })),
+  async (c) => {
+    const { deviceSecret, tokens } = c.req.valid('json')
+    const user = await getCurrentUser(c)
+    const seats = await Promise.all((tokens ?? []).map(verifyParticipantToken))
+    const rooms = roomsFor({
+      userId: user?.id ?? null,
+      deviceId: deviceSecret ? deviceBySecret(deviceSecret)?.id ?? null : null,
+      participantIds: seats.flatMap((s) => (s ? [s.pid] : [])),
+    })
+    return c.json(await Promise.all(rooms.map(async ({ roomId, ...room }) => ({
+      ...room,
+      participantToken: await signParticipantToken(roomId, room.participantId),
+    }))))
   },
 )
 

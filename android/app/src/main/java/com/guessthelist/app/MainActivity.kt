@@ -15,8 +15,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -110,6 +112,7 @@ private fun Root(
     model: RoomViewModel = viewModel(),
 ) {
     val pending = invite.value
+    val context = LocalContext.current
     // Somebody who tapped a mate's link is here to join that game, not to be
     // taught how to host one.
     LaunchedEffect(pending) {
@@ -129,7 +132,15 @@ private fun Root(
         if (pending == null || !model.inRoom) return@LaunchedEffect
         // A link to the room you are already in stays a no-op, because that is
         // what tapping your own invite should do.
-        if (pending == model.state?.code) invite.value = null else model.leave()
+        if (pending == model.state?.code) {
+            invite.value = null
+            return@LaunchedEffect
+        }
+        // A game they already have a seat in is switched to, and the one they
+        // were looking at is put down rather than left. Leaving it used to be
+        // how this worked, when there was only ever one.
+        val held = SeatStore.all(context).firstOrNull { it.code == pending }
+        if (held != null && model.open(held, quietly = true)) invite.value = null else model.putDownRoom()
     }
     // Ahead of the room, because its last step happens in one that already
     // exists: the invite cannot be shared before there is a room to share.
@@ -138,7 +149,9 @@ private fun Root(
             askPermissions()
             model.closeOnboarding()
         }
-        model.inRoom -> RoomScreen(model)
+        // A different game is a different screen: half a guess typed at one
+        // board has no business on the next.
+        model.inRoom -> key(model.seat?.code) { RoomScreen(model) }
         else -> LobbyScreen(model, invite)
     }
 }

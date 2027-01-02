@@ -12,6 +12,7 @@ struct RoomView: View {
     @State private var confirmingGiveUp = false
     @State private var showingActions = false
     @State private var showingHistory = false
+    @State private var showingMenu = false
     /// Share was tapped in the actions menu; the sheet goes up once that menu
     /// is out of the way.
     @State private var shareWanted = false
@@ -58,6 +59,7 @@ struct RoomView: View {
                         // After the clip, so the button is not cut off by
                         // the board's own bounds.
                         .overlay(alignment: .topTrailing) { historyButton }
+                        .overlay(alignment: .topLeading) { menuButton }
                         .zIndex(2)
 
                     // Under the board, not over it: the question is what the
@@ -166,6 +168,9 @@ struct RoomView: View {
         }
         .sheet(isPresented: $showingHistory) {
             HistorySheet().presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingMenu) {
+            MenuSheet().presentationDragIndicator(.visible)
         }
         // Giving up cannot be undone and ends the round for everybody, which
         // is the one case that earns a confirmation. Choosing a round does
@@ -351,6 +356,22 @@ struct RoomView: View {
         }
         .accessibilityLabel("Round history")
         .padding(.trailing, 10)
+        .padding(.top, 6)
+    }
+
+    // The mirror of the history button, in the corner the pyramid leaves empty
+    // on the other side. Things about YOU live behind this one — your games,
+    // your notifications — and things about this game stay behind the ellipsis.
+    private var menuButton: some View {
+        Button { showingMenu = true } label: {
+            GlassCircle {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: GlassStyle.symbol, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .accessibilityLabel("Menu")
+        .padding(.leading, 10)
         .padding(.top, 6)
     }
 

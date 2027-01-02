@@ -128,7 +128,7 @@ private struct CardView: View {
             player.displayName
                 + (player.isHost ? ", host" : "")
                 + (player.present ? "" : ", left")
-                + (player.livesLeft.map { ", \($0) lives left" } ?? "")
+                + (player.livesLeft.map { $0 == 1 ? ", 1 life left" : ", \($0) lives left" } ?? "")
         )
         // The same long press the faces answer to, so the gesture does not
         // change with the kind of room you are in.

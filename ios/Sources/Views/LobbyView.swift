@@ -44,6 +44,10 @@ struct LobbyView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !store.rooms.isEmpty {
+                    Section("Your games") { RoomRows() }
+                }
+
                 Section("Join a game") {
                     TextField("Code", text: $code)
                         .textInputAutocapitalization(.characters)
@@ -104,6 +108,7 @@ struct LobbyView: View {
 
                 Section {
                     Button("How it works") { store.openOnboarding() }
+                    NavigationLink("Notifications") { NotificationSettingsView() }
                 }
 
                 if let error = store.error {
@@ -117,6 +122,7 @@ struct LobbyView: View {
             // A host who was already signed in when the app launched never
             // passes through signIn(), so the name is fetched here too.
             .task(id: store.accessToken) { await loadHostName() }
+            .task(id: store.accessToken) { await store.loadRooms() }
             // The name this handset last played under. A guest has no account
             // and never will, so the phone itself is the login: whoever is
             // holding it is whoever held it last week.

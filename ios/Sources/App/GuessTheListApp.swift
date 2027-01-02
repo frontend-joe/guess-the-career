@@ -41,7 +41,9 @@ struct RootView: View {
         } else {
             switch store.phase {
             case .lobby: LobbyView()
-            case .inRoom: RoomView()
+            // A different game is a different screen: half a guess typed at one
+            // board has no business on the next.
+            case .inRoom: RoomView().id(store.seat?.code)
             }
         }
     }

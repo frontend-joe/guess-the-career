@@ -489,6 +489,41 @@ enum RoundGrade: String {
 
 /// One of the games Tenable is made of. Served rather than hardcoded, so a new
 /// category does not need an app release.
+/// One of the games this person is in, for choosing between them.
+struct RoomSummary: Decodable, Identifiable, Equatable {
+    let code: String
+    let name: String?
+    let participantId: Int
+    let participantToken: String
+    let isHost: Bool
+    let players: [String]
+    let roundTitle: String?
+    let live: Bool
+    let yourTurn: Bool
+
+    var id: String { code }
+    var seat: Seat { Seat(code: code, participantId: participantId, token: participantToken) }
+
+    /// What to call it: the host's name for it, or who is in it.
+    var title: String {
+        if let name, !name.isEmpty { return name }
+        return players.isEmpty ? "Just you" : "With " + players.formatted(.list(type: .and))
+    }
+}
+
+/// Which notifications this phone gets. The wording is the server's.
+struct PushSettings: Decodable, Equatable {
+    struct Group: Decodable, Identifiable, Equatable {
+        let key: String
+        let label: String
+        let detail: String
+        var on: Bool
+        var id: String { key }
+    }
+    var muted: Bool
+    var groups: [Group]
+}
+
 struct RoundType: Codable, Identifiable, Hashable {
     let slug: String
     let label: String

@@ -16,6 +16,9 @@ import {
   rotateToken,
   sendTestPush,
   setMuted,
+  PUSH_GROUPS,
+  pushSettings,
+  setPushGroup,
 } from '../services/push.ts'
 
 export const pushRouter = new Hono()
@@ -112,6 +115,27 @@ pushRouter.post(
     const updated = setMuted(secret, muted)
     if (!updated) return c.json({ error: 'Unknown device' }, 404)
     return c.json({ muted: !!updated.muted })
+  },
+)
+
+// POST /api/push/devices/settings — which notifications this phone gets.
+//
+// One route to read and to change, and always the whole answer back. POST even
+// to read, because the secret is the credential and a query string ends up in
+// logs.
+pushRouter.post(
+  '/devices/settings',
+  zValidator('json', z.object({
+    secret: z.string().trim().min(1).max(128),
+    muted: z.boolean().nullish(),
+    group: z.enum(PUSH_GROUPS.map((g) => g.key) as [string, ...string[]]).nullish(),
+    on: z.boolean().nullish(),
+  })),
+  (c) => {
+    const { secret, muted, group, on } = c.req.valid('json')
+    if (muted != null) setMuted(secret, muted)
+    const settings = group && on != null ? setPushGroup(secret, group, on) : pushSettings(secret)
+    return settings ? c.json(settings) : c.json({ error: 'Unknown device' }, 404)
   },
 )
 

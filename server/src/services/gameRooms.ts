@@ -3802,6 +3802,72 @@ export function onRoundCompleted(
   roundCompleted = fn
 }
 
+// ── Everybody's rooms ───────────────────────────────────────────────────────
+
+export interface RoomSummary {
+  code: string
+  name: string | null
+  participantId: number
+  isHost: boolean
+  /// Everybody else with a seat, for telling one game from another.
+  players: string[]
+  /// The question on the board, and whether it is being played.
+  roundTitle: string | null
+  live: boolean
+  yourTurn: boolean
+}
+
+/** How many rooms a person is offered. They are newest first, and a list
+ *  longer than this is one nobody is reading. */
+const MY_ROOMS = 30
+
+/**
+ * Every game this person is still sitting in, most recently used first.
+ *
+ * By account, by phone, or by a seat they can already prove is theirs, since a
+ * host has the first, a guest the second, and a guest who said no to
+ * notifications only the third. Walking out of a game takes it off the list;
+ * looking at a different one does not.
+ */
+export function roomsFor(who: {
+  userId: number | null
+  deviceId: number | null
+  participantIds: number[]
+}): (RoomSummary & { roomId: number })[] {
+  const rows = sqlite
+    .prepare(
+      `SELECT p.id AS pid, p.role, r.id AS room_id, r.code, r.name,
+              i.title, i.status, i.turn_participant_id AS turn
+       FROM game_participants p
+       JOIN game_rooms r ON r.id = p.room_id
+       LEFT JOIN game_round_instances i ON i.id = (
+         SELECT id FROM game_round_instances
+         WHERE room_id = r.id AND status IN ('live', 'complete', 'pending')
+         ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'complete' THEN 1 ELSE 2 END, seq DESC LIMIT 1)
+       WHERE p.left_at IS NULL AND p.removed = 0 AND r.status != 'ended'
+         AND (p.user_id = ? OR (p.device_id = ? AND p.user_id IS NULL)
+              OR p.id IN (SELECT value FROM json_each(?)))
+       ORDER BY COALESCE(p.last_seen_at, p.joined_at) DESC, p.id DESC LIMIT ?`,
+    )
+    .all(who.userId, who.deviceId, JSON.stringify(who.participantIds), MY_ROOMS) as {
+      pid: number; role: string; room_id: number; code: string; name: string | null
+      title: string | null; status: string | null; turn: number | null
+    }[]
+  return rows.map((r) => ({
+    roomId: r.room_id,
+    code: r.code,
+    name: r.name,
+    participantId: r.pid,
+    isHost: r.role === 'host',
+    players: participantsOf(r.room_id)
+      .filter((p) => p.id !== r.pid && p.left_at == null && !p.removed)
+      .map((p) => p.display_name),
+    roundTitle: r.title,
+    live: r.status === 'live',
+    yourTurn: r.status === 'live' && r.turn === r.pid,
+  }))
+}
+
 // ── Turns and lives ─────────────────────────────────────────────────────────
 
 let turnChanged: ((roomId: number, participantId: number) => void) | null = null

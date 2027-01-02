@@ -31,7 +31,7 @@ final class RoomStore {
     /// explained to it. The lobby can bring it back.
     private(set) var showingOnboarding = !UserDefaults.standard.bool(forKey: onboardedKey)
         && PushStore.shared.savedDisplayName == nil
-        && SeatStore.load() == nil
+        && SeatStore.all.isEmpty
     private static let onboardedKey = "gtl.onboarded"
     /// In a room, but still on the introduction's invite step. The call and
     /// the notification prompt wait until the room is actually on screen.
@@ -326,12 +326,13 @@ final class RoomStore {
         // SwiftUI callbacks fire in.
         Task {
             await launch()
-            guard phase == .inRoom else {
-                pendingJoinCode = cleaned
-                return
-            }
             guard cleaned != state?.code else { return arrive() }
-            await exit()
+            // A game they already have a seat in is switched to, and the one
+            // they were looking at is put down rather than left. Leaving it
+            // used to be how this worked, when there was only ever one.
+            if let held = SeatStore.all.first(where: { $0.code == cleaned }),
+               await open(held, quietly: true) { return }
+            if phase == .inRoom { putDownRoom() }
             pendingJoinCode = cleaned
         }
     }
@@ -421,6 +422,7 @@ final class RoomStore {
     }
 
     func enter(_ joined: JoinedRoom, settingUp: Bool = false) {
+        if phase == .inRoom, seat?.code != joined.code { putDownRoom() }
         let seat = Seat(code: joined.code, participantId: joined.participantId, token: joined.participantToken)
         self.seat = seat
         self.state = joined.state
@@ -464,29 +466,71 @@ final class RoomStore {
     // on anything that can.
     func exit(announce: Bool = true) async {
         let leaving = seat
-        let room = self.room
+        let call = clearRoom()
+        if let leaving { SeatStore.remove(code: leaving.code) }
+        if announce, let leaving { try? await API.leave(seat: leaving) }
+        await call?.disconnect()
+    }
 
+    /// Look away from this game without leaving it. The seat is kept, so the
+    /// turn still comes round and the game is still on the list.
+    func putDownRoom() {
+        let call = clearRoom()
+        SeatStore.putDown()
+        Task { await call?.disconnect() }
+    }
+
+    /// Take the room off the screen, and hand back the call to hang up.
+    private func clearRoom() -> Room? {
+        let call = room
         poller?.cancel()
         poller = nil
-        self.room = nil
+        room = nil
         tiles = []
         seat = nil
         state = nil
         version = 0
         phase = .lobby
         arrivalPending = false
-        SeatStore.clear()
-
-        if announce, let leaving { try? await API.leave(seat: leaving) }
-        await room?.disconnect()
+        holdDropped = false
+        cameraOn = false
+        microphoneOn = false
+        videoNote = nil
+        rejectedGuess = nil
+        guessToast = nil
+        typingUntil = [:]
+        typingFromPoll = []
+        return call
     }
 
-    /// Restore a seat kept from a previous launch, if the server still knows it.
-    func restoreSeat() async {
-        guard let saved = SeatStore.load() else { return }
-        seat = saved
+    // MARK: - Every game this person is in
+
+    private(set) var rooms: [RoomSummary] = []
+
+    /// Ask the server, which knows about games this phone has forgotten — a
+    /// host's other handset, a reinstall — and hands back a live token for
+    /// each. Failure leaves the last list up: it is a menu, not an alarm.
+    func loadRooms() async {
+        guard let found = try? await API.myRooms(
+            tokens: SeatStore.all.map(\.token),
+            deviceSecret: PushStore.shared.secret, accessToken: accessToken
+        ) else { return }
+        rooms = found
+        // A seat the server no longer lists is one that has ended or been
+        // taken away. Not the one on screen, whose own poll will say so.
+        let codes = Set(found.map(\.code))
+        for held in SeatStore.all where !codes.contains(held.code) && held.code != seat?.code {
+            SeatStore.remove(code: held.code)
+        }
+    }
+
+    /// Put another game on screen. The one being looked at stays up until the
+    /// new one has answered, so a tap on a bad connection costs nothing.
+    @discardableResult
+    func open(_ next: Seat, quietly: Bool = false) async -> Bool {
+        guard next.code != seat?.code else { return true }
         do {
-            let fresh = try await API.roomState(seat: saved)
+            let fresh = try await API.roomState(seat: next)
             // A seat in a game that is already over is rubbish to throw away,
             // not a room to walk back into. Restoring it anyway put the room on
             // screen for one poll and then reported "the host ended the game" —
@@ -494,18 +538,19 @@ final class RoomStore {
             // as you tapped an invite to a new one, where it reads as a verdict
             // on the link you just opened.
             guard fresh.status != "ended" else {
-                seat = nil
-                SeatStore.clear()
-                return
+                SeatStore.remove(code: next.code)
+                if !quietly { error = "That game has finished." }
+                return false
             }
+            if phase == .inRoom { putDownRoom() }
+            error = nil
             // Same renewal as the poll: a seat reopened a few hours before it
             // would have expired gets another day, rather than a game that
             // starts fine and drops everyone twenty minutes in.
-            if let renewed = fresh.participantToken, renewed != saved.token {
-                let next = Seat(code: saved.code, participantId: saved.participantId, token: renewed)
-                seat = next
-                SeatStore.save(next)
-            }
+            let seat = Seat(code: next.code, participantId: next.participantId,
+                            token: fresh.participantToken ?? next.token)
+            self.seat = seat
+            SeatStore.save(seat)
             state = fresh
             version = fresh.stateVersion
             phase = .inRoom
@@ -514,14 +559,22 @@ final class RoomStore {
             // the one chance a returning player gets, and it must not be
             // behind anything that might not finish.
             Task { await armNotifications() }
-            await connectMedia()
+            Task { await connectMedia() }
+            return true
         } catch let failure as API.Failure where failure.isGone {
-            seat = nil
-            SeatStore.clear()
+            SeatStore.remove(code: next.code)
+            if !quietly { error = "That room is no longer available." }
         } catch {
-            // Probably the network. Keep the seat and let the poll try again.
-            seat = nil
+            // Probably the network; the stored seat is kept for next time.
+            if !quietly { self.error = API.humanMessage(error) }
         }
+        return false
+    }
+
+    /// Restore a seat kept from a previous launch, if the server still knows it.
+    func restoreSeat() async {
+        guard let saved = SeatStore.load() else { return }
+        await open(saved, quietly: true)
     }
 
     // MARK: - State
@@ -560,6 +613,8 @@ final class RoomStore {
                 typing: videoEnabled ? nil : polledTyping,
                 since: holding ? version : nil,
             )
+            // Another game went on screen while this one was answering.
+            guard self.seat?.code == seat.code else { return }
             // Renew the seat before anything else can fail. The token has a
             // life of a day and the poll runs every ten seconds, so a game
             // that stays open overnight carries on rather than telling four
@@ -578,6 +633,9 @@ final class RoomStore {
             if !videoEnabled { typingFromPoll = next.typing ?? [] }
             await apply(next)
             holdDropped = false
+        } catch where self.seat?.code != seat.code {
+            // Nobody is looking at that game any more, and its troubles are
+            // not news about the one they are looking at.
         } catch let failure as API.Failure where failure.isGone {
             error = "That room is no longer available."
             await exit(announce: false)
@@ -600,7 +658,7 @@ final class RoomStore {
     /// it identically — the version gate above all, or a snapshot arriving
     /// out of order would walk the board backwards.
     private func apply(_ next: RoomState) async {
-        guard next.stateVersion >= version else { return }
+        guard next.code == seat?.code, next.stateVersion >= version else { return }
         version = next.stateVersion
         state = next
         // The host ended it. Everyone else finds out here, on the next
@@ -649,6 +707,7 @@ final class RoomStore {
             return false
         }
 
+        guard self.seat?.code == seat.code else { return false }
         let room = Room(delegate: self)
         self.room = room
         do {
@@ -662,11 +721,18 @@ final class RoomStore {
             // the camera button found a room, published into it, and the SDK
             // complained about the transport that connect never built. The
             // real fault was here, several minutes earlier.
+            guard self.room === room else { return false }
             self.room = nil
             await room.disconnect()
             print("[Room] livekit connect failed: \(error)")
             videoNote = "Couldn't connect the video call."
             refreshTiles()
+            return false
+        }
+
+        // Put down while it was connecting, so there is nobody to be heard by.
+        guard self.room === room else {
+            await room.disconnect()
             return false
         }
 
@@ -1102,6 +1168,7 @@ final class RoomStore {
         error = nil
         do {
             let result = try await API.guess(seat: seat, instanceId: instanceId, raw: raw)
+            guard self.seat?.code == seat.code else { return }
             lastGuess = result
             noteRejected(result, raw: raw)
             showGuessToast(result, raw: raw)
@@ -1293,6 +1360,7 @@ final class RoomStore {
             try await body(seat)
             await refresh()
         } catch {
+            guard self.seat?.code == seat.code else { return }
             self.error = API.humanMessage(error)
         }
     }
@@ -1366,18 +1434,46 @@ extension RoomStore: RoomDelegate {
 // A seat outlives the process, so a crash or a backgrounded app that gets
 // killed does not cost a guest their slot — and with it, their tile position
 // in whatever gets recorded.
+//
+// Every seat this phone holds, and which one is on screen. Looking at another
+// game puts one down without giving it up; only leaving does that.
 enum SeatStore {
-    private static let key = "gtl.seat"
+    private static let currentKey = "gtl.seat"
+    private static let allKey = "gtl.seats"
 
+    /// Hold this seat, and be the one on screen.
     static func save(_ seat: Seat) {
-        guard let data = try? JSONEncoder().encode(seat) else { return }
+        write(seat, currentKey)
+        write(all.filter { $0.code != seat.code } + [seat], allKey)
+    }
+
+    /// The seat on screen when the app was last open, if it was in a game.
+    static func load() -> Seat? { read(Seat.self, currentKey) }
+
+    /// The current one counts even where the list has never been written,
+    /// which is every phone updating from a build that only knew one.
+    static var all: [Seat] {
+        let held = read([Seat].self, allKey) ?? []
+        guard let current = load(), !held.contains(where: { $0.code == current.code }) else { return held }
+        return held + [current]
+    }
+
+    /// Back to the lobby, still in the game.
+    static func putDown() { UserDefaults.standard.removeObject(forKey: currentKey) }
+
+    /// Out of the game.
+    static func remove(code: String) {
+        let rest = all.filter { $0.code != code }
+        if load()?.code == code { putDown() }
+        write(rest, allKey)
+    }
+
+    private static func write<T: Encodable>(_ value: T, _ key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
         UserDefaults.standard.set(data, forKey: key)
     }
 
-    static func load() -> Seat? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        return try? JSONDecoder().decode(Seat.self, from: data)
+    private static func read<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
-
-    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
 }

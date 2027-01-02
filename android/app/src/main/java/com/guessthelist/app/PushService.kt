@@ -31,6 +31,6 @@ class PushService : FirebaseMessagingService() {
             ?: message.data["body"]
             ?: code?.let { "Tap to join — code $it" }
             ?: "A game is starting"
-        Push.show(applicationContext, title, body, code)
+        Push.show(applicationContext, title, body, code, message.data["kind"])
     }
 }

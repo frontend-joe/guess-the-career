@@ -32,6 +32,8 @@ export interface PushDeviceRow {
   display_name: string | null
   apns_env: string | null
   muted: number
+  /// JSON array of PUSH_GROUPS keys. See 0151_push_choices.sql.
+  off_groups: string
   disabled_at: string | null
   last_push_at: string | null
   last_error: string | null
@@ -305,6 +307,80 @@ export function audienceExcluding(actor: Actor): PushDeviceRow[] {
        ORDER BY id`,
     )
     .all(actor.userId, actor.userId, actor.deviceId, actor.deviceId) as PushDeviceRow[]
+}
+
+// ── What a phone wants to hear about ────────────────────────────────────────
+
+export type PushKind =
+  | 'turn' | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
+  | 'clue' | 'clue-fact' | 'initials' | 'sweep' | 'bumped' | 'discovery'
+
+// The switches in the apps' settings. Served with their wording, so both apps
+// offer the same ones and a new kind of ping can join a group, or start one,
+// without a release. Every kind is in exactly one group.
+export const PUSH_GROUPS: { key: string; label: string; detail: string; kinds: PushKind[] }[] = [
+  { key: 'turns', label: 'Your turn', detail: 'When a game is waiting for you.', kinds: ['turn'] },
+  { key: 'invites', label: 'New games', detail: 'When somebody starts a game.', kinds: ['invite'] },
+  { key: 'rounds', label: 'New rounds', detail: 'When a round begins.', kinds: ['round'] },
+  {
+    key: 'finishes', label: 'Nearly there and finished',
+    detail: 'When one answer is left, and when the board is full.', kinds: ['last-slot', 'complete'],
+  },
+  {
+    key: 'clues', label: 'Clues',
+    detail: 'When the host gives something away.', kinds: ['clue', 'clue-fact', 'initials'],
+  },
+  {
+    key: 'moments', label: 'Big answers',
+    detail: 'Several answers from one name, a new discovery, or somebody knocked off the board.',
+    kinds: ['sweep', 'bumped', 'discovery'],
+  },
+  {
+    key: 'activity', label: 'Players coming back',
+    detail: 'When a quiet game starts up again.', kinds: ['resumed', 'returned'],
+  },
+]
+
+function offGroups(device: PushDeviceRow): string[] {
+  try {
+    const off: unknown = JSON.parse(device.off_groups)
+    return Array.isArray(off) ? off.filter((k) => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** The phones in this list that have not turned this kind of ping off. */
+export function wanting(devices: PushDeviceRow[], kind: PushKind): PushDeviceRow[] {
+  const group = PUSH_GROUPS.find((g) => g.kinds.includes(kind))?.key
+  return devices.filter((d) => !group || !offGroups(d).includes(group))
+}
+
+export interface PushSettings {
+  muted: boolean
+  groups: { key: string; label: string; detail: string; on: boolean }[]
+}
+
+export function pushSettings(secret: string): PushSettings | null {
+  const device = deviceBySecret(secret)
+  if (!device) return null
+  const off = offGroups(device)
+  return {
+    muted: !!device.muted,
+    groups: PUSH_GROUPS.map(({ key, label, detail }) => ({ key, label, detail, on: !off.includes(key) })),
+  }
+}
+
+export function setPushGroup(secret: string, key: string, on: boolean): PushSettings | null {
+  const device = deviceBySecret(secret)
+  if (!device) return null
+  const off = new Set(offGroups(device))
+  if (on) off.delete(key)
+  else off.add(key)
+  sqlite
+    .prepare("UPDATE push_devices SET off_groups = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(JSON.stringify([...off]), device.id)
+  return pushSettings(secret)
 }
 
 // ── Sending ─────────────────────────────────────────────────────────────────
@@ -783,9 +859,7 @@ async function fanOut(
   code: string,
   actor: Actor,
   text: { title: string; body: string },
-  kind:
-    | 'invite' | 'round' | 'resumed' | 'returned' | 'last-slot' | 'complete'
-    | 'clue' | 'clue-fact' | 'initials' | 'sweep' | 'bumped' | 'discovery',
+  kind: PushKind,
 ): Promise<void> {
   await deliver(audienceExcluding(actor), code, text, kind, INVITE_COLLAPSE)
 }
@@ -794,9 +868,10 @@ async function deliver(
   devices: PushDeviceRow[],
   code: string,
   text: { title: string; body: string },
-  kind: string,
+  kind: PushKind,
   collapse: string,
 ): Promise<void> {
+  devices = wanting(devices, kind)
   if (!pushConfigured() || !devices.length) return
 
   const data = { code, kind }
@@ -812,7 +887,9 @@ async function deliver(
 // Its own key, unlike every ping above. Those are news, and the newest is the
 // only one worth reading. This one is a question the game is stopped on, and a
 // clue going up must not wipe it off the lock screen.
-const TURN_COLLAPSE = 'gtl-turn'
+//
+// Per room, because somebody in three games can owe three turns.
+const turnCollapse = (code: string) => `gtl-turn-${code}`
 
 export function turnText(title: string, roomName: string | null): { title: string; body: string } {
   const where = roomName?.trim()
@@ -836,7 +913,7 @@ export async function sendYourTurn(
   seat: Actor,
   roundTitle: string,
 ): Promise<void> {
-  await deliver(devicesOf(seat), room.code, turnText(roundTitle, room.name), 'turn', TURN_COLLAPSE)
+  await deliver(devicesOf(seat), room.code, turnText(roundTitle, room.name), 'turn', turnCollapse(room.code))
 }
 
 async function sendToAndroid(

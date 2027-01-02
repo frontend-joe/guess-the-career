@@ -265,6 +265,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     // MARK: Entering and leaving
 
     fun enter(joined: JoinedRoom, settingUp: Boolean = false) {
+        if (inRoom && seat?.code != joined.code) putDownRoom()
         val newSeat = Seat(joined.code, joined.participantId, joined.participantToken)
         seat = newSeat
         state = joined.state
@@ -283,70 +284,113 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
     // does not wait on one.
     fun leave(announce: Boolean = true) {
         val leaving = seat
-        val leavingRoom = room
+        val call = clearRoom()
+        leaving?.let { SeatStore.remove(getApplication(), it.code) }
+        viewModelScope.launch {
+            if (announce && leaving != null) runCatching { Api.leave(leaving) }
+            runCatching { call?.disconnect() }
+        }
+    }
 
+    /** Look away from this game without leaving it. The seat is kept, so the
+     *  turn still comes round and the game is still on the list. */
+    fun putDownRoom() {
+        val call = clearRoom()
+        SeatStore.putDown(getApplication())
+        viewModelScope.launch { runCatching { call?.disconnect() } }
+    }
+
+    /** Take the room off the screen, and hand back the call to hang up. */
+    private fun clearRoom(): Room? {
+        val call = room
         poller?.cancel(); poller = null
         room = null
         tiles = emptyList()
         seat = null; state = null; version = 0; inRoom = false
         arrivalPending = false
+        holdDropped = false
         micOn = false; cameraOn = false
+        videoNote = null
+        rejectedGuess = null
+        guessToast = null
+        typingUntil = emptyMap()
+        typingFromPoll = emptyList()
         CallService.stop(getApplication())
-        prefs.edit().remove(SEAT_KEY).apply()
-
-        viewModelScope.launch {
-            if (announce && leaving != null) runCatching { Api.leave(leaving) }
-            runCatching { leavingRoom?.disconnect() }
-        }
+        return call
     }
 
-    /** A seat outlives the process, so a kill does not cost a guest their slot
-     *  — and with it their tile position in whatever gets recorded. */
-    private fun restoreSeat() {
-        val raw = prefs.getString(SEAT_KEY, null) ?: return
-        val saved = runCatching { Json.decodeFromString<Seat>(raw) }.getOrNull() ?: return
-        viewModelScope.launch {
-            try {
-                val fresh = Api.roomState(saved)
-                // A seat in a game that is already over is rubbish to throw
-                // away, not a room to walk back into. Restoring it anyway put
-                // the room on screen for one poll and then reported "the host
-                // ended the game" — a true sentence about a game you left,
-                // landing on the lobby just as you tapped an invite to a new
-                // one, where it reads as a verdict on the link you just opened.
-                if (fresh.status == "ended") {
-                    prefs.edit().remove(SEAT_KEY).apply()
-                    return@launch
-                }
-                // Same renewal as the poll: a seat reopened a few hours before
-                // it would have expired gets another day, rather than a game
-                // that starts fine and drops everyone twenty minutes in.
-                val restored = fresh.participantToken
-                    ?.takeIf { it != saved.token }
-                    ?.let { saved.copy(token = it).also(::saveSeat) }
-                    ?: saved
-                seat = restored; state = fresh; version = fresh.stateVersion; inRoom = true
-                startPolling()
-                // The same registration enter() does, because there are two
-                // ways into a room and only one of them was doing it: a phone
-                // that joined a game once and came back held a seat and never
-                // told the server its token, for as long as it held that
-                // seat. Before connectMedia(), which is slow and allowed to
-                // fail — nothing that might never finish should stand in
-                // front of this.
-                Push.start(getApplication())
-                connectMedia()
-            } catch (failure: Api.Failure) {
-                if (failure.isGone) prefs.edit().remove(SEAT_KEY).apply()
-            } catch (_: Exception) {
-                // Probably the network; leave the stored seat for next time.
+    // Every game this person is in
+
+    var rooms by mutableStateOf<List<RoomSummary>>(emptyList()); private set
+
+    /** Ask the server, which knows about games this phone has forgotten — a
+     *  host's other handset, a reinstall — and hands back a live token for
+     *  each. Failure leaves the last list up: it is a menu, not an alarm. */
+    suspend fun loadRooms() {
+        val app: Application = getApplication()
+        val found = runCatching {
+            Api.myRooms(SeatStore.all(app).map { it.token }, Push.secret(app), accessToken)
+        }.getOrNull() ?: return
+        rooms = found
+        // A seat the server no longer lists is one that has ended or been
+        // taken away. Not the one on screen, whose own poll will say so.
+        val codes = found.map { it.code }.toSet()
+        SeatStore.all(app)
+            .filter { it.code !in codes && it.code != seat?.code }
+            .forEach { SeatStore.remove(app, it.code) }
+    }
+
+    /** Put another game on screen. The one being looked at stays up until the
+     *  new one has answered, so a tap on a bad connection costs nothing. */
+    suspend fun open(next: Seat, quietly: Boolean = false): Boolean {
+        if (next.code == seat?.code) return true
+        val app: Application = getApplication()
+        try {
+            val fresh = Api.roomState(next)
+            // A seat in a game that is already over is rubbish to throw away,
+            // not a room to walk back into. Restoring it anyway put the room
+            // on screen for one poll and then reported "the host ended the
+            // game" — a true sentence about a game you left, landing on the
+            // lobby just as you tapped an invite to a new one, where it reads
+            // as a verdict on the link you just opened.
+            if (fresh.status == "ended") {
+                SeatStore.remove(app, next.code)
+                if (!quietly) error = "That game has finished."
+                return false
             }
+            if (inRoom) putDownRoom()
+            error = null
+            // Same renewal as the poll: a seat reopened a few hours before it
+            // would have expired gets another day, rather than a game that
+            // starts fine and drops everyone twenty minutes in.
+            val restored = next.copy(token = fresh.participantToken ?: next.token)
+            SeatStore.save(app, restored)
+            seat = restored; state = fresh; version = fresh.stateVersion; inRoom = true
+            startPolling()
+            // The same arrival enter() gets, because there are several ways
+            // into a room and only one of them used to register the phone.
+            arrivalPending = true
+            arrive()
+            return true
+        } catch (failure: Api.Failure) {
+            if (failure.isGone) SeatStore.remove(app, next.code)
+            if (!quietly) {
+                error = if (failure.isGone) "That room is no longer available." else Api.humanMessage(failure)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Probably the network; the stored seat is kept for next time.
+            if (!quietly) error = Api.humanMessage(e)
         }
+        return false
     }
 
-    private fun saveSeat(value: Seat) {
-        prefs.edit().putString(SEAT_KEY, Json.encodeToString(Seat.serializer(), value)).apply()
+    private suspend fun restoreSeat() {
+        open(SeatStore.current(getApplication()) ?: return, quietly = true)
     }
+
+    private fun saveSeat(value: Seat) = SeatStore.save(getApplication(), value)
 
     // MARK: State
 
@@ -360,7 +404,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
      * out of order would walk the board backwards.
      */
     private fun apply(next: RoomState) {
-        if (next.stateVersion < version) return
+        if (next.code != seat?.code || next.stateVersion < version) return
         version = next.stateVersion
         state = next
         noteSweep()
@@ -412,6 +456,8 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 if (videoEnabled) null else polledTyping,
                 if (held) version else null,
             )
+            // Another game went on screen while this one was answering.
+            if (seat?.code != current.code) return
             // Renew the seat before anything else can fail. The token has a
             // life of a day and the poll runs every ten seconds, so a game
             // that stays open overnight carries on rather than telling four
@@ -433,6 +479,9 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             apply(next)
             holdDropped = false
         } catch (failure: Api.Failure) {
+            // Nobody is looking at that game any more, and its troubles are
+            // not news about the one they are looking at.
+            if (seat?.code != current.code) return
             if (failure.isGone) {
                 error = "That room is no longer available."
                 leave(announce = false)
@@ -443,8 +492,11 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 error = Api.humanMessage(failure)
             }
         } catch (e: IOException) {
+            if (seat?.code != current.code) return
             // See holdDropped. Say nothing; ask the next poll plainly.
             if (held) holdDropped = true else error = Api.humanMessage(e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             error = Api.humanMessage(e)
         }
@@ -484,6 +536,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
 
+        if (seat?.code != current.code) return false
         val newRoom = LiveKit.create(appContext = getApplication())
         room = newRoom
 
@@ -518,6 +571,12 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             // Connect first. The data channel carries the state broadcasts, so
             // the game has to keep working for someone who refuses the camera.
             newRoom.connect(credentials.url, credentials.token)
+            // Put down while it was connecting, so there is nobody to be
+            // heard by.
+            if (room !== newRoom) {
+                newRoom.disconnect()
+                return false
+            }
             // You arrive muted with your camera off, and turn them on when you
             // are ready. Joining a call already broadcasting is how people end
             // up on camera before they meant to be.
@@ -531,6 +590,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
             // connection into an SDK complaint about a missing publisher when
             // the camera button was tapped minutes later; the real fault was
             // here, and it said so at the time.
+            if (room !== newRoom) return false
             room = null
             runCatching { newRoom.disconnect() }
             android.util.Log.w("Room", "livekit connect failed", e)
@@ -1053,6 +1113,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val result = Api.guess(current, instanceId, raw)
+                if (seat?.code != current.code) return@launch
                 lastGuess = result
                 noteRejected(result, raw)
                 showGuessToast(result, raw)
@@ -1229,7 +1290,7 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
                 body(current)
                 refresh()
             } catch (e: Exception) {
-                error = Api.humanMessage(e)
+                if (seat?.code == current.code) error = Api.humanMessage(e)
             }
         }
     }
@@ -1240,18 +1301,13 @@ class RoomViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    // Not private, for SEAT_KEY alone: Push reads the stored seat directly,
-    // because a Firebase token arrives on a callback with no view model to
-    // hand, and two spellings of the same preference key is how one of them
-    // quietly stops matching.
     companion object {
-        const val SEAT_KEY = "seat"
         private const val ONBOARDED_KEY = "onboarded"
 
         fun onboardingDue(context: Context): Boolean {
             val prefs = context.getSharedPreferences("gtl", Context.MODE_PRIVATE)
             return !prefs.getBoolean(ONBOARDED_KEY, false) &&
-                prefs.getString(SEAT_KEY, null) == null &&
+                SeatStore.all(context).isEmpty() &&
                 Push.displayName(context).isNullOrBlank()
         }
 

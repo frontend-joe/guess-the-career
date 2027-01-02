@@ -124,6 +124,11 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
             // rather than render a filled-in form and wait to be told twice.
             // The lobby is still here, with the error on it, if the code has
             // expired.
+            //
+            // Unless they have a seat in it already, which is opened rather
+            // than joined again.
+            val held = SeatStore.all(context).firstOrNull { it.code == invited }
+            if (held != null && model.open(held, quietly = true)) return@LaunchedEffect
             val known = displayName.trim().ifEmpty { Push.displayName(context)?.trim().orEmpty() }
             if (known.isEmpty() || busy) return@LaunchedEffect
             displayName = known
@@ -144,6 +149,12 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
         }
 
         Text("Football Tenable", style = MaterialTheme.typography.headlineMedium)
+
+        LaunchedEffect(model.accessToken) { model.loadRooms() }
+        if (model.rooms.isNotEmpty()) {
+            Text("Your games", style = MaterialTheme.typography.titleMedium)
+            RoomRows(model)
+        }
 
         Text("Join a game", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
@@ -273,6 +284,9 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
         }
 
         TextButton(onClick = { model.openOnboarding() }) { Text("How it works") }
+        var notifying by remember { mutableStateOf(false) }
+        TextButton(onClick = { notifying = true }) { Text("Notifications") }
+        if (notifying) NotificationSettingsDialog { notifying = false }
 
         model.error?.let { Text(it, color = Color(0xFFFF6B6B)) }
     }

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreVert
@@ -152,6 +153,7 @@ fun RoomScreen(model: RoomViewModel) {
     var confirmingGiveUp by remember { mutableStateOf(false) }
     var showingActions by remember { mutableStateOf(false) }
     var showingHistory by remember { mutableStateOf(false) }
+    var showingMenu by remember { mutableStateOf(false) }
     var lookingUp by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
@@ -211,6 +213,26 @@ fun RoomScreen(model: RoomViewModel) {
             // a sweep is several names the database already had, a discovery
             // is one it did not.
             DiscoveryBannerView(model, Modifier.align(Alignment.Center))
+
+            // The mirror of the history button, in the corner the pyramid
+            // leaves empty on the other side. Things about YOU live behind
+            // this one — your games, your notifications — and things about
+            // this game stay behind the dots at the bottom.
+            IconButton(
+                onClick = { showingMenu = true },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 10.dp, top = 6.dp)
+                    .size(CONTROL)
+                    .background(Color(0x1AFFFFFF), CircleShape),
+            ) {
+                Icon(
+                    Icons.Filled.Menu,
+                    contentDescription = "Menu",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
 
             // History, floating in the board's top-right corner.
             //
@@ -611,6 +633,8 @@ fun RoomScreen(model: RoomViewModel) {
             if (freezing != null) started = true else if (started) picking = false
         }
     }
+
+    if (showingMenu) MenuDialog(model) { showingMenu = false }
 
     if (showingHistory) {
         HistoryDialog(model = model, onDismiss = { showingHistory = false })
