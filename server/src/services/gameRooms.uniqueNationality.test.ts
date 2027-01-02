@@ -56,6 +56,8 @@ for (const [i, nation] of [
   gunner(`Player ${nation}`, nation, 140 - i)
 }
 
+gunner('Predrag Mijatović', 'Serbia and Montenegro', 90)
+
 const roundId = (sqlite
   .prepare(
     `INSERT INTO tenable_rounds (category, type, params, metric, title, answer_count)
@@ -221,4 +223,12 @@ test('a late arrival with a country going begging still goes up', () => {
   const r = rooms.submitGuess(inst.id, host, 'g2', 'Paolo Guerrero')
   assert.equal(r.verdict, 'hit')
   assert.deepEqual(foundNames(inst.id), ['Tony Adams', 'Paolo Guerrero'])
+})
+
+test('Serbia and Montenegro spends Serbia, whose flag it shows', () => {
+  const { host, inst } = round()
+  assert.equal(rooms.submitGuess(inst.id, host, 'g1', 'Mijatovic').verdict, 'hit')
+  const r = rooms.submitGuess(inst.id, host, 'g2', 'Player Serbia')
+  assert.equal(r.verdict, 'duplicate')
+  assert.equal(r.name, 'Serbia')
 })

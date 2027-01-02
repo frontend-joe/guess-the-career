@@ -71,14 +71,13 @@ test("the two with no character are bundled instead", () => {
 // A successor's flag is the wrong country, and a board of NATIONALITIES is
 // the one place that matters most: a Yugoslav international is not Serbian
 // because the map changed, and an East German is not German. The web game
-// does draw a German flag for both Germanies and a Serbian one for Serbia
-// and Montenegro — said out loud here so nobody copies that across.
+// does draw a German flag for both Germanies — said out loud here so nobody
+// copies that across. Serbia and Montenegro is the one that was asked for.
 test("a country with no flag of its own keeps its name", () => {
   assert.equal(flagFor("Soviet Union"), null);
   assert.equal(flagFor("Czechoslovakia"), null);
   assert.equal(flagFor("East Germany"), null);
   assert.equal(flagFor("West Germany"), null);
-  assert.equal(flagFor("Serbia and Montenegro"), null);
   assert.equal(flagFor("Netherlands Antilles"), null);
 });
 
@@ -104,4 +103,8 @@ test("anything that is not a country is not a flag", () => {
 
 test("case and padding do not matter", () => {
   assert.equal(letters(flagFor("  bRaZiL  ")), "BR");
+});
+
+test("Serbia and Montenegro is drawn as Serbia", () => {
+  assert.equal(flagFor("Serbia and Montenegro"), flagFor("Serbia"));
 });

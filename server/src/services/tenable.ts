@@ -1506,6 +1506,10 @@ const clubPosition: TenableType = {
 // asking for every country the club ever fielded.
 const NATION_MIN = ROUND_SIZE * 2;
 
+// Serbia and Montenegro flies Serbia's flag on the board, so it has to spend
+// Serbia's slot: two rows with one flag are not two nationalities.
+const BOARD_NATION = `CASE f.nationality WHEN 'Serbia and Montenegro' THEN 'Serbia' ELSE f.nationality END`;
+
 const clubNationalities: TenableType = {
   slug: "club-nationalities",
   minAnswers: NATION_MIN,
@@ -1524,7 +1528,7 @@ const clubNationalities: TenableType = {
     // stall on its tenth row forever.
     const rows = sqlite.prepare(
       `WITH tot AS (${PLAYER_CLUB})
-       SELECT tot.club AS club, COUNT(DISTINCT f.nationality) AS n
+       SELECT tot.club AS club, COUNT(DISTINCT ${BOARD_NATION}) AS n
        FROM tot
        JOIN footballers f ON f.id = tot.fid
        WHERE f.nationality IS NOT NULL AND f.nationality <> ''
@@ -1559,7 +1563,8 @@ const clubNationalities: TenableType = {
     // board with rows that say nothing about the question.
     return sqlite.prepare(
       `WITH tot AS (${PLAYER_CLUB})
-       SELECT ${ANSWER_COLS}, ${NO_BADGE}, f.nationality AS display
+       SELECT f.id AS footballer_id, f.name, ${BOARD_NATION} AS nationality, f.photo_url,
+              ${NO_BADGE}, ${BOARD_NATION} AS display
        FROM tot
        JOIN footballers f ON f.id = tot.fid
        WHERE tot.club = ? AND f.nationality IS NOT NULL AND f.nationality <> ''

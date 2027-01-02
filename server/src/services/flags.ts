@@ -57,14 +57,15 @@ export const ASSET_PREFIX = "asset:";
 /**
  * Names Intl does not answer to, or answers to differently from football.
  *
- * Deliberately NOT here: the Soviet Union, Czechoslovakia, Serbia and
- * Montenegro, East and West Germany, the Netherlands Antilles. The web game
- * draws a German flag for both Germanies and a Serbian one for Serbia and
- * Montenegro; that puts the wrong country on the board, and a board of
- * NATIONALITIES is the one place that matters most — a Yugoslav
- * international is not Serbian because the map changed. They keep their
- * names, which are the truth. Yugoslavia itself is the exception only
- * because its own flag exists to draw.
+ * Deliberately NOT here: the Soviet Union, Czechoslovakia, East and West
+ * Germany, the Netherlands Antilles. The web game draws a German flag for
+ * both Germanies; that puts the wrong country on the board, and a board of
+ * NATIONALITIES is the one place that matters most. They keep their names,
+ * which are the truth. Yugoslavia has its own flag to draw.
+ *
+ * Serbia and Montenegro is drawn as Serbia, as the web game does: its name
+ * took two lines of a badge, and the nationalities round counts it as Serbia
+ * too — see clubNationalities.
  */
 const EXCEPTIONS: Record<string, string> = {
   england: subdivision("gbeng"),
@@ -76,6 +77,7 @@ const EXCEPTIONS: Record<string, string> = {
   // flew this flag.
   "fr yugoslavia": BUNDLED.yugoslavia,
   "sfr yugoslavia": BUNDLED.yugoslavia,
+  "serbia and montenegro": regional("RS"),
   // Intl says "Czechia", "Côte d'Ivoire", "Türkiye", "Congo - Kinshasa" and
   // "Congo - Brazzaville". Football says these.
   "czech republic": regional("CZ"),

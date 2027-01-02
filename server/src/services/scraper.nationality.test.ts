@@ -156,3 +156,11 @@ test('youth caps alone decide when there are no senior ones', () => {
   // And nothing international at all is still nothing to go on.
   assert.equal(nationalityFromInternationals([]), null)
 })
+
+test('two countries on one line give the last of them', () => {
+  const caps = (club: string) =>
+    nationalityFromInternationals([{ club, apps: 57, stint_type: 'international' }])
+  assert.equal(caps('Serbia and Montenegro/Serbia'), 'Serbia')
+  assert.equal(caps('FRY / SCG / Serbia'), 'Serbia')
+  assert.equal(caps('FR Yugoslavia / Serbia and Montenegro'), 'Serbia and Montenegro')
+})

@@ -793,8 +793,14 @@ export function nationalityFromInternationals(
     const senior = !NOT_THE_SENIOR_SIDE.test(
       stripCitations(s.club).replace(/\s*\([^)]*\)\s*$/, "").trim(),
     );
-    const raw = extractCountryFromTeam(s.club);
-    if (raw === null || !FOOTBALLING_NATIONS.has(raw)) continue;
+    // One line can hold a country and the one that replaced it: Nikola Žigić's
+    // 57 caps are for "Serbia and Montenegro/Serbia". The last is where he
+    // ended up; unread, he fell back to his birthplace and was Yugoslav.
+    const raw = s.club
+      .split("/")
+      .map((part) => extractCountryFromTeam(part.trim()))
+      .findLast((c) => c !== null && FOOTBALLING_NATIONS.has(c));
+    if (!raw) continue;
     const country = COUNTRY_NORMALIZE[raw] ?? raw;
     everySide.push({ country, senior });
     if (!senior) continue;
