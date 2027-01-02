@@ -282,7 +282,9 @@ export function hostActor(hostUserId: number): Actor {
 }
 
 /**
- * Every live phone except the one that caused this.
+ * Every live phone except the one that caused this. Never an audience on its
+ * own any more: roomAudience and inviteAudience each narrow it to people with
+ * a reason to hear.
  *
  * Was "every phone but the host's", which is right for the pings the host
  * causes themselves — the invite, the round start, the clue, the initials —
@@ -309,6 +311,47 @@ export function audienceExcluding(actor: Actor): PushDeviceRow[] {
     .all(actor.userId, actor.userId, actor.deviceId, actor.deviceId) as PushDeviceRow[]
 }
 
+/// The phones behind a set of seats: a guest's handset, or an account's.
+function behind(devices: PushDeviceRow[], seats: Actor[]): PushDeviceRow[] {
+  const ids = new Set(seats.map((s) => s.deviceId).filter((id) => id != null))
+  const users = new Set(seats.map((s) => s.userId).filter((id) => id != null))
+  return devices.filter((d) => ids.has(d.id) || (d.user_id != null && users.has(d.user_id)))
+}
+
+/** Everybody in this game but whoever caused the ping. Not people who have
+ *  left it or been removed, and nobody who was never in it. */
+export function roomAudience(code: string, actor: Actor): PushDeviceRow[] {
+  const seats = sqlite
+    .prepare(
+      `SELECT p.user_id AS userId, p.device_id AS deviceId
+       FROM game_participants p JOIN game_rooms r ON r.id = p.room_id
+       WHERE r.code = ? AND p.left_at IS NULL AND p.removed = 0`,
+    )
+    .all(code) as Actor[]
+  return behind(audienceExcluding(actor), seats)
+}
+
+/**
+ * Everybody the host has shared a game with, whoever was hosting it.
+ *
+ * This used to be every phone with the app, which was the same people while
+ * the only people were friends. To a stranger it is somebody else's game and
+ * somebody else's join code.
+ *
+ * Having left that game does not undo having played it. Being removed does.
+ */
+export function inviteAudience(hostUserId: number): PushDeviceRow[] {
+  const seats = sqlite
+    .prepare(
+      `SELECT DISTINCT p.user_id AS userId, p.device_id AS deviceId
+       FROM game_participants p
+       WHERE p.removed = 0 AND p.room_id IN (
+         SELECT room_id FROM game_participants WHERE user_id = ? AND removed = 0)`,
+    )
+    .all(hostUserId) as Actor[]
+  return behind(audienceExcluding(hostActor(hostUserId)), seats)
+}
+
 // ── What a phone wants to hear about ────────────────────────────────────────
 
 export type PushKind =
@@ -320,7 +363,7 @@ export type PushKind =
 // without a release. Every kind is in exactly one group.
 export const PUSH_GROUPS: { key: string; label: string; detail: string; kinds: PushKind[] }[] = [
   { key: 'turns', label: 'Your turn', detail: 'When a game is waiting for you.', kinds: ['turn'] },
-  { key: 'invites', label: 'New games', detail: 'When somebody starts a game.', kinds: ['invite'] },
+  { key: 'invites', label: 'New games', detail: 'When somebody you\u2019ve played with starts a game.', kinds: ['invite'] },
   { key: 'rounds', label: 'New rounds', detail: 'When a round begins.', kinds: ['round'] },
   {
     key: 'finishes', label: 'Nearly there and finished',
@@ -691,7 +734,8 @@ export function completeText(invite: Invite): { title: string; body: string } {
 }
 
 /**
- * Tell every other phone that a game is waiting.
+ * Tell the people this host has played with that a game is waiting. Everybody
+ * else gets in by the link. See inviteAudience.
  *
  * The payload carries the code and nothing else that matters, because both
  * apps already know what to do with one: the tap handler builds the same
@@ -700,7 +744,7 @@ export function completeText(invite: Invite): { title: string; body: string } {
  * stale room rather than ignoring you.
  */
 export async function sendInvite(invite: Invite, hostUserId: number): Promise<void> {
-  await fanOut(invite.code, hostActor(hostUserId), inviteText(invite), 'invite')
+  await deliver(inviteAudience(hostUserId), invite.code, inviteText(invite), 'invite', INVITE_COLLAPSE)
 }
 
 /** A round has begun in a room that already exists. See roundText. */
@@ -861,7 +905,7 @@ async function fanOut(
   text: { title: string; body: string },
   kind: PushKind,
 ): Promise<void> {
-  await deliver(audienceExcluding(actor), code, text, kind, INVITE_COLLAPSE)
+  await deliver(roomAudience(code, actor), code, text, kind, INVITE_COLLAPSE)
 }
 
 async function deliver(

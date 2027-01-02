@@ -344,7 +344,7 @@ roomsRouter.post(
       })
     }
 
-    // The whole point of the feature: creating a game tells everybody, rather
+    // The whole point of the feature: creating a game tells your mates, rather
     // than the host pasting a link into a group chat and hoping.
     //
     // Not awaited. The room is already committed, and putting Apple's and
@@ -380,9 +380,13 @@ roomsRouter.post(
     const { deviceSecret, tokens } = c.req.valid('json')
     const user = await getCurrentUser(c)
     const seats = await Promise.all((tokens ?? []).map(verifyParticipantToken))
+    const device = deviceSecret ? deviceBySecret(deviceSecret) : null
+    // Both proofs in one hand: this phone is sitting in these seats. A seat
+    // that was never told which phone it was gets no notifications.
+    if (device) for (const s of seats) if (s) seatOnDevice(s.pid, device.id)
     const rooms = roomsFor({
       userId: user?.id ?? null,
-      deviceId: deviceSecret ? deviceBySecret(deviceSecret)?.id ?? null : null,
+      deviceId: device?.id ?? null,
       participantIds: seats.flatMap((s) => (s ? [s.pid] : [])),
     })
     return c.json(await Promise.all(rooms.map(async ({ roomId, ...room }) => ({

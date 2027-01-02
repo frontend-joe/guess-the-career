@@ -104,7 +104,7 @@ pushRouter.post('/devices', zValidator('json', registration), async (c) => {
 // POST /api/push/devices/mute — stop, or resume, being told about new games.
 //
 // Worth having from the start rather than later: the audience for an invite is
-// "every phone that is not the host's", so the only way off the list is to ask,
+// everybody they have ever played with, so the only way off the list is to ask,
 // and a notification you cannot turn off is one you turn the whole app's
 // notifications off to escape.
 pushRouter.post(
