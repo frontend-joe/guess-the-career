@@ -3084,6 +3084,14 @@ export function roundOwnName(type: string, params: Record<string, string>): stri
   return typeof asked === "string" && asked.trim() !== "" ? asked : null;
 }
 
+/**
+ * The words a round's question hands over, on a round about a kind of word
+ * rather than one name. Empty everywhere else. See ListDef.giveaway.
+ */
+export function roundGiveaway(type: string, params: Record<string, string>): string[] {
+  return type === "random-list" ? getListDef(params.listId)?.giveaway ?? [] : [];
+}
+
 export function isOrdered(slug: string, params?: Record<string, string>): boolean {
   const t = getType(slug);
   if (!t) return true;

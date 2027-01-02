@@ -40,6 +40,29 @@ export function nameWithout(name: string, drop: string): string {
     .join(' ')
 }
 
+/**
+ * nameWithout for a round about a KIND of word rather than one name: on
+ * "Players with a colour in their name" what is left is Tony for Tony Brown
+ * and Phil for Phil Whitehead. Any word holding one of them goes.
+ *
+ * Kept in step with the copy in client/src/pages/TenablePage.tsx.
+ */
+export function nameBeside(name: string, words: string[]): string {
+  return norm(name)
+    .split(' ')
+    .filter((t) => !words.some((w) => t.includes(w)))
+    .join(' ')
+}
+
+/**
+ * Whether a guess says no more than the round's question already did: one of
+ * its words, or a near spelling of one, with no first name to go with it.
+ * "Black" is, and so is "Blck"; "Kingsley Black" and "Blackmore" are not.
+ */
+export function onlyGivesBack(guess: string, words: string[]): boolean {
+  return forenameOf(norm(guess)) === '' && words.some((w) => matchesName(guess, w))
+}
+
 export function surnameOf(normalized: string): string {
   return normalized.split(' ').at(-1) ?? ''
 }

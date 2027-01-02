@@ -85,6 +85,8 @@ export interface TenablePlayRound {
    * tells them apart from none. See roundOwnName on the server.
    */
   ownName: string | null
+  /** The same for a round about a kind of word, like a colour. See roundGiveaway. */
+  giveaway?: string[]
 }
 
 export interface TenableRoundAnswers {

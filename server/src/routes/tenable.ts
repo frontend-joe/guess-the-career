@@ -5,7 +5,7 @@ import { sqlite } from "../db/client.ts";
 import { dbFootballerByName, resolveOrCreateFootballer } from "../services/playerImport.ts";
 import { replaceCareerStatistics } from "../services/footballers.ts";
 import { scrapeWikipedia } from "../services/scraper.ts";
-import { norm } from "../services/nameMatch.ts";
+import { norm, onlyGivesBack } from "../services/nameMatch.ts";
 import {
   TENABLE_TYPES,
   TENABLE_CATEGORIES,
@@ -19,6 +19,7 @@ import {
   isOrdered,
   uniqueNationality,
   countBornFrom,
+  roundGiveaway,
   roundOwnName,
   titleFor,
   rankOf,
@@ -851,6 +852,8 @@ tenableRouter.post(
             { name: string } | undefined) ?? null;
     if (own && norm(name) === norm(own) && (!mononym || norm(mononym.name) !== norm(own)))
       return c.json({ valid: false, reason: "names_the_round" });
+    if (onlyGivesBack(name, roundGiveaway(round.type, params)))
+      return c.json({ valid: false, reason: "names_the_round" });
 
     const clubHint = params.club ?? params.clubA ?? "";
 
@@ -947,6 +950,7 @@ tenableRouter.get("/schedule/rounds", (c) => {
       // So the solo game can refuse it before it ever asks the server. See
       // roundOwnName.
       ownName: roundOwnName(r.type, JSON.parse(r.params)),
+      giveaway: roundGiveaway(r.type, JSON.parse(r.params)),
     })),
   );
 });

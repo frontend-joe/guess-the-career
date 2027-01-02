@@ -90,6 +90,17 @@ function nameWithout(name: string, drop: string): string {
     .join(' ')
 }
 
+// In step with nameBeside() and onlyGivesBack() in the server's nameMatch.ts.
+function nameBeside(name: string, words: string[]): string {
+  return norm(name)
+    .split(' ')
+    .filter(t => !words.some(w => t.includes(w)))
+    .join(' ')
+}
+function onlyGivesBack(guess: string, words: string[]): boolean {
+  return forenameOf(norm(guess)) === '' && words.some(w => matches(guess, w))
+}
+
 function matches(
   guess: string, name: string, surname?: string | null, allowTypo = true,
 ): boolean {
@@ -322,6 +333,13 @@ export function TenablePage() {
   // since that's the whole point of allowing a surname on its own.
   async function submit(name: string, picked?: { id: number } | null) {
     if (!round || checking) return
+    // On a board of colours the colour is the question, so a bare "Black", or
+    // "Gary" one slip from Gray, reaches nobody by surname.
+    const giveaway = picked ? [] : round.giveaway ?? []
+    const givesBack = onlyGivesBack(name, giveaway)
+    const named = (a: TenableAnswer, allowTypo = true) =>
+      matches(name, a.name, a.surname, allowTypo)
+      && !(givesBack && giveaway.includes(norm(a.surname || (a.name.split(' ').at(-1) ?? ''))))
     const hit = picked
       ? answers.find(a => a.footballer_id === picked.id && !foundSet.has(a.footballer_id))
         // Two players can share a display name exactly — there are two
@@ -335,7 +353,7 @@ export function TenablePage() {
           a => a.footballer_id !== null && !foundSet.has(a.footballer_id) && norm(a.name) === norm(name),
         )
       : answers.find(
-          a => a.footballer_id !== null && !foundSet.has(a.footballer_id) && matches(name, a.name, a.surname),
+          a => a.footballer_id !== null && !foundSet.has(a.footballer_id) && named(a),
         )
     // A surname board often has several of them on it — Andy, Ashley and Joe
     // Cole were all answers to Premier League surnames starting C — and
@@ -354,9 +372,9 @@ export function TenablePage() {
     // top of it. The sweep is right when it takes the Coles out of a board of
     // C surnames; here the Coles ARE the board. In step with the server, which
     // refuses the same word in submitGuess and in /verify.
-    if (!picked && round.ownName && norm(name) === norm(round.ownName)) {
+    if (!picked && ((round.ownName && norm(name) === norm(round.ownName)) || giveaway.includes(norm(name)))) {
       if (flashTimer.current) clearTimeout(flashTimer.current)
-      setFlash({ text: `"${round.ownName}" is the question — name one of them`, near: false })
+      setFlash({ text: `"${name.trim()}" is the question — name one of them`, near: false })
       flashTimer.current = setTimeout(() => setFlash(null), 2600)
       const w = new Set(wrong[key] ?? new Set<string>()).add(norm(name))
       setWrong(p => ({ ...p, [key]: w }))
@@ -365,17 +383,18 @@ export function TenablePage() {
     }
     // The other half of the name is a whole name here, and read before the
     // surname rules because it is the only half that names anybody.
-    const half = !picked && round.ownName
+    const half = !picked && (round.ownName || giveaway.length)
       ? answers.filter(
           a => a.footballer_id !== null && !foundSet.has(a.footballer_id)
-            && nameWithout(a.name, round.ownName!) === norm(name),
+            && ((round.ownName != null && nameWithout(a.name, round.ownName) === norm(name))
+              || (giveaway.length > 0 && nameBeside(a.name, giveaway) === norm(name))),
         )
       : []
     const swept = half.length ? half : picked
       ? []
       : answers.filter(
           a => a.footballer_id !== null && !foundSet.has(a.footballer_id)
-            && matches(name, a.name, a.surname, false),
+            && named(a, false),
         )
     const filled = swept.length ? swept : hit && hit.footballer_id !== null ? [hit] : []
     if (filled.length) {

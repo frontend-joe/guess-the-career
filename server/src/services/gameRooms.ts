@@ -14,6 +14,7 @@ import {
   impliedCluesFor,
   clueFieldsFor,
   isOrdered,
+  roundGiveaway,
   roundOwnName,
   surnamesForFootballers,
   titleFor,
@@ -22,7 +23,7 @@ import {
   type Metric,
   type TenableAnswer,
 } from './tenable.ts'
-import { isPlaceExactly, matchesName, matchesPlace, nameWithout, norm, surnameOf } from './nameMatch.ts'
+import { isPlaceExactly, matchesName, matchesPlace, nameBeside, nameWithout, norm, onlyGivesBack, surnameOf } from './nameMatch.ts'
 import { parseAliases } from './general.ts'
 import { reduceEvents, type BoardState, type ReplayEvent, type TakenHint } from './boardReplay.ts'
 import { resolveOrCreateFootballer, careerMatchesHint, rejectArticle } from './playerImport.ts'
@@ -949,6 +950,8 @@ function pickAnswer(
    * else, where the surname is still the name.
    */
   asked: string | null = null,
+  /** Words the question hands over, on the colour round. See roundGiveaway. */
+  giveaway: string[] = [],
 ): AnswerRow | null {
   const prefer = (rows: AnswerRow[]) => rows.find((a) => a.found_at_ms == null) ?? rows[0]
 
@@ -957,7 +960,7 @@ function pickAnswer(
 
   // Read as exactly as a whole name is, and before the surname rules, because
   // it IS a whole name here — everything the round left the player to say.
-  const halves = asked && g ? answers.filter((a) => nameWithout(a.name, asked) === g) : []
+  const halves = g ? answers.filter((a) => isOtherHalf(g, a.name, asked, giveaway)) : []
 
   // Places are matched whole, with their authored aliases; people are matched
   // by the surname rules. See matchesPlace for why the two cannot be the same
@@ -988,6 +991,8 @@ function pickAnswer(
 
   const fuzzy = answers
     .filter((a) => matchesName(raw, a.name, a.surname_norm))
+    // "Gary" is one slip from Gray, and a colour is no way to name anybody here.
+    .filter((a) => !isGivenAway(raw, a, giveaway))
     // A guess that is exactly somebody's name is not a misspelling of
     // somebody else's. Without this, Pedri stays a typo of Pedro even after
     // the miss below has taught the database he exists — the fix would have
@@ -1102,6 +1107,28 @@ function askedNameOf(type: string, paramsJson: string): string | null {
   }
 }
 
+/** The words the question hands over, on a round about a kind of word. */
+function giveawayOf(type: string, paramsJson: string): string[] {
+  try {
+    return roundGiveaway(type, JSON.parse(paramsJson) as Record<string, string>)
+  } catch {
+    return []
+  }
+}
+
+/** Whether the guess is the half of this name that the question left unsaid. */
+function isOtherHalf(g: string, name: string, asked: string | null, giveaway: string[]): boolean {
+  return (
+    (asked != null && nameWithout(name, asked) === g) ||
+    (giveaway.length > 0 && nameBeside(name, giveaway) === g)
+  )
+}
+
+/** Whether the guess reaches this answer only by the word the question gave. */
+function isGivenAway(raw: string, a: AnswerRow, giveaway: string[]): boolean {
+  return giveaway.includes(a.surname_norm || surnameOf(norm(a.name))) && onlyGivesBack(raw, giveaway)
+}
+
 // A board of Premier League surnames starting C has Andy Cole, Ashley Cole
 // and Joe Cole on it, and "Cole" filled one of them per guess — so you typed
 // the same word three times for three answers you had plainly already got.
@@ -1129,6 +1156,7 @@ function sweepAnswers(
   match: AnswerRow,
   /** See pickAnswer: on a name round the other half of the name is the name. */
   asked: string | null = null,
+  giveaway: string[] = [],
 ): AnswerRow[] {
   if (category !== 'football') return [match]
   const g = norm(raw)
@@ -1136,8 +1164,8 @@ function sweepAnswers(
     (a) =>
       a.on_board &&
       a.found_at_ms == null &&
-      (matchesName(raw, a.name, a.surname_norm, false) ||
-        (asked != null && g !== '' && nameWithout(a.name, asked) === g)),
+      ((matchesName(raw, a.name, a.surname_norm, false) && !isGivenAway(raw, a, giveaway)) ||
+        (g !== '' && isOtherHalf(g, a.name, asked, giveaway))),
   )
   // Empty when the guess only reached its answer through the typo rule, which
   // is exactly the case that must not sweep.
@@ -1471,7 +1499,8 @@ function scoreGuess(
   // unrecognised player, it is the question, and the three things football
   // does for a name it does not know would each find a Johnson and act on him.
   const asked = askedNameOf(inst.type, inst.params_json)
-  const ownName = asked != null && norm(raw) === norm(asked)
+  const giveaway = giveawayOf(inst.type, inst.params_json)
+  const ownName = (asked != null && norm(raw) === norm(asked)) || giveaway.includes(norm(raw))
   // The one exception, and the board of Victors found it: Víctor, 602 games
   // for Atlético Mineiro, who has no other name. The word that distinguishes
   // nobody from anybody is the whole of his, so the refusal above left a slot
@@ -1485,7 +1514,10 @@ function scoreGuess(
   const mononym = ownName
     ? (answers.find((a) => a.on_board && norm(a.name) === norm(raw)) ?? null)
     : null
-  const match = ownName ? mononym : pickAnswer(raw, answers, category, claimed, asked)
+  const match = ownName ? mononym : pickAnswer(raw, answers, category, claimed, asked, giveaway)
+  // Nothing to look up, either: the search would find some other Gray and put
+  // him on the board for it.
+  const isQuestion = ownName || (!match && onlyGivesBack(raw, giveaway))
   let verdict: Verdict
   if (!match) verdict = 'miss'
   else if (!match.on_board) verdict = 'near'
@@ -1537,7 +1569,7 @@ function scoreGuess(
   // rows already in hand — no query, nothing to reorder.
   const reached =
     verdict === 'hit' && match
-      ? (mononym ? [match] : sweepAnswers(raw, answers, category, match, asked))
+      ? (mononym ? [match] : sweepAnswers(raw, answers, category, match, asked, giveaway))
       : []
   const swept = withinSlots(claimed ? oneEach(reached, claimed) : reached, match, instanceId)
 
@@ -1633,7 +1665,7 @@ function scoreGuess(
     // An unrecognised name is parked for review, and looked up in the
     // background once the answer has already gone back — see
     // learnUnknownName, which is fired after this transaction commits.
-    if (verdict === 'miss' && category === 'football' && !ownName) {
+    if (verdict === 'miss' && category === 'football' && !isQuestion) {
       sqlite
         .prepare(
           `INSERT INTO game_guess_reviews (instance_id, raw, raw_norm) VALUES (?, ?, ?)
@@ -1650,7 +1682,7 @@ function scoreGuess(
     .get(instanceId) as { status: string }
 
   const named =
-    match || ownName || category !== 'football'
+    match || isQuestion || category !== 'football'
       ? { reported: null, fitting: null }
       : knownForRound(instanceId, raw)
   // The one the round means, and the only one worth acting on: putting him on
@@ -1659,7 +1691,7 @@ function scoreGuess(
   let checking = false
   let unconfirmed: string | null = null
 
-  if (verdict === 'miss' && category === 'football' && !ownName) {
+  if (verdict === 'miss' && category === 'football' && !isQuestion) {
     if (known == null) {
       // Nobody has heard of them. Look them up on its own, in the background,
       // after this answer has gone back — nothing waits on Wikipedia.
@@ -3070,11 +3102,20 @@ function vindicatedRaws(
   name: string,
   surname: string | null,
 ): { raw: string }[] {
+  const inst = sqlite
+    .prepare('SELECT type, params_json FROM game_round_instances WHERE id = ?')
+    .get(instanceId) as { type: string; params_json: string } | undefined
+  const giveaway = inst ? giveawayOf(inst.type, inst.params_json) : []
   return (
     sqlite
       .prepare('SELECT DISTINCT raw FROM game_guesses WHERE instance_id = ?')
       .all(instanceId) as { raw: string }[]
-  ).filter((g) => norm(g.raw) === rawNorm || matchesName(g.raw, name, surname))
+  ).filter(
+    (g) =>
+      norm(g.raw) === rawNorm ||
+      // "Black" was no answer before this player arrived and is none now.
+      (matchesName(g.raw, name, surname) && !onlyGivesBack(g.raw, giveaway)),
+  )
 }
 
 // The surname as recorded, which is the one matchesName wants — Zheng Zhi's is

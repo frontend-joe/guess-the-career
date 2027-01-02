@@ -53,6 +53,9 @@ export interface ListDef {
    * and a board where the clue is worthless is a board with nine slots.
    */
   impliedClues?: string[];
+  /** Words the question hands over, so that naming a player takes the rest of
+   * his name. "Black" is no answer to "a colour in their name". */
+  giveaway?: string[];
 }
 
 // ── Shared data loaders ───────────────────────────────────────────────────────
@@ -290,7 +293,7 @@ export const LIST_DEFS: ListDef[] = [
     qualifies: (c) => nameMatches(c.name, ANIMAL_WORDS),
     metric: (c) => c.seniorApps, dir: "desc", stat: appsStat },
   { id: "colour-names", title: "A colour in their name", subtitle: "Players with a colour in their name",
-    qualifies: (c) => nameMatches(c.name, COLOUR_WORDS),
+    qualifies: (c) => nameMatches(c.name, COLOUR_WORDS), giveaway: COLOUR_WORDS,
     metric: (c) => c.seniorApps, dir: "desc", stat: appsStat },
   { id: "england-under-5-caps", title: "England cameos", subtitle: "Players with fewer than 3 England caps",
     qualifies: (c) => c.englandCaps >= 1 && c.englandCaps < 3,
