@@ -282,6 +282,8 @@ data class RoomState(
     val mode: String = MODE_COLLABORATE,
     /** Wrong answers allowed each round. Null is unlimited. */
     val lives: Int? = null,
+    /** Only players born in or after this year. Null is everybody. */
+    val bornFrom: Int? = null,
     val hostUserId: Int,
     /** The round picked and waiting to be started. Separate from [round],
      *  which is what the board is showing. */
@@ -315,6 +317,8 @@ data class JoinedRoom(
     val mode: String = MODE_COLLABORATE,
     /** Wrong answers allowed each round. Null is unlimited. */
     val lives: Int? = null,
+    /** Only players born in or after this year. Null is everybody. */
+    val bornFrom: Int? = null,
     val hostUserId: Int,
     val pendingInstanceId: Int? = null,
     val participants: List<RoomParticipant> = emptyList(),
@@ -328,7 +332,7 @@ data class JoinedRoom(
 ) {
     val state: RoomState
         get() = RoomState(
-            code, status, stateVersion, livekitRoom, video, mode, lives, hostUserId,
+            code, status, stateVersion, livekitRoom, video, mode, lives, bornFrom, hostUserId,
             pendingInstanceId, participants, messages, round,
         )
 }
@@ -670,7 +674,14 @@ data class GameRules(
     val mode: String = MODE_COLLABORATE,
     /** Wrong answers allowed each round. Null is unlimited. */
     val lives: Int? = null,
+    /** Only players born in or after this year, for people too young to know
+     *  the rest. Null is everybody. */
+    val bornFrom: Int? = null,
 ) {
+    val bornDetail: String
+        get() = if (bornFrom == null) "Players from every era. Pick a year to leave out older ones."
+        else "Answers are only players born in $bornFrom or later, so nobody\u2019s stuck on names from before their time."
+
     val modeDetail: String
         get() = if (mode == MODE_TURNS) TURNS_DETAIL else COLLABORATE_DETAIL
 
@@ -686,5 +697,10 @@ data class GameRules(
         const val TURNS_DETAIL =
             "One player at a time. You\u2019ll get a notification when it\u2019s your go."
         val LIVES = 1..5
+
+        /** Newest first, which is the end anybody using this is looking for. */
+        val BIRTH_YEARS = (1960..2005).reversed().toList()
+
+        fun bornLabel(year: Int?) = year?.let { "$it onwards" } ?: "Any year"
     }
 }

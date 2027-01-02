@@ -12,6 +12,8 @@ struct RoundPickerView: View {
 
     /// The introduction only talks about football, so it only offers it.
     var footballOnly = false
+    /// The year a game not made yet will start from. In a room, the room says.
+    var bornFrom: Int?
     /// Given the pick instead of freezing it, for choosing a round before
     /// there is a room to freeze it in.
     var onPick: ((PoolRound) -> Void)?
@@ -202,15 +204,16 @@ struct RoundPickerView: View {
 
     private func load() async {
         loading = true
+        let born = bornFrom ?? store.state?.bornFrom
         let categories = footballOnly
             ? ["football"]
             : ((try? await API.tenableCategories()) ?? []).map(\.slug)
         var pool: [PoolRound] = []
         for category in categories {
-            pool += (try? await API.roundPool(category: category)) ?? []
+            pool += (try? await API.roundPool(category: category, bornFrom: born)) ?? []
         }
         let held = Set(pool.compactMap(\.type))
-        types = ((try? await API.roundTypes()) ?? []).filter { held.contains($0.slug) }
+        types = ((try? await API.roundTypes(bornFrom: born)) ?? []).filter { held.contains($0.slug) }
         rounds = pool
         loading = false
     }

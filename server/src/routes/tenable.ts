@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { sqlite } from "../db/client.ts";
@@ -18,6 +18,7 @@ import {
   difficultyOf,
   isOrdered,
   uniqueNationality,
+  countBornFrom,
   roundOwnName,
   titleFor,
   rankOf,
@@ -560,9 +561,22 @@ const STARTER_ROUNDS = [
   "The 2008 Ballon d'Or final ranking",
   "English players who have won the Champions League",
   "England's 2006 World Cup squad",
+  // Held back for a game of younger players, who may have lost some of those.
+  "Premier League players (most appearances of all time)",
+  "Manchester City players who have won the Premier League",
+  "Real Madrid players (10 different nationalities)",
+  "English Premier League players (most goals)",
+  "Spanish players who have won the Champions League",
+  "Chelsea players (10 different nationalities)",
 ];
 
-function roundsIn(category: string) {
+/** The year a picker is asking from, if its game has one. */
+function bornFromQuery(c: Context): number | null {
+  const year = Number.parseInt(c.req.query("bornFrom") ?? "", 10);
+  return year >= 1900 && year <= 2020 ? year : null;
+}
+
+function roundsIn(category: string, bornFrom: number | null = null) {
   // Which rounds have been played before, across every room rather than this
   // one. The question the host is actually asking is "have we done this on the
   // podcast yet", and the answer does not depend on which room they happen to
@@ -573,7 +587,7 @@ function roundsIn(category: string) {
   // nobody has played.
   const rows = sqlite
     .prepare(
-      `SELECT r.id AS round_id, r.type, r.params, r.metric, r.title, r.answer_count,
+      `SELECT r.id AS round_id, r.type, r.params, r.metric, r.title, r.answer_count, r.birth_years,
               s.date AS date,
               COALESCE(p.n, 0) AS played_count, p.last_at AS last_played_at
        FROM tenable_rounds r
@@ -597,11 +611,19 @@ function roundsIn(category: string) {
     date: string | null;
     played_count: number;
     last_played_at: string | null;
+    birth_years: string | null;
   }[];
 
-  return rows.map((r) => {
+  return rows.flatMap((r) => {
     const params = JSON.parse(r.params) as Record<string, string>;
-    return {
+    // Too few young enough to fill the board, so it is not offered. One not
+    // counted yet is, and choosing it gets a straight answer instead.
+    const answerCount =
+      bornFrom != null && category === "football" && r.birth_years != null
+        ? countBornFrom(r.birth_years, bornFrom)
+        : r.answer_count;
+    if (answerCount < ROUND_SIZE && answerCount !== r.answer_count) return [];
+    return [{
       roundId: r.round_id,
       category,
       date: r.date,
@@ -610,14 +632,14 @@ function roundsIn(category: string) {
       metric: asMetric(r.metric),
       ordered: isOrdered(r.type, params),
       target: ROUND_SIZE,
-      answerCount: r.answer_count,
+      answerCount,
       // Served rather than worked out on each phone, so iOS, Android and
       // anything later cannot drift into labelling the same round two
       // different ways.
-      difficulty: difficultyOf(r.answer_count),
+      difficulty: difficultyOf(answerCount),
       playedCount: r.played_count,
       lastPlayedAt: r.last_played_at,
-    };
+    }];
   });
 }
 
@@ -635,7 +657,7 @@ function roundsIn(category: string) {
 tenableRouter.get("/rounds", (c) => {
   const category = c.req.query("category") ?? "football";
   if (!getCategory(category)) return c.json({ error: "Unknown category" }, 404);
-  return c.json(roundsIn(category));
+  return c.json(roundsIn(category, bornFromQuery(c)));
 });
 
 // GET /api/tenable/rounds/types — the first thing a host picks from.
@@ -648,7 +670,7 @@ tenableRouter.get("/rounds/types", (c) => {
   const kinds = ["Top ten", "Any ten", "All different", "Not football"];
   const byType = new Map<string, ReturnType<typeof roundsIn>>();
   for (const category of TENABLE_CATEGORIES) {
-    for (const round of roundsIn(category.slug)) {
+    for (const round of roundsIn(category.slug, bornFromQuery(c))) {
       const list = byType.get(round.type);
       if (list) list.push(round);
       else byType.set(round.type, [round]);
@@ -682,8 +704,10 @@ tenableRouter.get("/rounds/types", (c) => {
 // offers Wigan Athletic's non-English players. Chosen here rather than in the
 // apps so the list can change without a release. See STARTER_ROUNDS.
 tenableRouter.get("/rounds/starters", (c) => {
-  const football = roundsIn("football");
-  return c.json(STARTER_ROUNDS.flatMap((title) => football.find((r) => r.title === title) ?? []));
+  const football = roundsIn("football", bornFromQuery(c));
+  return c.json(
+    STARTER_ROUNDS.flatMap((title) => football.find((r) => r.title === title) ?? []).slice(0, 6),
+  );
 });
 
 // ── Schedule ─────────────────────────────────────────────────────────────────

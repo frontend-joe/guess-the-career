@@ -24,7 +24,20 @@ struct GameRules: Equatable {
     /// Wrong answers allowed each round. Nil is unlimited.
     var lives: Int?
 
+    /// Only players born in or after this year, for people too young to know
+    /// the rest. Nil is everybody.
+    var bornFrom: Int?
+
     static let livesRange = 1...5
+    /// Newest first, which is the end anybody using this is looking for.
+    static let birthYears = Array((1960...2005).reversed())
+
+    static func bornLabel(_ year: Int?) -> String { year.map { "\($0) onwards" } ?? "Any year" }
+
+    var bornDetail: String {
+        bornFrom.map { "Answers are only players born in \($0) or later, so nobody\u{2019}s stuck on names from before their time." }
+            ?? "Players from every era. Pick a year to leave out older ones."
+    }
 
     var modeDetail: String {
         switch mode {
@@ -290,6 +303,8 @@ struct RoomState: Codable, Equatable {
     /// with no limit: the only way there used to be.
     let mode: GameMode?
     let lives: Int?
+    /// Only players born in or after this year. Absent is everybody.
+    let bornFrom: Int?
     let hostUserId: Int
     /// The round picked and waiting to be started. Separate from `round`,
     /// which is what the board is showing — after a round finishes the board
@@ -316,6 +331,8 @@ struct JoinedRoom: Codable {
     /// with no limit: the only way there used to be.
     let mode: GameMode?
     let lives: Int?
+    /// Only players born in or after this year. Absent is everybody.
+    let bornFrom: Int?
     let hostUserId: Int
     let pendingInstanceId: Int?
     let participants: [RoomParticipant]
@@ -330,7 +347,7 @@ struct JoinedRoom: Codable {
     var state: RoomState {
         RoomState(
             code: code, status: status, stateVersion: stateVersion,
-            livekitRoom: livekitRoom, video: video, mode: mode, lives: lives, hostUserId: hostUserId,
+            livekitRoom: livekitRoom, video: video, mode: mode, lives: lives, bornFrom: bornFrom, hostUserId: hostUserId,
             pendingInstanceId: pendingInstanceId,
             participants: participants, messages: messages, round: round,
             participantToken: nil

@@ -1,22 +1,32 @@
 package com.guessthelist.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,6 +118,37 @@ internal fun LivesPicker(lives: Int?, onPick: (Int?) -> Unit) {
                 } else {
                     Text("$value", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colour)
                 }
+            }
+        }
+    }
+}
+
+/** Any year, or each year from the newest. */
+@Composable
+internal fun BirthYearPicker(year: Int?, onPick: (Int?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(CardSurface)
+                .clickable(role = Role.DropdownList) { open = true }
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(GameRules.bornLabel(year), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Icon(Icons.Filled.UnfoldMore, contentDescription = null, tint = Color.White.copy(alpha = 0.6f))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 360.dp)) {
+            (listOf<Int?>(null) + GameRules.BIRTH_YEARS).forEach { each ->
+                DropdownMenuItem(
+                    text = { Text(GameRules.bornLabel(each)) },
+                    onClick = { open = false; onPick(each) },
+                    trailingIcon = if (each != year) null else ({ Icon(Icons.Filled.Check, contentDescription = "Selected") }),
+                )
             }
         }
     }

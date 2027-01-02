@@ -81,6 +81,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -125,9 +126,19 @@ fun OnboardingScreen(model: RoomViewModel, onDone: () -> Unit) {
     var picked by remember { mutableStateOf<PoolRound?>(null) }
     var browsing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(startersTry) {
+    LaunchedEffect(startersTry, rules.bornFrom) {
         startersFailed = false
-        runCatching { Api.starterRounds() }.onSuccess { starters = it }.onFailure { startersFailed = true }
+        // A round chosen for one set of players may not work for another.
+        starters = emptyList()
+        picked = null
+        try {
+            starters = Api.starterRounds(rules.bornFrom)
+        } catch (e: CancellationException) {
+            // Overtaken by another change of year, which loads its own.
+            throw e
+        } catch (_: Exception) {
+            startersFailed = true
+        }
     }
 
     fun go(to: Step) { focus.clearFocus(); error = null; step = to }
@@ -328,6 +339,10 @@ fun OnboardingScreen(model: RoomViewModel, onDone: () -> Unit) {
                             LivesPicker(rules.lives) { rules = rules.copy(lives = it) }
                             Text(rules.livesDetail, fontSize = 14.sp, color = Muted)
                         }
+                        Group("Players born") {
+                            BirthYearPicker(rules.bornFrom) { rules = rules.copy(bornFrom = it) }
+                            Text(rules.bornDetail, fontSize = 14.sp, color = Muted)
+                        }
                         Group("Video") {
                             Choice(Icons.Filled.Videocam, "Video call",
                                 "Everyone sees and hears each other in the app.",
@@ -421,6 +436,7 @@ fun OnboardingScreen(model: RoomViewModel, onDone: () -> Unit) {
         RoundPickerDialog(
             freezing = null,
             footballOnly = true,
+            bornFrom = rules.bornFrom,
             onDismiss = { browsing = false },
             onPick = { picked = it; browsing = false },
         )

@@ -3,6 +3,7 @@ import { wakeRoom } from './roomWaiters.ts'
 import { sqlite } from '../db/client.ts'
 import {
   answersForRound,
+  fillable,
   authoredOrder,
   categoryOf,
   cluesForFootballers,
@@ -174,6 +175,8 @@ export interface RoomRow {
   /// Wrong answers allowed per round: the room's in collaborate, each
   /// player's in turns. Null is unlimited.
   lives: number | null
+  /// Only players born in or after this year. Null is everybody.
+  born_from: number | null
 }
 
 export type GameMode = 'collaborate' | 'turns'
@@ -188,7 +191,7 @@ export function createRoom(
   host: { id: number; displayName: string },
   name?: string,
   video = true,
-  rules: { mode?: GameMode; lives?: number | null } = {},
+  rules: { mode?: GameMode; lives?: number | null; bornFrom?: number | null } = {},
 ): RoomRow {
   // Retry on the astronomically unlikely code collision rather than pretending
   // it cannot happen; 28^6 is large but the UNIQUE constraint is the authority.
@@ -198,8 +201,8 @@ export function createRoom(
       const created = sqlite.transaction(() => {
         const info = sqlite
           .prepare(
-            `INSERT INTO game_rooms (code, livekit_room, host_user_id, name, max_players, video_enabled, mode, lives)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
+            `INSERT INTO game_rooms (code, livekit_room, host_user_id, name, max_players, video_enabled, mode, lives, born_from)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`,
           )
           // The livekit_room name is allocated either way. It costs nothing,
           // it keeps the column NOT NULL and UNIQUE as it has always been,
@@ -212,6 +215,7 @@ export function createRoom(
             video ? 1 : 0,
             rules.mode ?? 'collaborate',
             rules.lives ?? null,
+            rules.bornFrom ?? null,
           )
         const roomId = Number(info.lastInsertRowid)
         sqlite
@@ -744,11 +748,22 @@ export function freezeRound(roomId: number, roundId: number): InstanceRow {
   if (!round) throw new RoomError('Unknown round', 404)
 
   const params = JSON.parse(round.params) as Record<string, string>
+  // The room's rule becomes part of the question, and is frozen with it.
+  const { born_from } = sqlite
+    .prepare('SELECT born_from FROM game_rooms WHERE id = ?')
+    .get(roomId) as { born_from: number | null }
+  if (born_from != null && categoryOf(round.type) === 'football') params.bornFrom = String(born_from)
   const metric = round.metric as Metric
   const ordered = isOrdered(round.type, params)
   const answers = answersForRound(round.type, params, metric, SNAPSHOT_DEPTH)
-  if (answers.length < ROUND_SIZE) {
-    throw new RoomError(`That round only has ${answers.length} answers right now`, 409)
+  const possible = params.bornFrom ? fillable(round.type, answers) : answers.length
+  if (possible < ROUND_SIZE) {
+    throw new RoomError(
+      params.bornFrom
+        ? `That round only has ${possible} answers born ${params.bornFrom} onwards. Pick another.`
+        : `That round only has ${possible} answers right now`,
+      409,
+    )
   }
 
   // Clues for everybody who can be clued, which on an unordered round is the
@@ -776,7 +791,7 @@ export function freezeRound(roomId: number, roundId: number): InstanceRow {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        roomId, roundId, next, round.type, round.params, metric,
+        roomId, roundId, next, round.type, JSON.stringify(params), metric,
         titleFor(round.type, params, metric, round.title),
         ordered ? 1 : 0, ROUND_SIZE, JSON.stringify(impliedCluesFor(round.type, params)),
       )
@@ -4370,6 +4385,8 @@ export interface RoomState {
   mode: GameMode
   /// Lives per round, or null for unlimited.
   lives: number | null
+  /// Only players born in or after this year, or null for everybody.
+  bornFrom: number | null
   hostUserId: number
   /// The round picked and waiting to be started, if any. Separate from
   /// `round`, which is what the board is showing.
@@ -4488,6 +4505,7 @@ export function roomState(room: RoomRow): RoomState {
     video: room.video_enabled === 1,
     mode: room.mode,
     lives: room.lives,
+    bornFrom: room.born_from,
     hostUserId: room.host_user_id,
     // Removed is not the same as left. Somebody who walked out is still part
     // of this game and is still listed, greyed — that is the whole point of

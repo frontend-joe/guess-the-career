@@ -767,6 +767,7 @@ export const game_rooms = sqliteTable('game_rooms', {
   // See 0150_game_mode_and_lives.sql.
   mode: text('mode').notNull().default('collaborate'),
   lives: integer('lives'),
+  born_from: integer('born_from'),
   created_at: text('created_at').notNull().default(sql`(datetime('now'))`),
   ended_at: text('ended_at'),
 })

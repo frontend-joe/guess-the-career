@@ -623,6 +623,7 @@ fun RoomScreen(model: RoomViewModel) {
             // No backing out mid-freeze: the round is already being built and
             // closing the dialog would just hide that it is.
             onDismiss = { if (freezing == null) picking = false },
+            bornFrom = model.state?.bornFrom,
             onPick = { model.freezeRound(it.roundId) },
         )
         // Closed when the round is BUILT, not when it is tapped. The spinner
@@ -1280,6 +1281,7 @@ internal fun RoundPickerDialog(
     onDismiss: () -> Unit,
     /** The introduction only talks about football, so it only offers it. */
     footballOnly: Boolean = false,
+    bornFrom: Int? = null,
     onPick: (PoolRound) -> Unit,
 ) {
     var types by remember { mutableStateOf<List<RoundType>>(emptyList()) }
@@ -1294,9 +1296,9 @@ internal fun RoundPickerDialog(
         val categories =
             if (footballOnly) listOf("football")
             else runCatching { Api.tenableCategories() }.getOrDefault(emptyList()).map { it.slug }
-        val pool = categories.flatMap { runCatching { Api.roundPool(it) }.getOrDefault(emptyList()) }
+        val pool = categories.flatMap { runCatching { Api.roundPool(it, bornFrom) }.getOrDefault(emptyList()) }
         val held = pool.mapNotNull { it.type }.toSet()
-        types = runCatching { Api.roundTypes() }.getOrDefault(emptyList()).filter { it.slug in held }
+        types = runCatching { Api.roundTypes(bornFrom) }.getOrDefault(emptyList()).filter { it.slug in held }
         rounds = pool
         loading = false
     }

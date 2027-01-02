@@ -242,6 +242,9 @@ fun LobbyScreen(model: RoomViewModel, invite: MutableState<String?> = remember {
             Text("Lives")
             LivesPicker(rules.lives) { rules = rules.copy(lives = it) }
             Note(rules.livesDetail)
+            Text("Players born")
+            BirthYearPicker(rules.bornFrom) { rules = rules.copy(bornFrom = it) }
+            Note(rules.bornDetail)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

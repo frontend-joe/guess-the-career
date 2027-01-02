@@ -225,6 +225,7 @@ object Api {
                 put("video", rules.video)
                 put("mode", rules.mode)
                 rules.lives?.let { put("lives", it) }
+                rules.bornFrom?.let { put("bornFrom", it) }
                 // What this phone was called last time. A push token changes
                 // on a reinstall and this does not, so it is the thing that
                 // says the host is on the same handset as yesterday.
@@ -466,14 +467,19 @@ object Api {
      * day's round, it is playing whichever round the host picks, and the
      * categories after Football have no schedule at all.
      */
-    suspend fun roundPool(category: String): List<PoolRound> =
-        get("api/tenable/rounds?category=$category")
+    suspend fun roundPool(category: String, bornFrom: Int? = null): List<PoolRound> =
+        get("api/tenable/rounds?category=$category" + born(bornFrom, "&"))
 
-    suspend fun roundTypes(): List<RoundType> = get("api/tenable/rounds/types")
+    /** Leaves out the rounds that year cannot fill. */
+    private fun born(year: Int?, separator: String) = year?.let { "${separator}bornFrom=$it" }.orEmpty()
+
+    suspend fun roundTypes(bornFrom: Int? = null): List<RoundType> =
+        get("api/tenable/rounds/types" + born(bornFrom, "?"))
 
     /** A short list to choose a first game from, for somebody who has never
      *  played and cannot pick out of five thousand. */
-    suspend fun starterRounds(): List<PoolRound> = get("api/tenable/rounds/starters")
+    suspend fun starterRounds(bornFrom: Int? = null): List<PoolRound> =
+        get("api/tenable/rounds/starters" + born(bornFrom, "?"))
 
     /**
      * A player's career, for the card opened by tapping a found row. No seat

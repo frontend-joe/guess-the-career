@@ -1,3 +1,4 @@
+import { watchRoundBirthYears } from './services/roundBirthYears.ts'
 import { watchRosterFreshness } from './services/rosterRefresh.ts'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
@@ -221,6 +222,8 @@ process.on('uncaughtException', (err) => {
 
 // The roster goes stale every time a transfer window shuts. See rosterRefresh.
 watchRosterFreshness()
+// And so does how young each round's answers are. See roundBirthYears.
+watchRoundBirthYears()
 
 const port = parseInt(process.env.PORT ?? '3001')
 console.log(`Server running on http://localhost:${port}`)

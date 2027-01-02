@@ -81,3 +81,11 @@ struct LivesPicker: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+
+/// Any year, then each year from the newest, for a Picker to hold.
+struct BirthYearOptions: View {
+    var body: some View {
+        Text(GameRules.bornLabel(nil)).tag(Int?.none)
+        ForEach(GameRules.birthYears, id: \.self) { Text(GameRules.bornLabel($0)).tag(Int?.some($0)) }
+    }
+}

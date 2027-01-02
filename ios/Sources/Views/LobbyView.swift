@@ -96,6 +96,10 @@ struct LobbyView: View {
                             ForEach(GameRules.livesRange, id: \.self) { Text("\($0)").tag(Int?.some($0)) }
                         }
                         note(rules.livesDetail)
+                        Picker("Players born", selection: $rules.bornFrom) {
+                            BirthYearOptions()
+                        }
+                        note(rules.bornDetail)
                         Toggle("Video call", isOn: $rules.video)
                         note(rules.video
                              ? "Everyone sees and hears each other."

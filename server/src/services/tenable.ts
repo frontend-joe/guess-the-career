@@ -3003,10 +3003,14 @@ export function titleFor(
   metric: Metric,
   fallback: string,
 ): string {
+  // Said on the board, because without it an older player who plainly belongs
+  // is turned down with nothing on screen to say why.
+  const born = bornFromOf(type, params);
+  const suffix = born == null ? "" : `, born ${born} onwards`;
   try {
-    return getType(type)?.title(params, metric) ?? fallback;
+    return (getType(type)?.title(params, metric) ?? fallback) + suffix;
   } catch {
-    return fallback;
+    return fallback + suffix;
   }
 }
 
@@ -3140,13 +3144,87 @@ function dedupeByName(rows: TenableAnswer[]): TenableAnswer[] {
   });
 }
 
+// ── Only players born from a year ────────────────────────────────────────────
+// Carried in the round's own params as `bornFrom`, so that everything which
+// derives a board again later — a late arrival, a correction, a near miss —
+// asks the question the room was actually asked.
+
+/** The year this round starts from, or null. Never for an authored round,
+ *  whose answers are not players. */
+export function bornFromOf(type: string, params: Record<string, string>): number | null {
+  const year = Number.parseInt(params.bornFrom ?? "", 10);
+  return Number.isFinite(year) && categoryOf(type) === "football" ? year : null;
+}
+
+/** More than any pool holds. The cut comes after the filter, or a top ten of
+ *  young players would be whoever is young in the first sixty. */
+const WHOLE_POOL = 100_000;
+
+/** Somebody with no birth date on file is left out. Nobody can say they are
+ *  young enough, and there are a handful in nine thousand. */
+function onlyBornFrom(rows: TenableAnswer[], year: number): TenableAnswer[] {
+  const young = new Set(
+    (sqlite
+      .prepare(`SELECT id FROM footballers WHERE CAST(substr(born, 1, 4) AS INTEGER) >= ?`)
+      .all(year) as { id: number }[]).map((r) => r.id),
+  );
+  return rows.filter((r) => r.footballer_id != null && young.has(r.footballer_id));
+}
+
+/** How many of the ten slots these answers could fill, if that is fewer than
+ *  there are answers: a board of ten countries needs ten countries. */
+export function fillable(type: string, rows: TenableAnswer[]): number {
+  return uniqueNationality(type) ? new Set(rows.map((r) => r.nationality)).size : rows.length;
+}
+
+/**
+ * A round's answers counted by birth year, for asking how many are left from
+ * any year on. Slow: it derives the whole pool. See round-birth-years.ts.
+ *
+ * On a board of countries it is the countries that are counted, each at the
+ * year of its youngest player, which is the last year it can still be named.
+ */
+export function birthYearsOf(
+  type: string, params: Record<string, string>, metric: Metric,
+): Record<string, number> {
+  const { bornFrom: _, ...asked } = params;
+  const rows = dedupeByName(getType(type)?.answers(asked, metric, WHOLE_POOL) ?? []);
+  const born = new Map(
+    (sqlite
+      .prepare(`SELECT id, CAST(substr(born, 1, 4) AS INTEGER) AS year FROM footballers WHERE born IS NOT NULL`)
+      .all() as { id: number; year: number }[]).map((r) => [r.id, r.year]),
+  );
+  const years: number[] = [];
+  const youngest = new Map<string, number>();
+  for (const r of rows) {
+    const year = r.footballer_id == null ? undefined : born.get(r.footballer_id);
+    if (!year) continue;
+    if (!uniqueNationality(type)) years.push(year);
+    else if (r.nationality) youngest.set(r.nationality, Math.max(year, youngest.get(r.nationality) ?? 0));
+  }
+  const out: Record<string, number> = {};
+  for (const y of [...years, ...youngest.values()]) out[y] = (out[y] ?? 0) + 1;
+  return out;
+}
+
+export function countBornFrom(birthYears: string, year: number): number {
+  return Object.entries(JSON.parse(birthYears) as Record<string, number>)
+    .reduce((n, [y, count]) => (Number(y) >= year ? n + count : n), 0);
+}
+
 export function answersForRound(
   type: string,
   params: Record<string, string>,
   metric: Metric,
   limit = ROUND_SIZE,
 ): TenableAnswer[] {
-  const rows = getType(type)?.answers(params, metric, limit + DUPLICATE_MARGIN) ?? [];
+  const born = bornFromOf(type, params);
+  const derived = getType(type)?.answers(
+    params, metric, born == null ? limit + DUPLICATE_MARGIN : WHOLE_POOL,
+  ) ?? [];
+  // Before the namesakes are folded together, or an older man of the same name
+  // would be the one kept and then filtered out, taking the younger with him.
+  const rows = born == null ? derived : onlyBornFrom(derived, born);
   const deduped = dedupeByName(rows);
   // A limit is a cut-off in a RANKING: the top ten, and a tail kept to tell a
   // near miss how near it was. An unordered round has no ranking to cut — its
@@ -3354,13 +3432,16 @@ export function leagueUnknownFor(
   const who = sqlite
     .prepare(
       `SELECT f.nationality AS nationality, f.first_name AS firstName,
-              ${SURNAME_INITIAL} AS letter, ${SURNAME_LETTERS} AS length
+              ${SURNAME_INITIAL} AS letter, ${SURNAME_LETTERS} AS length,
+              CAST(substr(f.born, 1, 4) AS INTEGER) AS year
        FROM footballers f WHERE f.id = ?`,
     )
     .get(footballerId) as
-    | { nationality: string | null; firstName: string | null; letter: string | null; length: number | null }
+    | { nationality: string | null; firstName: string | null; letter: string | null; length: number | null; year: number | null }
     | undefined;
   if (!who) return false;
+  const born = bornFromOf(type, params);
+  if (born != null && !(who.year && who.year >= born)) return false;
   if (params.nationality && who.nationality !== params.nationality) return false;
   if (params.continent && !isFrom(params.continent, who.nationality)) return false;
   if (params.firstName && normalizeName(who.firstName ?? "") !== normalizeName(params.firstName)) return false;

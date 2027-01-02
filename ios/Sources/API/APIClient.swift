@@ -206,10 +206,11 @@ enum API {
             try c.encode(rules.video, forKey: .video)
             try c.encode(rules.mode, forKey: .mode)
             try c.encodeIfPresent(rules.lives, forKey: .lives)
+            try c.encodeIfPresent(rules.bornFrom, forKey: .bornFrom)
             try c.encodeIfPresent(deviceSecret, forKey: .deviceSecret)
         }
 
-        enum CodingKeys: String, CodingKey { case name, pushToken, pushPlatform, video, mode, lives, deviceSecret }
+        enum CodingKeys: String, CodingKey { case name, pushToken, pushPlatform, video, mode, lives, bornFrom, deviceSecret }
     }
 
     static func createRoom(
@@ -371,19 +372,25 @@ enum API {
     /// The rounds of one category. Not the schedule: a room is not playing the
     /// day's round, it is playing whichever round the host picks, and the
     /// categories after Football have no schedule at all.
-    static func roundPool(category: String) async throws -> [PoolRound] {
-        try await get("api/tenable/rounds?category=\(category)")
+    ///
+    /// - Parameter bornFrom: leaves out the rounds that year cannot fill.
+    static func roundPool(category: String, bornFrom: Int? = nil) async throws -> [PoolRound] {
+        try await get("api/tenable/rounds?category=\(category)" + born(bornFrom, "&"))
     }
 
     /// What a host picks from first, before any single round.
-    static func roundTypes() async throws -> [RoundType] {
-        try await get("api/tenable/rounds/types")
+    static func roundTypes(bornFrom: Int? = nil) async throws -> [RoundType] {
+        try await get("api/tenable/rounds/types" + born(bornFrom, "?"))
+    }
+
+    private static func born(_ year: Int?, _ separator: String) -> String {
+        year.map { "\(separator)bornFrom=\($0)" } ?? ""
     }
 
     /// A short list to choose a first game from, for somebody who has never
     /// played and cannot pick out of five thousand.
-    static func starterRounds() async throws -> [PoolRound] {
-        try await get("api/tenable/rounds/starters")
+    static func starterRounds(bornFrom: Int? = nil) async throws -> [PoolRound] {
+        try await get("api/tenable/rounds/starters" + born(bornFrom, "?"))
     }
 
     /// A player's career, for the card opened by tapping a found row. No seat

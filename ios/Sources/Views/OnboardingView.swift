@@ -71,9 +71,9 @@ struct OnboardingView: View {
             }
         )
         .sheet(isPresented: $browsing) {
-            RoundPickerView(footballOnly: true, onPick: { picked = $0 }).presentationDragIndicator(.visible)
+            RoundPickerView(footballOnly: true, bornFrom: rules.bornFrom, onPick: { picked = $0 }).presentationDragIndicator(.visible)
         }
-        .task { await loadStarters() }
+        .task(id: rules.bornFrom) { await loadStarters() }
     }
 
     // MARK: - Chrome
@@ -279,7 +279,15 @@ struct OnboardingView: View {
 
     private func loadStarters() async {
         startersFailed = false
-        do { starters = try await API.starterRounds() } catch { startersFailed = true }
+        // A round chosen for one set of players may not work for another.
+        starters = []
+        picked = nil
+        do {
+            starters = try await API.starterRounds(bornFrom: rules.bornFrom)
+        } catch {
+            // Overtaken by another change of year, which loads its own.
+            startersFailed = !Task.isCancelled
+        }
     }
 
     // MARK: - Slides
@@ -454,6 +462,27 @@ struct OnboardingView: View {
             group("Lives") {
                 LivesPicker(lives: $rules.lives)
                 Text(rules.livesDetail)
+                    .font(.body(14))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            group("Players born") {
+                Menu {
+                    Picker("Players born", selection: $rules.bornFrom) { BirthYearOptions() }
+                } label: {
+                    HStack {
+                        Text(GameRules.bornLabel(rules.bornFrom))
+                            .font(.body(16, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    .modifier(ChoiceCard(selected: false))
+                }
+                .accessibilityLabel("Players born, \(GameRules.bornLabel(rules.bornFrom))")
+                Text(rules.bornDetail)
                     .font(.body(14))
                     .foregroundStyle(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)

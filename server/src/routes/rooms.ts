@@ -301,6 +301,8 @@ roomsRouter.post(
     // a choice: everybody at once, and no limit on wrong answers.
     mode: z.enum(['collaborate', 'turns']).nullish(),
     lives: z.number().int().min(1).max(5).nullish(),
+    // Only players born in or after this year.
+    bornFrom: z.number().int().min(1900).max(2020).nullish(),
     // What this phone was called last time. See registerDevice: a push token
     // changes and this does not, so it is the thing that says the host is on
     // the same handset as yesterday.
@@ -309,11 +311,12 @@ roomsRouter.post(
   async (c) => {
     const user = await getCurrentUser(c)
     if (!user) return c.json({ error: 'Unauthorized' }, 401)
-    const { name, pushToken, pushPlatform, video, mode, lives, deviceSecret: knownSecret } = c.req.valid('json')
+    const { name, pushToken, pushPlatform, video, mode, lives, bornFrom, deviceSecret: knownSecret } = c.req.valid('json')
     const hostName = user.display_name ?? user.email.split('@')[0]
     const room = createRoom({ id: user.id, displayName: hostName }, name ?? undefined, video ?? true, {
       mode: mode ?? 'collaborate',
       lives: lives ?? null,
+      bornFrom: bornFrom ?? null,
     })
     const host = participantsOf(room.id)[0]
 
